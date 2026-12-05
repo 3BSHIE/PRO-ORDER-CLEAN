@@ -603,6 +603,12 @@ export const translations = {
       deleteCategoryHasItemsMsg: "This category still has items. Move or delete them first.",
       searchProducts: "Search items…",
       allCategories: "All categories",
+      /* Phase 126.0 — the category strip that replaced the dropdown. The
+         chip reads "All items" rather than "All categories" because it is
+         one of a row of category chips: "All categories" beside Starters
+         and Mains names the wrong noun. */
+      allItems: "All items",
+      filterByCategory: "Filter by category",
       addProduct: "Add Item",
       editProduct: "Edit Item",
       deleteProduct: "Delete Item",
@@ -2016,6 +2022,8 @@ export const translations = {
       deleteCategoryHasItemsMsg: "لا تزال هذه الفئة تحتوي على عناصر. يرجى نقلها أو حذفها أولاً.",
       searchProducts: "ابحث عن عناصر…",
       allCategories: "جميع الفئات",
+      allItems: "كل العناصر",
+      filterByCategory: "تصفية حسب الفئة",
       addProduct: "إضافة عنصر",
       editProduct: "تعديل العنصر",
       deleteProduct: "حذف العنصر",

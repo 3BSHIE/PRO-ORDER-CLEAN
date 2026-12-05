@@ -14396,3 +14396,233 @@ button{font-family:var(--font-body)}
    having to learn about empty slots, and it is logical, so Arabic mirrors
    it for free. */
 .topbar__inner > .topbar__solo{margin-inline-start:auto}
+
+/* ══ Phase 126.0 — Admin & Cashier Menu overview: a product workspace ═════
+
+   VISUAL ONLY. Nothing below changes a capability, a write path or a piece
+   of stored data; the markup it styles calls the same helpers it always did.
+
+   WHAT IT REPLACES. The overview was a column of 82px rows carrying a 48px
+   thumbnail — about 6% of the row's area given to the photograph a manager
+   uploaded, on a screen whose whole subject is products. At 1280 the row ran
+   986px wide for one dish, so a 24-item menu was a scroll with no shape to
+   it, and a category dropdown that showed one value at a time was the only
+   way to move around it.
+
+   SCOPE. Every selector here starts with .mmg- , a prefix this screen owns
+   and nothing else uses. The four shared classes the cards reuse —
+   .mm-avail, .mm-flag, .mm-edit-btn, .mm-icon-btn, .mm-avail-toggle — keep
+   their base rules untouched, and the two that other pages share
+   (.mm-avail-toggle with the Categories rows, .mm-edit-btn and .mm-icon-btn
+   with Tables & Access) are only ever adjusted from inside
+   .mmg-card__foot, which cannot be reached from any other page. .card,
+   .btn, .modal, .item-card, .mm-cat-row, .mm-reorder-btn and .mm-select are
+   not referenced at all.
+
+   The old .mm-item-list / .mm-item-row* rules above are now unreferenced and
+   are deliberately left in place: deleting ~70 lines spread over three
+   blocks of this file is a cleanup with its own risk, and it is not this
+   phase's job. ───────────────────────────────────────────────────────── */
+
+/* ── The category strip ──────────────────────────────────────────────────
+
+   A horizontal scroller rather than a wrap, matching the Admin nav strip it
+   sits under: eight categories wrapped to three lines push the products
+   themselves off a phone screen, which is the opposite of the point.
+
+   overflow-x:auto clips on BOTH axes — Phase 97.9 §14 measured this on the
+   nav strip — so an outset focus ring would be cut at the strip's edge.
+   These chips use an INSET ring, which cannot clip at all, and the padding
+   below is clearance for the hover tint rather than for a ring.
+
+   Nothing here is written with left/right: Arabic mirrors the whole strip,
+   including the scroll direction, with no override of its own. */
+.mmg-cats{
+  display:flex;gap:6px;margin:0 0 18px;
+  overflow-x:auto;overscroll-behavior-x:contain;
+  padding-bottom:4px;
+  scrollbar-width:none;
+  scroll-snap-type:x proximity}
+.mmg-cats::-webkit-scrollbar{display:none}
+
+.mmg-cat{
+  flex:none;scroll-snap-align:start;
+  display:inline-flex;align-items:center;gap:7px;
+  min-height:38px;padding-inline:14px;
+  border-radius:999px;cursor:pointer;
+  background:var(--surface-2);border:1px solid var(--border);
+  color:var(--text-2);
+  font-family:var(--font-body);font-size:13px;font-weight:500;
+  white-space:nowrap;
+  transition:color .18s var(--ease),background-color .18s var(--ease),
+    border-color .18s var(--ease)}
+.mmg-cat:hover{color:var(--text-1);border-color:var(--border-strong)}
+.mmg-cat:focus-visible{outline:2px solid var(--gold);outline-offset:-3px}
+/* The selected chip is the same gold-soft / gold-line / gold-ink triple the
+   active nav item uses, so "where am I" reads identically in both strips. */
+.mmg-cat--active{
+  background:var(--gold-soft);border-color:var(--gold-line);
+  color:var(--gold-ink);font-weight:600}
+.mmg-cat__emoji{font-size:15px;line-height:1}
+.mmg-cat__count{
+  flex:none;
+  font-size:11px;font-weight:600;font-variant-numeric:tabular-nums;
+  padding:1px 6px;border-radius:999px;
+  background:var(--surface-3);color:var(--text-3)}
+.mmg-cat--active .mmg-cat__count{
+  background:color-mix(in srgb,var(--gold) 16%,transparent);
+  color:var(--gold-ink)}
+
+/* ── The grid ────────────────────────────────────────────────────────────
+
+   One declaration instead of a ladder of media queries, and that is the
+   decision: the Admin content column is viewport-40 below 1024px and
+   viewport-294 above it (the shell's 1320px cap, its 20px gutters, a 228px
+   sidebar and a 26px gap), so it is 280px on a 320px phone and tops out
+   near 1026px. Against a 272px floor auto-fill then yields
+
+     1 card   280 –  559px of column   (every phone, every small tablet)
+     2 cards  560 –  847px             (768px tablet; the 1024–1279 desktop)
+     3 cards  848px and up             (1280px laptop and wider)
+
+   which is the behaviour this phase asked for. A hand-written breakpoint
+   set would have had to be re-derived every time the shell's sidebar or cap
+   moved; this follows it. min(100%,272px) is what stops a single card from
+   overflowing a column narrower than the floor. */
+.mmg-grid{
+  display:grid;gap:16px;
+  grid-template-columns:repeat(auto-fill,minmax(min(100%,272px),1fr));
+  /* Two containers, because two rules need two different widths. The GRID's
+     width says how many columns there are, which is what the name clamp
+     needs; the CARD's width is what the no-image glyph scales against. Both
+     are asked directly, so neither has to be inferred from the window — the
+     shell's sidebar puts 294px between those numbers above 1024. */
+  container:mmg-grid / inline-size}
+
+/* ── The card ─────────────────────────────────────────────────────────────
+
+   Not .card: the photograph has to reach the card's own edges, and .card is
+   shared by most of the application. The surface, hairline and radius are
+   the same three tokens .card uses, so the cards still belong to the page
+   without .card having to learn about a zero-padding variant. */
+.mmg-card{
+  display:flex;flex-direction:column;min-width:0;
+  background:linear-gradient(180deg,rgba(255,255,255,.025),transparent 42%),
+    var(--surface-1);
+  border:1px solid var(--border);border-radius:var(--r-lg);
+  overflow:hidden;
+  container:mmg-card / inline-size;
+  transition:border-color .2s var(--ease)}
+.mmg-card:hover{border-color:var(--border-strong)}
+
+/* The image frame. 4:3 because that is the guest card's own ratio — its
+   image wrapper is 75cqw tall — so a manager looking at this crop is looking
+   at the crop the guest will get. object-fit:cover plus a fixed ratio means
+   every card in a row crops identically whatever proportions the uploaded
+   file has, which is what stops a mixed menu from reading as ragged. */
+.mmg-card__media{
+  position:relative;width:100%;aspect-ratio:4/3;
+  display:grid;place-items:center;overflow:hidden;
+  /* The faint diagonal sheen is the one the guest card's no-image panel
+     already uses, so a product without a photograph looks the same on both
+     sides of the product. Under a photograph it is simply covered. */
+  background:
+    linear-gradient(135deg,rgba(255,255,255,.05) 0%,transparent 42%),
+    var(--surface-3);
+  border-bottom:1px solid var(--border)}
+.mmg-card__img{width:100%;height:100%;object-fit:cover;display:block}
+/* The existing category emoji, at a size the panel can carry, and held back
+   so a no-image card never out-shouts the cards that have a photograph. */
+/* Sized against the CARD, not the window: a fixed 46px that looked right on
+   a 280px phone card was a dot in the middle of a 331px desktop panel. 21cqw
+   holds the same proportion at every card width — 59px at 280, 70px at 331 —
+   and the glyph is held back so a card with no photograph never out-shouts
+   the ones that have one. */
+.mmg-card__emoji{font-size:21cqw;line-height:1;opacity:.5}
+
+/* ── Name, category, price ───────────────────────────────────────────── */
+.mmg-card__body{padding:14px 16px 0;min-width:0}
+/* Two lines before anything is taken away: a bilingual dish name is
+   routinely longer than one line of a 300px card, and the 82px row gave it
+   about 90px and an ellipsis. The clamp fixes the block at two lines whether
+   the name uses one or two, so the price row sits at the same height on
+   every card in a row. */
+.mmg-card__name{
+  font-family:var(--font-display);font-size:16.5px;font-weight:600;
+  line-height:1.25;color:var(--text-1);margin:0 0 5px;
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;
+  overflow:hidden;
+  /* A name with no spaces in it — measured with a 70-character one — ran
+     past the card's padding and out of the clamp, so it was cut at the edge
+     with no ellipsis to say it had been. `anywhere` lets the clamp do its
+     job on the pathological case too. */
+  overflow-wrap:anywhere}
+/* Holding the name box at two lines keeps the price and the chips on the
+   same baseline right across a row, which is what makes a grid scannable —
+   but only once there IS a row. On a phone every card is its own row, so
+   reserving a blank second line there buys nothing and costs 20px of dead
+   space above the price on every card. The query is on the GRID's width, not
+   the window's: inside the desktop shell those differ by 294px. */
+@container mmg-grid (min-width:560px){
+  .mmg-card__name{min-height:2.5em}
+}
+.mmg-card__meta{
+  display:flex;align-items:baseline;gap:8px;
+  margin:0 0 10px;font-size:12.5px;min-width:0}
+/* The category gives way first: it is the one fact on the card that the
+   strip above is already stating. */
+.mmg-card__cat{
+  color:var(--text-3);min-width:0;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* margin-inline-start, not margin-left — Arabic puts the price at the other
+   edge with no second rule. */
+.mmg-card__price{
+  flex:none;margin-inline-start:auto;
+  color:var(--text-2);font-weight:600;font-variant-numeric:tabular-nums}
+.mmg-card__badges{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+
+/* ── The controls ────────────────────────────────────────────────────────
+
+   margin-top:auto pins the group to the bottom of the card, so a two-line
+   name beside a one-line name still lines the buttons up across a row.
+
+   Availability takes a full-width row of its own. It is the action BOTH
+   roles hold and the one taken repeatedly during a service, and it keeps the
+   44px target the shared control was sized for — a phone held in one hand
+   over a counter, which is where this gets pressed. Edit and Delete share
+   the row beneath it, Edit elastic and Delete fixed, so the destructive
+   control is the smallest thing in the group at every width. */
+.mmg-card__foot{
+  margin-top:auto;display:flex;flex-wrap:wrap;align-items:center;gap:8px;
+  padding:0 16px 16px}
+.mmg-card__foot:empty{display:none}
+.mmg-card__foot .mmg-card__avail{flex:1 1 100%}
+.mmg-card__foot .mm-edit-btn{flex:1 1 auto;justify-content:center;min-height:40px}
+.mmg-card__foot .mm-icon-btn{flex:none;width:40px;height:40px}
+
+/* ── Off today ───────────────────────────────────────────────────────────
+
+   The list row faded the whole row to .72. On a card that would have taken
+   the Edit, Delete and availability controls down with it — and an
+   unavailable product is exactly the one someone is hunting for when they
+   want to turn it back on. So the photograph and the two text lines recede
+   and the chips and the buttons stay at full contrast. The state is still
+   stated in words by .mm-avail, so none of this is carried by colour. */
+.mmg-card--off .mmg-card__media{filter:saturate(.35);opacity:.78}
+.mmg-card--off .mmg-card__name,
+.mmg-card--off .mmg-card__meta{opacity:.8}
+
+/* ── Phones ──────────────────────────────────────────────────────────────
+   One card per column here, so Edit and Delete grow to the 44px the row
+   layout already used below 560px. Nothing else changes: the grid, the
+   frame and the type are the same at 320 as at 1690. */
+@media(max-width:480px){
+  .mmg-card__foot .mm-edit-btn{min-height:44px}
+  .mmg-card__foot .mm-icon-btn{width:44px;height:44px}
+}
+
+@media(prefers-reduced-motion:reduce){
+  .mmg-cat,
+  .mmg-card{transition:none}
+  .mmg-cats{scroll-snap-type:none}
+}

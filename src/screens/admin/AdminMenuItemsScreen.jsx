@@ -308,23 +308,46 @@ export default function AdminMenuItemsScreen({ restaurant, session, onSignOut, o
   const categoryName = (categoryId) =>
     getLocalizedText(categories.find((c) => c.id === categoryId)?.name, language) || "—";
 
-  const filteredItems = useMemo(() => {
+  /* Phase 126.0 — the search filter is lifted out of the pipeline on its own
+     so the category strip can state how many products a search actually
+     matched in each category. The category filter and the sort below are the
+     previous ones unchanged: splitting the memo alters nothing about which
+     products appear, or in what order.
+
+     Admin search matches every language, so a manager can find a product by
+     either name regardless of the interface language. */
+  const searchedItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return items
-      .filter((i) => categoryFilter === "all" || i.categoryId === categoryFilter)
-      /* Admin search matches every language too, so a manager can find a
-         product by either name regardless of the interface language. */
-      .filter(
-        (i) =>
-          !q ||
-          localizedVariants(i.name).some((v) => v.toLowerCase().includes(q)) ||
-          localizedVariants(i.description).some((v) => v.toLowerCase().includes(q))
-      )
-      .sort((a, b) => {
-        const cd = (categories.findIndex((c) => c.id === a.categoryId)) - (categories.findIndex((c) => c.id === b.categoryId));
-        return cd !== 0 ? cd : (a.sortOrder || 0) - (b.sortOrder || 0);
-      });
-  }, [items, categories, searchQuery, categoryFilter]);
+    if (!q) return items;
+    return items.filter(
+      (i) =>
+        localizedVariants(i.name).some((v) => v.toLowerCase().includes(q)) ||
+        localizedVariants(i.description).some((v) => v.toLowerCase().includes(q))
+    );
+  }, [items, searchQuery]);
+
+  /* What each category would show RIGHT NOW. With no search this is simply
+     the category's size; with a search running it says which categories the
+     matches are in — which is most of why a visible strip is worth more than
+     the dropdown it replaces, because a dropdown cannot show it. */
+  const categoryCounts = useMemo(() => {
+    const counts = new Map();
+    for (const i of searchedItems) {
+      counts.set(i.categoryId, (counts.get(i.categoryId) || 0) + 1);
+    }
+    return counts;
+  }, [searchedItems]);
+
+  const filteredItems = useMemo(
+    () =>
+      searchedItems
+        .filter((i) => categoryFilter === "all" || i.categoryId === categoryFilter)
+        .sort((a, b) => {
+          const cd = (categories.findIndex((c) => c.id === a.categoryId)) - (categories.findIndex((c) => c.id === b.categoryId));
+          return cd !== 0 ? cd : (a.sortOrder || 0) - (b.sortOrder || 0);
+        }),
+    [searchedItems, categories, categoryFilter]
+  );
 
   /* Phase 95.1 — what THIS session may do on this screen, resolved once.
      Read as a sentence: a manager may edit, create and delete; a cashier may
@@ -444,16 +467,6 @@ export default function AdminMenuItemsScreen({ restaurant, session, onSignOut, o
             onChange={(e) => setSearchQuery(e.target.value)}
           />
         </div>
-        <select
-          className="mm-select"
-          value={categoryFilter}
-          onChange={(e) => setCategoryFilter(e.target.value)}
-        >
-          <option value="all">{t("admin.allCategories", "All categories")}</option>
-          {categories.map((c) => (
-            <option key={c.id} value={c.id}>{c.emoji} {getLocalizedText(c.name, language)}</option>
-          ))}
-        </select>
         {canCreateProducts && (
           <Button
             icon={Plus}
@@ -464,6 +477,55 @@ export default function AdminMenuItemsScreen({ restaurant, session, onSignOut, o
           </Button>
         )}
       </div>
+
+      {/* Phase 126.0 — the categories, visible. The dropdown above held the
+          same state and showed one value at a time, so moving between two
+          sections cost two interactions and the shape of the menu was never
+          on screen. These are the same categories in the same order, driving
+          the same categoryFilter, with the live count the dropdown could not
+          carry.
+
+          Plain <button>s with aria-pressed rather than a tablist: there is no
+          tabpanel per category and no roving focus here, so tab semantics
+          would promise a keyboard contract this strip does not implement.
+          Buttons are reachable and operable with no key handling of our own.
+
+          Overflow is a horizontal scroller, like the Admin nav strip above
+          it — not a wrap, because a three-line block of chips pushes the
+          products themselves off a phone screen. */}
+      {categories.length > 0 && (
+        <div
+          className="mmg-cats anim-rise"
+          role="group"
+          aria-label={t("admin.filterByCategory", "Filter by category")}
+        >
+          <button
+            type="button"
+            className={`mmg-cat ${categoryFilter === "all" ? "mmg-cat--active" : ""}`}
+            aria-pressed={categoryFilter === "all"}
+            onClick={() => setCategoryFilter("all")}
+          >
+            <span className="mmg-cat__label">{t("admin.allItems", "All items")}</span>
+            <span className="mmg-cat__count">{searchedItems.length}</span>
+          </button>
+          {categories.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              className={`mmg-cat ${categoryFilter === c.id ? "mmg-cat--active" : ""}`}
+              aria-pressed={categoryFilter === c.id}
+              onClick={() => setCategoryFilter(c.id)}
+            >
+              {/* The emoji is the category's own approved mark, and it is
+                  decoration beside the name it belongs to — hidden from
+                  assistive technology so the chip announces one label. */}
+              <span className="mmg-cat__emoji" aria-hidden="true">{c.emoji}</span>
+              <span className="mmg-cat__label">{getLocalizedText(c.name, language)}</span>
+              <span className="mmg-cat__count">{categoryCounts.get(c.id) || 0}</span>
+            </button>
+          ))}
+        </div>
+      )}
 
       {filteredItems.length === 0 ? (
         /* Phase 92 §43 — "you have no items" and "your search matched
@@ -515,107 +577,119 @@ export default function AdminMenuItemsScreen({ restaurant, session, onSignOut, o
           </div>
         </div>
       ) : (
-        <div className="mm-item-list anim-rise">
-          {filteredItems.map((item) => (
-            <Card
-              key={item.id}
-              /* §10 — an unavailable item stays fully listed and fully
-                 legible; it simply recedes, so a long menu reads as "these
-                 are off today" at a glance without anything disappearing. */
-              className={`mm-item-row ${item.isAvailable === false ? "mm-item-row--off" : ""}`}
-            >
-              <ProductThumb
-                item={item}
-                categories={categories}
-                language={language}
-              />
+        <div className="mmg-grid anim-rise">
+          {filteredItems.map((item) => {
+            /* ONE reading of availability for the whole card. The badge, the
+               button's label, aria-pressed and the dimming all came from
+               separate expressions before — `item.isAvailable` for the badge
+               and `item.isAvailable !== false` for the pressed state — which
+               on a legacy product with no stored flag made the card contradict
+               itself in three places at once. `!== false` is the predicate
+               setMenuItemAvailable() itself uses, so the card now says what
+               storage would say. */
+            const available = item.isAvailable !== false;
+            /* Phase 119.0 §7 — ONE designation, resolved through the shared
+               resolver, so a legacy product still reads exactly as it did. */
+            const badge = resolvePromoBadge(item, customLabels);
+            const name = getLocalizedText(item.name, language);
 
-              <div className="mm-item-row__info">
-                <p className="mm-item-row__name">{getLocalizedText(item.name, language)}</p>
-                <p className="mm-item-row__meta">
-                  <span className="mm-item-row__cat">{categoryName(item.categoryId)}</span>
-                  <span className="mm-item-row__price">{fmtPrice(item.price)}</span>
-                </p>
-                <div className="mm-item-row__badges">
-                  {/* Phase 76 §3 — availability is now stated in BOTH directions.
-                      Previously an available product carried no marker at all, so
-                      "available" had to be inferred from the absence of a badge —
-                      fine once you know the rule, useless when scanning a long
-                      list. The state is spelled out in words either way, so it
-                      never depends on colour alone (§48). */}
-                  <span
-                    className={`mm-avail ${item.isAvailable ? "mm-avail--on" : "mm-avail--off"}`}
-                  >
-                    {item.isAvailable
-                      ? t("admin.available", "Available")
-                      : t("admin.unavailable", "Unavailable")}
-                  </span>
-                  {/* Phase 119.0 §7 — ONE designation, because there is now
-                      one field holding it. The two raw flags shown here were
-                      the readout of two independent checkboxes; a product
-                      carries a single promotional badge, so the list states
-                      which one rather than which flags are set. Resolved
-                      through the shared resolver, so a legacy product still
-                      reads exactly as it always did. */}
-                  {(() => {
-                    const badge = resolvePromoBadge(item, customLabels);
-                    if (!badge) return null;
-                    return (
+            return (
+              <article
+                key={item.id}
+                /* §10 — an item that is off today stays fully listed and
+                   fully legible; it recedes, so a long menu reads as "these
+                   are off" at a glance without anything disappearing. */
+                className={`mmg-card ${available ? "" : "mmg-card--off"}`}
+              >
+                <ProductThumb
+                  item={item}
+                  categories={categories}
+                  language={language}
+                />
+
+                <div className="mmg-card__body">
+                  <p className="mmg-card__name">{name}</p>
+                  <p className="mmg-card__meta">
+                    <span className="mmg-card__cat">{categoryName(item.categoryId)}</span>
+                    <span className="mmg-card__price">{fmtPrice(item.price)}</span>
+                  </p>
+                  <div className="mmg-card__badges">
+                    {/* Phase 76 §3 — availability is stated in BOTH
+                        directions and in words, so it never depends on colour
+                        alone (§48). These are the list's own chips, reused
+                        rather than restyled: they are proven on both
+                        appearances, which an overlay on an unknown photograph
+                        would not be. */}
+                    <span className={`mm-avail ${available ? "mm-avail--on" : "mm-avail--off"}`}>
+                      {available
+                        ? t("admin.available", "Available")
+                        : t("admin.unavailable", "Unavailable")}
+                    </span>
+                    {badge && (
                       <span className="mm-flag mm-flag--popular">
                         {labelText(badge, t, language)}
                       </span>
-                    );
-                  })()}
+                    )}
+                  </div>
                 </div>
-              </div>
 
-              {/* Phase 76 §6 — Edit is the job on this screen, so it is a real
-                  labelled button; Delete stays an icon-only control and can no
-                  longer be mistaken for an equal peer. Both were bare icons of
-                  identical weight before, which put a destructive action level
-                  with the primary one. */}
-              {/* Phase 95.1 — the actions a session may actually perform.
-                  A manager gets Edit and Delete exactly as before. Someone
-                  with availability-only rights gets ONE control, and it is
-                  the operational one: a real toggle, not a disabled copy of
-                  the management UI. Nothing is rendered greyed — a control
-                  that cannot be used is not shown. */}
-              <div className="mm-item-row__actions">
-                {canToggleProducts && !canManageProducts && (
-                  <button
-                    type="button"
-                    className={`mm-avail-toggle ${item.isAvailable ? "mm-avail-toggle--on" : "mm-avail-toggle--off"}`}
-                    aria-pressed={item.isAvailable !== false}
-                    onClick={() => handleToggleAvailability(item)}
-                  >
-                    {item.isAvailable
-                      ? t("admin.markUnavailable", "Mark unavailable")
-                      : t("admin.markAvailable", "Mark available")}
-                  </button>
-                )}
-                {canManageProducts && (
-                  <button
-                    type="button"
-                    className="mm-edit-btn"
-                    onClick={() => setEditingItem(item)}
-                  >
-                    <Pencil size={14} strokeWidth={2.2} aria-hidden="true" />
-                    <span>{t("common.edit", "Edit")}</span>
-                  </button>
-                )}
-                {canDeleteProducts && (
-                  <button
-                    type="button"
-                    className="mm-icon-btn mm-icon-btn--danger"
-                    onClick={() => setPendingDelete(item)}
-                    aria-label={t("admin.deleteProduct", "Delete Item")}
-                  >
-                    <Trash2 size={15} strokeWidth={2.2} />
-                  </button>
-                )}
-              </div>
-            </Card>
-          ))}
+                {/* Phase 126.0 — the controls, grouped at the foot.
+                    Availability is the full-width row: it is the one action
+                    BOTH roles hold, and the one taken repeatedly during
+                    service. An Admin previously had to open the editor to
+                    reach it, which is three interactions and a modal for a
+                    single boolean a cashier could flip from the list.
+
+                    No new capability: the button is gated on the existing
+                    PRODUCTS_TOGGLE_AVAILABILITY, which both roles already
+                    carry, and writes through the same narrow
+                    setMenuItemAvailable() helper that cannot carry any other
+                    field. Edit stays a labelled button because management is
+                    this screen's other job; Delete stays an icon so a
+                    destructive action is never a visual peer of either.
+                    Nothing is rendered greyed — a control that cannot be
+                    used is not shown. */}
+                <div className="mmg-card__foot">
+                  {canToggleProducts && (
+                    <button
+                      type="button"
+                      className={`mm-avail-toggle mmg-card__avail ${available ? "mm-avail-toggle--on" : "mm-avail-toggle--off"}`}
+                      aria-pressed={available}
+                      onClick={() => handleToggleAvailability(item)}
+                    >
+                      {available
+                        ? t("admin.markUnavailable", "Mark unavailable")
+                        : t("admin.markAvailable", "Mark available")}
+                    </button>
+                  )}
+                  {canManageProducts && (
+                    <button
+                      type="button"
+                      className="mm-edit-btn"
+                      onClick={() => setEditingItem(item)}
+                    >
+                      <Pencil size={14} strokeWidth={2.2} aria-hidden="true" />
+                      <span>{t("common.edit", "Edit")}</span>
+                    </button>
+                  )}
+                  {canDeleteProducts && (
+                    <button
+                      type="button"
+                      className="mm-icon-btn mm-icon-btn--danger"
+                      onClick={() => setPendingDelete(item)}
+                      /* In a grid, thirty icon-only buttons all named
+                         "Delete Item" are thirty identical targets to anyone
+                         listening rather than looking. The product's own name
+                         is what tells them apart. */
+                      aria-label={`${t("admin.deleteProduct", "Delete Item")} · ${name}`}
+                    >
+                      <Trash2 size={15} strokeWidth={2.2} />
+                    </button>
+                  )}
+                </div>
+              </article>
+            );
+          })}
         </div>
       )}
 
@@ -703,17 +777,30 @@ function ProductThumb({ item, categories, language }) {
   const url = useImageAssetSrc(item.imageUrl);
   const showImage = isSafeImageSrc(url) && failedUrl !== url;
 
+  /* Phase 126.0 — the same component, the same guards, a bigger frame. The
+     48px square became a 4:3 panel across the top of the card, which is the
+     guest card's own ratio (its image wrapper is 75cqw tall, i.e. 4:3): a
+     manager judging a photograph should be judging the crop the guest will
+     actually see, so the frame is not re-invented here. object-fit:cover and
+     the fixed ratio mean every card in a row crops identically whatever the
+     uploaded file's own proportions are.
+
+     The fallback is still the EXISTING category emoji — §25 rules out
+     introducing a placeholder — now at a size the panel can carry, and
+     hidden from assistive technology: it is decoration beside the product
+     name two lines below, not a description of the dish. */
   return (
-    <div className="mm-item-row__thumb">
+    <div className="mmg-card__media">
       {showImage ? (
         <img
+          className="mmg-card__img"
           src={url}
           alt={getLocalizedText(item.name, language)}
           loading="lazy"
           onError={() => setFailedUrl(url)}
         />
       ) : (
-        <span className="mm-item-row__emoji">
+        <span className="mmg-card__emoji" aria-hidden="true">
           {categories.find((c) => c.id === item.categoryId)?.emoji || "🍽️"}
         </span>
       )}
