@@ -577,6 +577,12 @@ export default function AdminMenuItemsScreen({ restaurant, session, onSignOut, o
           </div>
         </div>
       ) : (
+        /* Phase 126.0a — the wrapper exists so the grid can be asked how wide
+           IT is. A container cannot query itself, and the viewport is the
+           wrong number on this screen anyway: inside the desktop shell the
+           content column is 294px narrower than the window. The column count
+           hangs off this element; the per-card density hangs off each card. */
+        <div className="mmg-grid-wrap">
         <div className="mmg-grid anim-rise">
           {filteredItems.map((item) => {
             /* ONE reading of availability for the whole card. The badge, the
@@ -607,24 +613,38 @@ export default function AdminMenuItemsScreen({ restaurant, session, onSignOut, o
                   language={language}
                 />
 
+                {/* Phase 126.0a — availability moves onto the photograph.
+                    It was costing a 31px row inside the body on every card,
+                    including the great majority that carry no promo label at
+                    all, and it is the one fact on the card a manager scans a
+                    whole grid for. Phase 124.1 §3 already put the guest
+                    card's labels here; this is the same corner, and §6's
+                    leading/trailing split is kept — a promo in the body is
+                    the merchant's own copy, availability is status.
+
+                    Phase 76 §3 is intact: the state is still stated in words
+                    in both directions, so it never rests on colour. 126.0's
+                    note said an overlay was unproven on an unknown
+                    photograph — Phase 124.1 §5 settled that, and the ground
+                    the CSS gives these chips is its dark, near-opaque one
+                    rather than the two appearance-tinted fills. */}
+                <div className="mmg-card__labels">
+                  <span className={`mm-avail ${available ? "mm-avail--on" : "mm-avail--off"}`}>
+                    {available
+                      ? t("admin.available", "Available")
+                      : t("admin.unavailable", "Unavailable")}
+                  </span>
+                </div>
+
                 <div className="mmg-card__body">
                   <p className="mmg-card__name">{name}</p>
                   <p className="mmg-card__meta">
                     <span className="mmg-card__cat">{categoryName(item.categoryId)}</span>
                     <span className="mmg-card__price">{fmtPrice(item.price)}</span>
                   </p>
+                  {/* Empty on most products, and the CSS collapses it when it
+                      is — which is where the row the chips used to cost goes. */}
                   <div className="mmg-card__badges">
-                    {/* Phase 76 §3 — availability is stated in BOTH
-                        directions and in words, so it never depends on colour
-                        alone (§48). These are the list's own chips, reused
-                        rather than restyled: they are proven on both
-                        appearances, which an overlay on an unknown photograph
-                        would not be. */}
-                    <span className={`mm-avail ${available ? "mm-avail--on" : "mm-avail--off"}`}>
-                      {available
-                        ? t("admin.available", "Available")
-                        : t("admin.unavailable", "Unavailable")}
-                    </span>
                     {badge && (
                       <span className="mm-flag mm-flag--popular">
                         {labelText(badge, t, language)}
@@ -690,6 +710,7 @@ export default function AdminMenuItemsScreen({ restaurant, session, onSignOut, o
               </article>
             );
           })}
+        </div>
         </div>
       )}
 

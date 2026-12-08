@@ -324,7 +324,13 @@ export default function AdminLayout({
           `.container--admin > *` and moving the class would silently break QR
           printing. The sidebar is its SIBLING, so nothing about what counts as
           a direct child of the content container changes. */}
-      <div className="ad-shell">
+      {/* Phase 126.0a — the Menu overview is the one Admin page whose content
+          is a GRID of product cards rather than a column of rows or a form.
+          The 1320px cap that keeps prose and settings readable is, on that one
+          page, the thing holding the grid at three columns on a 1920px screen.
+          So the cap is relaxed for Menu alone: every other Admin page keeps
+          1320px, and the sidebar's 228px is untouched either way. */}
+      <div className={`ad-shell ${activeKey === "menu" ? "ad-shell--wide" : ""}`}>
         <aside className="ad-sidebar">
           {/* §5 — the venue being managed, from the same live settings source
               the header used to read, so a rename still lands here with no
