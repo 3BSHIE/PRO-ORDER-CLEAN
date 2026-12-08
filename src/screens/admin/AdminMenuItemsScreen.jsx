@@ -2491,7 +2491,21 @@ function MenuItemEditorModal({ item, categories, restaurant, customLabels, onSav
 
          Still fixed in character: it does not shrink, collapse or animate on
          scroll, because a region that resizes while you scroll past it is a
-         region you cannot aim at. */
+         region you cannot aim at.
+
+         Phase 126.1a — the rail is the preview and Availability, and
+         nothing else. 126.1 left the badge and attribute pickers up here, so
+         the rail still had more content than its height and still had to
+         scroll; the card was made sticky inside it to survive that scroll,
+         and a sticky card with an opaque background is a card that paints
+         over whatever passes beneath it. Measured at 1280x600: the Available
+         row and eleven chips were underneath it, plus a 16px band of bare
+         surface below the card that read as a stray rectangle. Taking the
+         two pickers out of the rail removes the reason the rail scrolled,
+         which removes the reason the card was sticky, which removes the
+         artifact — rather than painting over it. The pickers are now a
+         Product Labels section in the form, where they describe the product
+         alongside everything else that does. */
       aside={
         <div className="mm-top">
           <ProductMiniPreview
@@ -2505,45 +2519,27 @@ function MenuItemEditorModal({ item, categories, restaurant, customLabels, onSav
             customLabels={customLabels}
             isNew={isNew}
           />
-          <div className="mm-labels">
-            {/* §16 — the same control, the same wording and the same
-                semantics it had two sections down; only its position
-                changed. Nothing about availability was redefined here.
+          {/* §16 — the same control, the same wording and the same
+              semantics it had two sections down; only its position changed.
+              Nothing about availability was redefined here.
 
-                Phase 119.2 — back at the top of this column after 119.1
-                moved it beside the dialog title. The owner reviewed both and
-                chose this one: Available, then Promotional badge, then
-                Attributes, as one aligned stack. */}
-            <label className="mm-toggle-row mm-toggle-row--primary">
-              <input
-                type="checkbox"
-                checked={isAvailable}
-                onChange={(e) => setIsAvailable(e.target.checked)}
-              />
-              <span>{t("admin.available", "Available")}</span>
-            </label>
+              Phase 119.2 — back at the top of this column after 119.1 moved
+              it beside the dialog title. The owner reviewed both and chose
+              this one.
 
-            <LabelChips
-              kind={LABEL_KIND.PROMO}
-              options={PROMO_BADGES}
-              customOptions={customLabels.promo}
-              selected={promoBadge}
-              onToggle={(id) => setPromoBadge((cur) => (cur === id ? null : id))}
-              onManage={() => setManagingKind(LABEL_KIND.PROMO)}
-              legacyLabel={promoBadge === LEGACY_FEATURED.id ? LEGACY_FEATURED : null}
+              Phase 126.1a — now the ONLY control in the rail. Availability
+              is the one property the preview visibly answers: the card
+              beside it greys out and shows its unavailable badge the moment
+              this is unticked, so the two belong together and nothing else
+              does. It is rendered here once and nowhere else. */}
+          <label className="mm-toggle-row mm-toggle-row--primary">
+            <input
+              type="checkbox"
+              checked={isAvailable}
+              onChange={(e) => setIsAvailable(e.target.checked)}
             />
-
-            <LabelChips
-              kind={LABEL_KIND.ATTRIBUTE}
-              options={PRODUCT_ATTRIBUTES}
-              customOptions={customLabels.attribute}
-              selected={attributes}
-              onToggle={(id) => setAttributes((cur) =>
-                cur.includes(id) ? cur.filter((a) => a !== id) : [...cur, id]
-              )}
-              onManage={() => setManagingKind(LABEL_KIND.ATTRIBUTE)}
-            />
-          </div>
+            <span>{t("admin.available", "Available")}</span>
+          </label>
         </div>
       }
       /* Phase 119.1 §4/§5/§6 — Save alone, and no bar behind it.
@@ -2694,21 +2690,62 @@ function MenuItemEditorModal({ item, categories, restaurant, customLabels, onSav
           />
         </div>
 
-        {/* Phase 119.0 §16 — "Visibility & Promotion" is gone from here, and
-            deliberately not replaced by anything. Availability moved into the
-            sticky region above, where it sits beside the preview that shows
-            its effect; the two merchandising checkboxes became the single
-            promotional badge picker up there. Leaving a second copy of either
-            control down here is exactly the contradictory pair §7 forbids. */}
+        {/* ── Phase 126.1a — Product Labels ───────────────────────────────
 
-        <div className="mm-divider" />
+            Between what the product IS and what a guest may choose about it,
+            because that is what a badge and an attribute are: statements
+            about the product, made by the restaurant, that the guest reads
+            and cannot change. Putting them after Customization would file
+            them with the guest's choices; leaving them in the rail filed
+            them with the preview, which is a picture of the product rather
+            than a part of it.
+
+            Both pickers are the LabelChips they have always been — same
+            props, same handlers, same single-select badge and multi-select
+            attributes, same Manage dialogs, same legacy-designation rule.
+            Only the element they render inside changed.
+
+            Phase 119.0 §16's point still holds and is not reopened:
+            availability is NOT here. It is in the rail, once, beside the
+            preview that shows its effect. */}
+        <h4 className="mm-section-title mm-sec">{t("labels.sectionTitle", "Product Labels")}</h4>
+
+        <div className="mm-labels mm-labels--form">
+          <LabelChips
+            kind={LABEL_KIND.PROMO}
+            options={PROMO_BADGES}
+            customOptions={customLabels.promo}
+            selected={promoBadge}
+            onToggle={(id) => setPromoBadge((cur) => (cur === id ? null : id))}
+            onManage={() => setManagingKind(LABEL_KIND.PROMO)}
+            legacyLabel={promoBadge === LEGACY_FEATURED.id ? LEGACY_FEATURED : null}
+          />
+
+          <LabelChips
+            kind={LABEL_KIND.ATTRIBUTE}
+            options={PRODUCT_ATTRIBUTES}
+            customOptions={customLabels.attribute}
+            selected={attributes}
+            onToggle={(id) => setAttributes((cur) =>
+              cur.includes(id) ? cur.filter((a) => a !== id) : [...cur, id]
+            )}
+            onManage={() => setManagingKind(LABEL_KIND.ATTRIBUTE)}
+          />
+        </div>
 
         {/* ── Phase 92 §16/§17 — Customization, in the order guests see it ──
             One sequence, not three fixed blocks. Each choice group is its own
             movable section, so a product can put removals between two groups
             or add-ons first — the arrangement the guest sheet already
             supports and nothing could previously express. */}
-        <div className="mm-cz-head">
+        {/* Phase 126.1a — the standalone .mm-divider that used to sit here
+            is gone. Every other section boundary in this form is the hairline
+            .mm-sec already draws above a heading; this one was a second
+            mechanism for the same job, and on a desktop it was carrying 22px
+            of margin on each side of its own rule. Giving the heading block
+            the same class other sections use makes one boundary language for
+            the whole form and returns 45px of scroll. */}
+        <div className="mm-cz-head mm-sec">
           <h4 className="mm-section-title">{t("admin.customization", "Customization")}</h4>
           <p className="mm-cz-head__hint">
             {t("admin.customizationOrderHint", "Guests see these sections in this order.")}

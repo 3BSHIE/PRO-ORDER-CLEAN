@@ -93,6 +93,12 @@ export const translations = {
       andMore: "And {n} more",
     },
     labels: {
+      /* Phase 126.1a — the heading of the editor's own Product Labels
+         section, now that the badge and attribute pickers sit in the form
+         between Product Details and Customization rather than in the
+         preview rail. "Availability & labels" below is the older heading
+         for the combined region and is left untouched. */
+      sectionTitle: "Product Labels",
       promoBadge: "Promotional badge",
       attributes: "Attributes",
       none: "None",
@@ -1575,6 +1581,7 @@ export const translations = {
       andMore: "و{n} غيرها",
     },
     labels: {
+      sectionTitle: "شارات المنتج",
       promoBadge: "شارة ترويجية",
       attributes: "الخصائص",
       none: "بدون",

@@ -14894,6 +14894,29 @@ button{font-family:var(--font-body)}
     margin-bottom:12px;padding-bottom:10px;
     background:var(--surface-1);
     border-bottom:1px solid var(--border)}
+
+  /* Phase 126.1a — the stacked rail keeps 119.0's card-beside-controls
+     grid, but the controls column is one 44px row now that the pickers are
+     in the form.
+
+     Measured, because the obvious assumption is wrong: this does NOT make
+     the sticky block shorter. At 390px the block is 203px and the card
+     column is 203px of it — the card governs, and it governed before too.
+     Reconstructing the 126.1 contents (Available plus both pickers, which
+     the 196px clamp on .mm-labels held to 196px behind an inner scrollbar)
+     measures the same 203px. So the height is unchanged at every phone
+     width, and what this phase actually removes on mobile is the nested
+     scroll container inside the sticky region, not pixels.
+
+     Centring is therefore about the space that is left rather than about
+     saving any: aligned to start, the row sits beside the CUSTOMER PREVIEW
+     caption above the card's top edge and reads as detached; centred, it
+     sits against the card's mass. The empty cell beside a 173px card is the
+     unavoidable complement of a one-row column — every alternative, the
+     row stacked beneath the card included, is taller.
+
+     Nothing is duplicated down in the form: this is the only Available. */
+  .modal--editor .mm-top .mm-toggle-row--primary{align-self:center}
 }
 
 
@@ -14981,13 +15004,30 @@ button{font-family:var(--font-body)}
 
 /* ── The rail's contents ─────────────────────────────────────────────────
 
-   Stacked, not the 119.0 two-column grid: the rail IS the column now.
+   Phase 126.1a. The rail holds the preview and Availability, and that is
+   the whole of it.
 
-   The card is sticky inside the rail rather than the rail being sticky
-   inside the dialog. That is what answers "the preview must stay visible
-   even if a long list of custom labels needs scrolling" without a second
-   scrollbar — twenty attribute chips scroll under a card that does not
-   move, inside the one scrollport the rail already has.
+   WHAT WAS HERE AND WHY IT IS GONE. 126.1 kept the badge and attribute
+   pickers in the rail. Twenty-odd chips plus a card is more than a rail is
+   tall, so the rail scrolled; to survive that scroll the card was given
+   `position:sticky` with `background:var(--surface-1)` and 16px of bottom
+   padding. An opaque sticky block paints over everything that passes under
+   it, which is exactly what it did — measured at 1280x600 with the rail
+   scrolled 180px: the Available row and eleven chips sat beneath the card's
+   rectangle, and the 16px of padding read as a stray band of bare surface
+   hanging off the bottom of the photograph.
+
+   None of that is fixed by restyling the sticky block. It is fixed by the
+   rail no longer having more content than it has height: two things, about
+   410px of them, in a rail that is 455px at the shortest desktop viewport
+   this phase supports and 639px at 1280x800. So the card is static again,
+   has no background of its own, and nothing can be painted over.
+
+   `overflow-y:auto` stays on .modal__aside as a safety valve for a window
+   shorter than anything standard or a deep browser zoom — a scrollbar that
+   never appears in normal use but means Availability can always be reached
+   rather than clipped (§A.5). Nothing in the rail is sticky now, so if it
+   ever does scroll, it scrolls plainly.
 
    252px is a deliberate ceiling. The widest a real guest card ever gets is
    about 231px (four columns in the 1000px customer container), and the
@@ -14996,19 +15036,24 @@ button{font-family:var(--font-body)}
    its proportions are the guest card's, computed by the guest card's own
    rules, and the rail simply has room to spare below it. */
 @media (min-width:1024px){
-  .modal--editor .mm-top{display:block;min-width:0}
+  .modal--editor .mm-top{
+    display:flex;flex-direction:column;gap:14px;min-width:0}
+
+  /* Both children: full width of the rail, capped at the card's ceiling,
+     centred. `width:100%` is doing real work and is not redundant with
+     stretch — .mm-top inherits align-items:start from the stacked layout,
+     and an auto inline margin disables cross-axis stretching anyway, so
+     without an explicit width the card falls back to its intrinsic size.
+     It measured 110px that way, which is smaller than the 128px thumbnail
+     this phase's predecessor replaced. */
   .modal--editor .mm-mini{
-    position:sticky;top:0;z-index:2;
-    width:auto;max-width:252px;margin-inline:auto;
-    padding-bottom:16px;background:var(--surface-1)}
+    width:100%;max-width:252px;margin-inline:auto}
   .modal--editor .mm-mini__label{margin-bottom:8px}
 
-  /* §24's 232px clamp was there because twenty chips wrapped to ~600px
-     inside a sticky header and would have buried the form. The rail is not
-     a header and has its own scroll, so the clamp goes and every chip is
-     simply there. */
-  .modal--editor .mm-labels{
-    max-height:none;overflow:visible;padding-inline-end:0;gap:14px}
+  /* Capped to the card's own width and centred under it, so the two read as
+     one object rather than a card with a full-width bar beneath it. */
+  .modal--editor .mm-top .mm-toggle-row--primary{
+    width:100%;max-width:252px;margin-inline:auto}
 }
 
 /* ── Available, in the treatment that was written for it ─────────────────
@@ -15025,14 +15070,63 @@ button{font-family:var(--font-body)}
    the workspace: a control that looks like one thing on a desktop and
    another on a phone is the drift this re-pointing exists to end. The
    checkbox remains the control, the state and the accessible truth; the
-   tint only reinforces it. */
-.modal--editor .mm-labels .mm-toggle-row{
+   tint only reinforces it.
+
+   Phase 126.1a — re-pointed once more, from .mm-labels to .mm-top, because
+   .mm-labels went to the form with the pickers and the toggle stayed in the
+   rail. .mm-top is the rail itself at every width, so this is the same
+   treatment on the same control, now named by the region it will not leave
+   rather than by a sibling that did. */
+.modal--editor .mm-top .mm-toggle-row{
   min-height:44px;padding:0 12px;border-radius:var(--r-sm);
   border:1px solid var(--border-strong);background:var(--surface-3)}
-.modal--editor .mm-labels .mm-toggle-row:has(input:checked){
+.modal--editor .mm-top .mm-toggle-row:has(input:checked){
   border-color:var(--gold);background:var(--gold-soft)}
-.modal--editor .mm-labels .mm-toggle-row:focus-within{
+.modal--editor .mm-top .mm-toggle-row:focus-within{
   outline:2px solid var(--gold);outline-offset:2px}
+
+/* ── Product Labels, in the form ─────────────────────────────────────────
+
+   §24's 196/232px clamp and its inner scroll existed because twenty chips
+   wrapped to roughly 600px inside a STICKY HEADER and would have buried the
+   form underneath its own furniture. This is not a sticky header. It is a
+   section of the form, between Product Details and Customization, and the
+   form already scrolls — so the clamp goes, the inner scrollbar goes, and
+   every chip is simply present. A picker you have to scroll a 196px box to
+   read is the thing the brief rules out, and it was only ever the price of
+   the old position.
+
+   Two groups side by side once the form pane can hold them: a promotional
+   badge is one choice from ten and an attribute is any number from twelve,
+   and read as two columns they are two questions rather than one long
+   wrapping field. Below that width they stack, which is the same content in
+   one column rather than a different arrangement of it.
+
+   A container query, not a media query — the form pane's width is the
+   dialog minus the rail, and the window does not know that. Below 1024px no
+   `mmform` container is established at all, so the single-column default is
+   what a phone gets without needing a rule of its own. */
+.mm-labels--form{
+  max-height:none;overflow:visible;padding-inline-end:0;
+  display:grid;grid-template-columns:minmax(0,1fr);gap:14px;
+  align-items:start}
+
+@container mmform (min-width:680px){
+  .mm-labels--form{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 26px}
+}
+
+/* A custom label is merchant text in two languages and can be long, and a
+   restaurant that writes one is not doing anything wrong. In the rail a chip
+   ellipsised, because the column was 196px tall and a wrapped chip would
+   have pushed another out of reach. Here there is room, so the chip wraps
+   and stays readable — `anywhere` so a single unbroken string breaks rather
+   than widening the grid column and taking the form with it. The pill keeps
+   its radius and its target; it simply gets taller when the text needs it. */
+.mm-labels--form .mm-chip{
+  max-width:100%;border-radius:var(--r-sm);text-align:start}
+.mm-labels--form .mm-chip > span{
+  white-space:normal;overflow:visible;text-overflow:clip;
+  overflow-wrap:anywhere}
 
 /* ── The form, given the width ───────────────────────────────────────────
 
@@ -15063,11 +15157,64 @@ button{font-family:var(--font-body)}
   .modal--editor .mm-grid__cat{grid-column:span 2}
 }
 
-/* Section rhythm. A workspace this tall can afford the air a 704px porthole
-   could not, and the sections need it more now that each one is wider. */
+/* ── Section rhythm ──────────────────────────────────────────────────────
+
+   126.1 opened the boundaries up to 22+18 on the argument that a tall
+   workspace can afford the air a 704px porthole could not. Measured against
+   a real product that argument did not survive: the form was 994px of
+   content behind a 585px scrollport at 1280x800, so the air was not spare
+   room, it was scroll. Three boundaries at 40px each, a 45px divider on top
+   of them, and a 14px gap between every choice group added up to more empty
+   space than the Product Details grid occupies.
+
+   Back to the base rhythm, which is 16+14 — the value the form used before
+   this workspace existed and which reads correctly at any width, not a new
+   number invented for density's sake. The standalone .mm-divider is gone
+   from the markup; the rule stays only so an older product or a future
+   caller that still renders one does not get the 22px version.
+
+   `.mm-cz-list` returns to its own 10px gap. The cards have borders; the
+   gap is separating two bordered surfaces, not two bare blocks, and 14px
+   was spacing them as though it had to do the separating by itself. */
 @media (min-width:1024px){
+  /* One gap between every block, owned by the flex container, so no child
+     adds a second one. .mm-editor's own 12px is that gap. */
+  .modal--editor .mm-editor{gap:12px}
+
+  /* A heading's margin-bottom was stacking on top of that 12px, putting 18px
+     between a heading and the thing it names while the boundary ABOVE it was
+     only carrying 28. A heading should sit closer to its own content than to
+     the section before it; it was doing the opposite. */
+  .modal--editor .mm-section-title{margin-bottom:0}
+  .modal--editor .mm-cz-head{margin-bottom:0}
+
+  /* One exception, because the flex gap cannot reach inside a child. Every
+     other heading in this form is a direct child of .mm-editor, so zeroing
+     its margin hands the spacing to the 12px gap and nothing is lost.
+     "Customization" is not: it sits inside .mm-cz-head with its hint line as
+     a sibling, where no gap applies, so zeroing it collapsed a measured 8px
+     pair down to the hint's own 2px and the two read as one crushed block.
+     Restored to the 8px the heading always had — the original value, put
+     back only where the mechanism that replaced it does not apply. Costs
+     6px of form scroll. */
+  .modal--editor .mm-cz-head .mm-section-title{margin-bottom:8px}
+
+  /* The boundary: 12px of flex gap, 8px of margin, the hairline, then 12px
+     before the heading's text. Was 12+16 then 14 — 42px of rule and air at
+     every section change, three times over. */
   .modal--editor .mm-editor .mm-sec:not(:first-child){
-    margin-top:22px;padding-top:18px}
-  .modal--editor .mm-divider{margin:22px 0}
-  .modal--editor .mm-cz-list{gap:14px}
+    margin-top:8px;padding-top:12px}
+  .modal--editor .mm-divider{margin:14px 0}
+
+  /* The list's own margins were a third separator on top of the flex gap and
+     the section boundary. The gap already separates it. */
+  .modal--editor .mm-cz-list{gap:10px;margin:0}
+
+  /* It is a bordered, tinted block at the very end of the form; it does not
+     also need two thirds of a section boundary to announce itself. */
+  .modal--editor .mm-danger-zone{margin-top:10px}
+
+  /* The grid's row gap was set for a six-track layout that did not exist
+     when 11px was chosen; three rows of real controls read fine at 11. */
+  .modal--editor .mm-grid{row-gap:11px}
 }
