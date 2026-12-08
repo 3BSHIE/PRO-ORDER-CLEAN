@@ -13,7 +13,17 @@ import { X } from "lucide-react";
    The wrapper is rendered ONLY when something is passed, so every other
    modal in the app keeps byte-identical DOM and the shell renders exactly as
    before when the prop is omitted. */
-export default function Modal({ open, onClose, title, children, footer, className = "", stickyHead = null }) {
+/* Phase 126.1 — `aside` is a second OPTIONAL region, for a dialog that wants
+   two side-by-side panes rather than one column: the content passed here
+   becomes a sibling of the body and the footer, inside a wrapper the CSS can
+   lay out as a row (the Product Editor's preview rail) or leave stacked (the
+   same dialog on a phone).
+
+   Same contract as stickyHead and for the same reason: pass nothing and the
+   body and footer render exactly where they always did, as direct children,
+   so every other modal in the app keeps byte-identical DOM. The two props
+   are independent; the Product Editor now uses `aside` alone. */
+export default function Modal({ open, onClose, title, children, footer, className = "", stickyHead = null, aside = null }) {
   useEffect(() => {
     if (!open) return;
     const onKey = (e) => e.key === "Escape" && onClose?.();
@@ -53,8 +63,20 @@ export default function Modal({ open, onClose, title, children, footer, classNam
         ) : (
           head
         )}
-        <div className="modal__body">{children}</div>
-        {footer && <div className="modal__foot">{footer}</div>}
+        {aside ? (
+          <div className="modal__split">
+            <div className="modal__aside">{aside}</div>
+            <div className="modal__main">
+              <div className="modal__body">{children}</div>
+              {footer && <div className="modal__foot">{footer}</div>}
+            </div>
+          </div>
+        ) : (
+          <>
+            <div className="modal__body">{children}</div>
+            {footer && <div className="modal__foot">{footer}</div>}
+          </>
+        )}
       </div>
     </div>
   );

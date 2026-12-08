@@ -43,7 +43,7 @@ import {
   genAddOnId,
 } from "../../lib/menuData.js";
 import { useLanguage } from "../../i18n/useLanguage.js";
-import LocalizedField from "../../components/ui/LocalizedField.jsx";
+import LocalizedField, { findLocalizedInput } from "../../components/ui/LocalizedField.jsx";
 import {
   getLocalizedText,
   localizedVariants,
@@ -122,6 +122,21 @@ import { fmtPrice } from "../../lib/format.js";
 const PRICE_FIELD_ID = "mm-product-price";
 /* Phase 67 — same purpose: a failed save can focus the field it belongs to. */
 const SORT_ORDER_FIELD_ID = "mm-product-sort-order";
+
+/* Focus the control a failed save is complaining about.
+ *
+ * Most of the ids below belong to a single input, so the plain lookup finds
+ * them. A group NAME does not: it is a LocalizedField, which renders one box
+ * per content language and suffixes the caller's id with the language code,
+ * so `mm-group-name-<id>` matches nothing and a bare getElementById().focus()
+ * is a silent no-op — the save is blocked, focus stays on Save, and the
+ * manager is left looking at a form whose error may be far off-screen.
+ * Asking LocalizedField which box exists is what keeps the two in step. */
+function focusEditorField(fieldId) {
+  const el = document.getElementById(fieldId) || findLocalizedInput(fieldId);
+  el?.focus();
+  return Boolean(el);
+}
 
 /* Phase 48 — per-group field ids, same purpose as PRICE_FIELD_ID above. */
 const groupNameFieldId = (groupId) => `mm-group-name-${groupId}`;
@@ -1608,7 +1623,7 @@ function MenuItemEditorModal({ item, categories, restaurant, customLabels, onSav
       setPriceError(t("admin.productPriceInvalid", "Enter a valid price greater than 0."));
       /* Bring the field into view — the editor is a tall scrolling modal and
          the price row can easily be off-screen when Save is pressed. */
-      document.getElementById(PRICE_FIELD_ID)?.focus();
+      focusEditorField(PRICE_FIELD_ID);
       return;
     }
 
@@ -1636,7 +1651,7 @@ function MenuItemEditorModal({ item, categories, restaurant, customLabels, onSav
         : bad.visibility
         ? groupVisFieldId(groupCheck.firstInvalidGroupId)
         : groupNameFieldId(groupCheck.firstInvalidGroupId);
-      document.getElementById(targetId)?.focus();
+      focusEditorField(targetId);
       return;
     }
 
@@ -1648,7 +1663,7 @@ function MenuItemEditorModal({ item, categories, restaurant, customLabels, onSav
     if (!priceCheck.ok) {
       setOptionPriceErrors(priceCheck.optionErrors);
       setAddOnPriceErrors(priceCheck.addOnErrors);
-      document.getElementById(priceCheck.firstInvalidFieldId)?.focus();
+      focusEditorField(priceCheck.firstInvalidFieldId);
       return;
     }
 
@@ -1665,7 +1680,7 @@ function MenuItemEditorModal({ item, categories, restaurant, customLabels, onSav
       setSortOrderError(
         t("admin.productSortOrderInvalid", "Enter a valid whole number of 0 or more.")
       );
-      document.getElementById(SORT_ORDER_FIELD_ID)?.focus();
+      focusEditorField(SORT_ORDER_FIELD_ID);
       return;
     }
 
@@ -2461,16 +2476,23 @@ function MenuItemEditorModal({ item, categories, restaurant, customLabels, onSav
       onClose={handleRequestClose}
       title={isNew ? t("admin.addProduct", "Add Item") : t("admin.editProduct", "Edit Item")}
       className="modal--editor"
-      /* Phase 108.0 §4/§12 — the preview rides with the title and the X in
-         one sticky block, so "which product am I in, and how will it look"
-         stays answerable from anywhere in a 1859px form. */
-      /* Phase 119.0 §15/§16 — the miniature card and the controls that
-         change what it shows, side by side and permanently visible. Fixed in
-         size: it does not shrink, collapse or animate on scroll, because a
-         region that resizes while you scroll past it is a region you cannot
-         aim at. The grid is content-width for the card and whatever is left
-         for the controls, so the preview never dominates. */
-      stickyHead={
+      /* Phase 108.0 §4/§12 — "which product am I in, and how will it look"
+         stays answerable from anywhere in a 1859px form. Phase 119.0 §15/§16
+         added the controls that change what the preview shows, beside it.
+
+         Phase 126.1 — the same content, moved from the sticky HEADER to the
+         shell's `aside` region. On a desktop the dialog is a workspace now:
+         the title band spans the top, this becomes a rail down one side, and
+         the form is the pane that scrolls. The rail therefore does not need
+         to be sticky to stay visible — it is simply not in the thing that
+         moves. Below 1024px the shell leaves the two stacked and the rail
+         goes back to being sticky, which is the approved 119.0 behaviour
+         unchanged.
+
+         Still fixed in character: it does not shrink, collapse or animate on
+         scroll, because a region that resizes while you scroll past it is a
+         region you cannot aim at. */
+      aside={
         <div className="mm-top">
           <ProductMiniPreview
             name={name}

@@ -12752,29 +12752,41 @@ button{font-family:var(--font-body)}
      text-align rather than an offset also means RTL needs no rule of its
      own: centre is centre in both directions. */
   text-align:center}
-.mm-mini .item-card{
-  --ic-pad:6px 7px 7px;
-  --ic-name:9px;
-  --ic-desc:7px;
-  --ic-price:10px;
-  --ic-add:17px;
-  --ic-add-font:12px;
-  --ic-gap:2px;
-  --ic-desc-gap:5px;
-  /* Inert: nothing in here is focusable, clickable or hoverable (§27). */
-  pointer-events:none;cursor:default}
-/* Phase 124.1 — the preview's own lane was 10px of min-height plus a 3px
-   margin; it goes to the preview's photograph by the same rule. */
-.mm-mini .item-card{--ic-img-gain:13px}
-.mm-mini .item-card__labels{top:5px;inset-inline:5px;gap:4px}
-.mm-mini .plabel--promo{padding:2px 5px;font-size:7px;letter-spacing:.06em}
-.mm-mini .plabel--attr,
-.mm-mini .plabel--more{padding:1px 4px;font-size:6.5px;letter-spacing:.02em}
-.mm-mini .plabel__icon{width:7px;height:7px}
-.mm-mini .item-card__oos-badge{
-  padding:2px 5px;font-size:6.5px;letter-spacing:.06em}
-.mm-mini .item-card__mono{font-size:17px}
-.mm-mini .item-card__desc{-webkit-line-clamp:2}
+/* Inert: nothing in here is focusable, clickable or hoverable (§27). This
+   is true of the preview at every size and is deliberately NOT inside the
+   media query below. */
+.mm-mini .item-card{pointer-events:none;cursor:default}
+
+/* Phase 126.1 — everything that SHRINKS the card is now conditional on the
+   stacked layout. Above 1024px the editor is a two-pane workspace with a
+   rail wide enough for the card at its real scale, and at real scale the
+   right values are the card's own defaults: re-stating them would be a
+   second copy of §6's token table waiting to drift. So the miniature's
+   overrides simply stop applying, and the preview renders on exactly the
+   numbers the guest card ships with. Below 1024 nothing here changes. */
+@media (max-width:1023px){
+  .mm-mini .item-card{
+    --ic-pad:6px 7px 7px;
+    --ic-name:9px;
+    --ic-desc:7px;
+    --ic-price:10px;
+    --ic-add:17px;
+    --ic-add-font:12px;
+    --ic-gap:2px;
+    --ic-desc-gap:5px}
+  /* Phase 124.1 — the preview's own lane was 10px of min-height plus a 3px
+     margin; it goes to the preview's photograph by the same rule. */
+  .mm-mini .item-card{--ic-img-gain:13px}
+  .mm-mini .item-card__labels{top:5px;inset-inline:5px;gap:4px}
+  .mm-mini .plabel--promo{padding:2px 5px;font-size:7px;letter-spacing:.06em}
+  .mm-mini .plabel--attr,
+  .mm-mini .plabel--more{padding:1px 4px;font-size:6.5px;letter-spacing:.02em}
+  .mm-mini .plabel__icon{width:7px;height:7px}
+  .mm-mini .item-card__oos-badge{
+    padding:2px 5px;font-size:6.5px;letter-spacing:.06em}
+  .mm-mini .item-card__mono{font-size:17px}
+  .mm-mini .item-card__desc{-webkit-line-clamp:2}
+}
 
 /* ── Availability & labels, beside the miniature ────────────────────────── */
 /* §24 — the region is compact and, above all, FIXED. Twenty chips wrap to
@@ -14813,4 +14825,249 @@ button{font-family:var(--font-body)}
   .mmg-cat,
   .mmg-card{transition:none}
   .mmg-cats{scroll-snap-type:none}
+}
+
+
+/* ══ Phase 126.1 — the Product Editor becomes a workspace ════════════════
+
+   VISUAL ONLY. Nothing below changes a field, a validation rule, a write
+   path, a permission or a piece of stored data.
+
+   WHAT IT REPLACES. The editor was a 680px dialog on a 1920px screen — 35%
+   of the window for the one screen in Admin where you do the most work, with
+   a 128px miniature of the guest card wedged beside twenty label chips in a
+   256px sticky header, and 1393px of form behind a 704px porthole. The
+   measurements that matter: at 1280x800 the form column was 629px wide and
+   you could see Product Details and nothing else.
+
+   WHAT IT IS NOW. Above 1024px the dialog is a two-pane workspace: a title
+   band across the top, a preview-and-appearance rail down the leading side,
+   and the product form as the only thing that scrolls. The rail does not
+   need to be sticky to stay put — it is simply not inside the thing that
+   moves, which is the one structure that cannot drift, overlap the title, or
+   trap a second scroll inside a first.
+
+   SCOPE. Three new shell classes — .modal__split, .modal__aside,
+   .modal__main — exist only when a caller passes Modal's new optional
+   `aside` prop, and the Product Editor is the only caller that does. Every
+   other dialog renders the same DOM it always did and is not matched by a
+   single rule here: everything below is under .modal--editor or .mm-.
+   ───────────────────────────────────────────────────────────────────────── */
+
+/* ── The stacked default ─────────────────────────────────────────────────
+   Phones and tablets get the 119.0 composition unchanged: the rail above the
+   form, both inside the dialog's own scroll. These three rules exist so the
+   wrapper elements are transparent to layout rather than introducing a block
+   formatting context nobody asked for. */
+.modal__split{min-width:0}
+.modal__aside{min-width:0}
+.modal__main{min-width:0}
+
+/* Phase 108.0's sticky block held the title, the X and the preview together.
+   The preview is in its own region now, so the two pin separately: the title
+   band at the top of the scrollport, the rail directly under it. --mm-head
+   is the handshake between them, which is why the band is given an exact
+   height rather than a minimum — a band that grew by two pixels would hide
+   two pixels of the rail behind it.
+
+   The ::before is Phase 108.0's own device, kept for the same reason: a
+   sticky offset resolves against the scrollport inset by its padding, so
+   without a cover the form would be visible sliding through the dialog's top
+   padding. */
+@media (max-width:1023px){
+  /* Measured, not guessed: the title's line box is 26px and the X is 32, so
+     46 is the smallest height that holds both without the band growing — and
+     the band's height has to be a NUMBER, because it is also the rail's
+     sticky offset. Phase 108.0's combined block measured 42px for the same
+     two things; the 4px is the clearance the band needs now that it has a
+     hairline of its own rather than sharing the rail's. */
+  .modal--editor{--mm-head:46px}
+  .modal--editor .modal__head{
+    position:sticky;top:0;z-index:5;
+    height:var(--mm-head);margin:0;
+    background:var(--surface-1)}
+  .modal--editor .modal__head::before{
+    content:"";position:absolute;inset-inline:0;bottom:100%;height:26px;
+    background:var(--surface-1)}
+  .modal--editor .modal__aside{
+    position:sticky;top:var(--mm-head);z-index:4;
+    margin-bottom:12px;padding-bottom:10px;
+    background:var(--surface-1);
+    border-bottom:1px solid var(--border)}
+}
+
+
+/* ── The workspace ───────────────────────────────────────────────────────
+
+   95vw with a 1500px ceiling, and a height fixed rather than fitted: the
+   rail is a standing region, and a dialog that changed height between a
+   two-field product and a twelve-group one would move the Save button and
+   the rail every time you opened a different item. The calc() floor is for
+   a short window — at 600px of viewport, 92dvh and the overlay's own 24px
+   of padding want 600px out of 552px available, and the dialog would be
+   clipped rather than scrolled. */
+@media (min-width:1024px){
+  .modal--editor{
+    --mm-ws-h:min(92dvh,calc(100dvh - 48px));
+    width:min(95vw,1500px);max-width:min(95vw,1500px);
+    height:var(--mm-ws-h);max-height:var(--mm-ws-h);
+    display:flex;flex-direction:column;
+    overflow:hidden;
+    padding:18px 20px}
+
+  /* The band. Full width on purpose: the title says which product this is
+     and the X is where it has always been, and neither belongs inside one
+     of the two panes. */
+  .modal--editor .modal__head{
+    flex:none;margin:0 0 14px;padding-bottom:12px;
+    border-bottom:1px solid var(--border)}
+
+  .modal--editor .modal__split{
+    flex:1 1 auto;min-height:0;display:flex;align-items:stretch}
+
+  /* 30% of the dialog, floored at 268 and capped at 420. The cap is what
+     stops a 1500px workspace from giving 450px to a 252px card; the floor is
+     what stops a 1024px one from squeezing the chips to three per line.
+     No left/right anywhere, so Arabic puts the rail on the right with no
+     second rule — flex-direction:row already reads from the container's own
+     direction. */
+  .modal--editor .modal__aside{
+    flex:none;width:clamp(268px,30%,420px);
+    min-height:0;overflow-y:auto;overscroll-behavior:contain;
+    padding-inline-end:18px;
+    border-inline-end:1px solid var(--border)}
+
+  .modal--editor .modal__main{
+    flex:1 1 auto;min-width:0;min-height:0;position:relative;
+    display:flex;flex-direction:column;
+    padding-inline-start:20px}
+
+  /* The ONE scroll. .modal itself is overflow:hidden above, so there is no
+     outer scroll for this one to nest inside and no page scroll to bleed
+     into; overscroll-behavior stops the rail's own scroll chaining either.
+     The container, not a media query, is what the form grid below measures
+     against — the form's width depends on the rail, which depends on the
+     dialog, and asking the window about it would be asking the wrong
+     thing. */
+  .modal--editor .modal__body{
+    flex:1 1 auto;min-height:0;
+    overflow-y:auto;overscroll-behavior:contain;
+    padding-bottom:14px;
+    container:mmform / inline-size}
+
+  /* Save, in Admin's own language for this exact problem.
+
+     Phase 119.1 made it float because the alternative THERE was a filled
+     strip painted across a 680px dialog over the form you were scrolling,
+     and on a long product that strip was most of what you could see. None of
+     that is true here: the form pane scrolls and this does not, so the row
+     is below the scrollport rather than over it. Tried as a floating button
+     first and measured — at 1440 it sat on top of "Add ingredient", and
+     pointer-events:none on the strip does not help when the button itself is
+     the thing covering a control.
+
+     So it takes the shape Phase 112.2 already approved for the Settings save
+     bar, which is the same situation on a different screen: sticky in flow
+     at the foot, no fill of its own, no radius, no shadow, one hairline, and
+     the button keeping its real target. 54px of an 828px workspace, and it
+     cannot cover anything by construction. */
+  .modal--editor .modal__foot{
+    flex:none;position:static;
+    margin:0;padding:11px 0 0;
+    background:none;border-top:1px solid var(--border);
+    pointer-events:auto}
+  .modal--editor .modal__foot .btn{box-shadow:none;min-height:42px}
+}
+
+/* ── The rail's contents ─────────────────────────────────────────────────
+
+   Stacked, not the 119.0 two-column grid: the rail IS the column now.
+
+   The card is sticky inside the rail rather than the rail being sticky
+   inside the dialog. That is what answers "the preview must stay visible
+   even if a long list of custom labels needs scrolling" without a second
+   scrollbar — twenty attribute chips scroll under a card that does not
+   move, inside the one scrollport the rail already has.
+
+   252px is a deliberate ceiling. The widest a real guest card ever gets is
+   about 231px (four columns in the 1000px customer container), and the
+   Admin grid tops out at 276px; a preview wider than that would stop being
+   a preview of anything. The card is NOT stretched to the rail's height —
+   its proportions are the guest card's, computed by the guest card's own
+   rules, and the rail simply has room to spare below it. */
+@media (min-width:1024px){
+  .modal--editor .mm-top{display:block;min-width:0}
+  .modal--editor .mm-mini{
+    position:sticky;top:0;z-index:2;
+    width:auto;max-width:252px;margin-inline:auto;
+    padding-bottom:16px;background:var(--surface-1)}
+  .modal--editor .mm-mini__label{margin-bottom:8px}
+
+  /* §24's 232px clamp was there because twenty chips wrapped to ~600px
+     inside a sticky header and would have buried the form. The rail is not
+     a header and has its own scroll, so the clamp goes and every chip is
+     simply there. */
+  .modal--editor .mm-labels{
+    max-height:none;overflow:visible;padding-inline-end:0;gap:14px}
+}
+
+/* ── Available, in the treatment that was written for it ─────────────────
+
+   Phase 108.3 gave this control a 44px frame, a stronger hairline, a step up
+   in surface and a gold tint when it is on, and said why: it is the
+   operational one, and the ON state has to be legible at a glance without
+   replacing what the checkbox itself says. Phase 119.0 then moved the
+   control out of .mm-toggles--visibility and into the preview region, and
+   the rules stayed behind on a class the markup no longer renders — so the
+   control has been falling back to the plain --primary frame ever since.
+
+   Re-pointed at where it actually lives, at every width rather than only in
+   the workspace: a control that looks like one thing on a desktop and
+   another on a phone is the drift this re-pointing exists to end. The
+   checkbox remains the control, the state and the accessible truth; the
+   tint only reinforces it. */
+.modal--editor .mm-labels .mm-toggle-row{
+  min-height:44px;padding:0 12px;border-radius:var(--r-sm);
+  border:1px solid var(--border-strong);background:var(--surface-3)}
+.modal--editor .mm-labels .mm-toggle-row:has(input:checked){
+  border-color:var(--gold);background:var(--gold-soft)}
+.modal--editor .mm-labels .mm-toggle-row:focus-within{
+  outline:2px solid var(--gold);outline-offset:2px}
+
+/* ── The form, given the width ───────────────────────────────────────────
+
+   Six tracks once the form pane is past 760px, which is the point at which
+   the two-track grid starts handing a price input 300px it has no use for.
+   The approved order is unchanged — name, image, price, category, sort,
+   description — and so is the source order; only how many of them fit on a
+   line changes:
+
+     name EN  ...3 | name AR ...3
+     image ...2 | price 1 | sort 1 | category ...2
+     description EN ...3 | description AR ...3
+
+   Three rows instead of six, with no dead cell in any of them, and the two
+   bilingual pairs finally equal halves rather than 1.25fr against 1fr —
+   that ratio was reasoned from a 72px image thumbnail sitting opposite a
+   six-character price, and at this width neither argument holds.
+
+   A container query, not a media query: what decides this is the width of
+   the form pane, which is the dialog minus the rail. */
+@container mmform (min-width:760px){
+  .modal--editor .mm-grid{
+    grid-template-columns:repeat(6,minmax(0,1fr));gap:13px 16px}
+  .modal--editor .mm-grid .lfield__row{grid-column:span 3}
+  .modal--editor .mm-grid__img{grid-column:span 2}
+  .modal--editor .mm-grid__price{grid-column:span 1}
+  .modal--editor .mm-grid__sort{grid-column:span 1}
+  .modal--editor .mm-grid__cat{grid-column:span 2}
+}
+
+/* Section rhythm. A workspace this tall can afford the air a 704px porthole
+   could not, and the sections need it more now that each one is wider. */
+@media (min-width:1024px){
+  .modal--editor .mm-editor .mm-sec:not(:first-child){
+    margin-top:22px;padding-top:18px}
+  .modal--editor .mm-divider{margin:22px 0}
+  .modal--editor .mm-cz-list{gap:14px}
 }

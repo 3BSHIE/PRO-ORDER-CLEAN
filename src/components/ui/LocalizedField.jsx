@@ -15,6 +15,36 @@ const LANGUAGE_NAME = { en: "English", ar: "العربية" };
 const LANGUAGE_DIR  = { en: "ltr", ar: "rtl" };
 
 /**
+ * The DOM id of ONE language box inside a LocalizedField.
+ *
+ * A caller passes `id` for the field as a whole, but a localized field is two
+ * controls, so nothing in the document ever carries that bare id. A caller
+ * that needs to reach a box — to focus it after a failed save, say — has to
+ * ask for a language, and it must ask through this function rather than
+ * writing the suffix itself: `getElementById` on a hand-built id that drifts
+ * out of step fails silently, which is exactly the bug this replaces.
+ */
+export const localizedInputId = (id, language) => (id ? `${id}-${language}` : undefined);
+
+/**
+ * The first language box of a localized field that actually exists in the
+ * document, or null. The base language is tried first, so a manager lands on
+ * the box they are most likely to be working in.
+ */
+export function findLocalizedInput(id, doc = document) {
+  if (!id) return null;
+  const ordered = [
+    BASE_CONTENT_LANGUAGE,
+    ...CONTENT_LANGUAGES.filter((code) => code !== BASE_CONTENT_LANGUAGE),
+  ];
+  for (const code of ordered) {
+    const el = doc.getElementById(localizedInputId(id, code));
+    if (el) return el;
+  }
+  return null;
+}
+
+/**
  * LocalizedField — one merchant-authored value, edited in every content
  * language at once.
  *
@@ -86,7 +116,7 @@ export default function LocalizedField({
       )}
 
       {CONTENT_LANGUAGES.map((code) => {
-        const inputId = id ? `${id}-${code}` : undefined;
+        const inputId = localizedInputId(id, code);
         /* The accessible name carries the language in words; the visible chip
            is short so the row stays one line on a phone. */
         const aria = `${label || ""} — ${LANGUAGE_NAME[code]}`.trim();
