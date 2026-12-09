@@ -15029,31 +15029,79 @@ button{font-family:var(--font-body)}
    rather than clipped (§A.5). Nothing in the rail is sticky now, so if it
    ever does scroll, it scrolls plainly.
 
-   252px is a deliberate ceiling. The widest a real guest card ever gets is
-   about 231px (four columns in the 1000px customer container), and the
-   Admin grid tops out at 276px; a preview wider than that would stop being
-   a preview of anything. The card is NOT stretched to the rail's height —
-   its proportions are the guest card's, computed by the guest card's own
-   rules, and the rail simply has room to spare below it. */
+   Phase 126.1b — the 252px ceiling is gone. It was argued from the widest
+   a guest card gets in the CUSTOMER GRID (about 231px at four columns), but
+   that is not the widest a guest ever sees the card: on a phone, which is
+   the Customer surface's own priority, one column at 390px renders it at
+   about 358px. A rail holding 379px of usable width was showing the card at
+   66% of that width and spending the other 319px of its height on nothing,
+   which is how a real card at a real size still managed to look like a
+   thumbnail. The ceiling is now the rail itself.
+
+   SIZED BY THE LESSER OF WIDTH AND HEIGHT, from the card's own geometry.
+   The card's height is not a fixed ratio — measured across 252→360px it
+   goes from 1.32 to 1.15 — because only the photograph scales with width
+   while the text block does not. .item-card__img-wrap declares that
+   relationship itself, `height:calc(75cqw + var(--ic-img-gain))`, and cqw
+   is the card's content box, inside its 1px borders. So, with the
+   measured constants spelled out:
+
+     cardH   = 2 (borders) + 0.75(w - 2) + 22 (--ic-img-gain) + bodyH
+             = 0.75w + 22.5 + bodyH
+     stackH  = 20.5 (caption + its margin) + cardH + 14 (gap) + 44 (Available)
+             = 0.75w + 101 + bodyH
+
+   Inverting stackH <= rail height gives the height ceiling below. Checked
+   against the renderer at 1280x600: predicted 425.1, measured 425.1.
+
+   --mm-preview-body is the one value that cannot be derived, because the
+   text block is set by content rather than by width. Measured on the real
+   card: 121.6px with a one-line name and the two-line clamped description,
+   158px when a long name wraps to three lines. The description is clamped
+   at two lines; the NAME is deliberately not clamped, here or on the guest
+   card, so it is the only unbounded part — and it feeds back, because a
+   narrower card wraps the name onto more lines, which asks for more height
+   again. 164px holds the three-line case with about 6px to spare at the
+   shortest viewport this supports; it costs width only where height is
+   genuinely scarce, since above roughly 700px of rail the width term wins
+   and this one is inert.
+
+   Measured ladder at 1280x600, the tightest supported case (rail 455px):
+   one-line name leaves 42px spare, three lines leave 6px, and a 140-char
+   five-line name overruns by 34px. That last case is what .modal__aside's
+   existing `overflow-y:auto` is for: it degrades to a plain scroll rather
+   than clipping Availability. Nothing here is sticky, so it scrolls plainly.
+
+   The card is NOT stretched, scaled or cropped to fill the rail. It is the
+   guest card at a larger width, laid out by the guest card's own rules, and
+   the residual whitespace below it is the honest remainder. */
 @media (min-width:1024px){
+  /* A SIZE container, not inline-size: the block axis is half the question
+     here, and the rail's height is the real constraint — not the window's.
+     Safe to contain because the rail never sizes itself from its contents
+     in either axis: its width is the clamp() above and its height is the
+     flex row's stretch. */
+  .modal--editor .modal__aside{container:mmrail / size}
+
   .modal--editor .mm-top{
-    display:flex;flex-direction:column;gap:14px;min-width:0}
+    display:flex;flex-direction:column;gap:14px;min-width:0;
 
-  /* Both children: full width of the rail, capped at the card's ceiling,
-     centred. `width:100%` is doing real work and is not redundant with
-     stretch — .mm-top inherits align-items:start from the stacked layout,
-     and an auto inline margin disables cross-axis stretching anyway, so
-     without an explicit width the card falls back to its intrinsic size.
-     It measured 110px that way, which is smaller than the 128px thumbnail
-     this phase's predecessor replaced. */
-  .modal--editor .mm-mini{
-    width:100%;max-width:252px;margin-inline:auto}
-  .modal--editor .mm-mini__label{margin-bottom:8px}
+    --mm-preview-body:164px;
+    --mm-preview-cap:calc((100cqb - 101px - var(--mm-preview-body)) / 0.75)}
 
-  /* Capped to the card's own width and centred under it, so the two read as
-     one object rather than a card with a full-width bar beneath it. */
+  /* Both children, one width: the lesser of what the rail is wide and what
+     the rail is tall, centred. `width` rather than `max-width` so the two
+     terms compose in a single min(); `width:100%` alone is doing real work
+     and is not redundant with stretch — .mm-top inherits align-items:start
+     from the stacked layout, and an auto inline margin disables cross-axis
+     stretching anyway, so without an explicit width the card falls back to
+     its intrinsic size. It measured 110px that way. */
+  .modal--editor .mm-mini,
   .modal--editor .mm-top .mm-toggle-row--primary{
-    width:100%;max-width:252px;margin-inline:auto}
+    width:min(100%,var(--mm-preview-cap));
+    max-width:none;
+    margin-inline:auto}
+  .modal--editor .mm-mini__label{margin-bottom:8px}
 }
 
 /* ── Available, in the treatment that was written for it ─────────────────
