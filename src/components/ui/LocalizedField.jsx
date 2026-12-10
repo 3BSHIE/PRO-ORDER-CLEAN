@@ -1,3 +1,4 @@
+import { useCallback, useLayoutEffect, useRef } from "react";
 import {
   CONTENT_LANGUAGES,
   setLocalizedText,
@@ -99,6 +100,14 @@ export default function LocalizedField({
      the manager types 500 characters, presses Save and silently gets 60. Left
      undefined it renders exactly as before. */
   maxLength,
+  /* Phase 126.1c — OPTIONAL, multiline only: the box starts at `rows` and
+     grows to fit what is in it, instead of standing at a fixed height with
+     its own scrollbar inside the form's scrollbar.
+
+     Opt-in rather than default, because the other LocalizedFields in the app
+     sit in rows whose height is the row's business (a choice option, an
+     add-on). Left out, the textarea renders exactly as before. */
+  autoGrow = false,
 }) {
   const { t } = useLanguage();
 
@@ -111,7 +120,13 @@ export default function LocalizedField({
       {label && (
         <span className="field__label lfield__label">
           {label}
-          {required && <span aria-hidden="true"> *</span>}
+          {/* Named so a single form can drop the VISIBLE marker without
+              touching the rest of the app. It was already aria-hidden, so
+              what a class lets a stylesheet hide is a decoration and never
+              the field's accessible identification — the label, the
+              per-language accessible name and the validation that actually
+              decides a save are all untouched by it. */}
+          {required && <span className="lfield__req" aria-hidden="true"> *</span>}
         </span>
       )}
 
@@ -133,9 +148,10 @@ export default function LocalizedField({
               {LANGUAGE_CHIP[code]}
             </label>
             {multiline ? (
-              <textarea
+              <AutoGrowTextarea
+                grow={autoGrow}
                 id={inputId}
-                className={`input lfield__input ${error ? "input--error" : ""}`}
+                className={`input lfield__input ${autoGrow ? "lfield__input--grow" : ""} ${error ? "input--error" : ""}`}
                 dir={LANGUAGE_DIR[code]}
                 rows={rows}
                 maxLength={maxLength}
@@ -168,6 +184,58 @@ export default function LocalizedField({
       )}
     </div>
   );
+}
+
+/**
+ * A textarea that is as tall as its contents, when asked to be.
+ *
+ * Phase 126.1c. `grow={false}` renders a plain <textarea> with exactly the
+ * props it was given — the same element, the same attributes, no observer and
+ * no inline style — so every existing caller is unaffected.
+ *
+ * WHY MEASURE RATHER THAN `field-sizing: content`. The CSS property does this
+ * natively and in one line, but its support is still partial across engines,
+ * and the failure mode is the one this exists to prevent: a long description
+ * trapped behind a two-row scrollbar. Measuring works the same everywhere.
+ *
+ * `height:auto` first, then scrollHeight, because scrollHeight can only grow
+ * while an explicit height is standing — without the reset the box would
+ * never shrink again after text is deleted. The border is added back because
+ * these inputs are border-box, where `height` includes the border and
+ * scrollHeight does not; offsetHeight - clientHeight is that difference,
+ * measured rather than assumed.
+ *
+ * It re-measures when the value changes, and on resize: the two languages
+ * wrap differently, the pane's width changes with the dialog, and a web font
+ * landing after first layout rewraps every line.
+ */
+function AutoGrowTextarea({ grow = false, ...props }) {
+  const ref = useRef(null);
+
+  const fit = useCallback(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight + (el.offsetHeight - el.clientHeight)}px`;
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!grow) return undefined;
+    fit();
+    const el = ref.current;
+    if (!el || typeof ResizeObserver !== "function") return undefined;
+    /* The OBSERVED element is the parent: observing the textarea itself would
+       see the height this very effect just set and loop. The row's width is
+       what actually changes the wrap. */
+    const host = el.parentElement;
+    if (!host) return undefined;
+    const ro = new ResizeObserver(fit);
+    ro.observe(host);
+    return () => ro.disconnect();
+  }, [grow, fit, props.value]);
+
+  if (!grow) return <textarea {...props} />;
+  return <textarea ref={ref} {...props} />;
 }
 
 /**

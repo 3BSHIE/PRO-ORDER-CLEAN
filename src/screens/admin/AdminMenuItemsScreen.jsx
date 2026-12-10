@@ -71,7 +71,7 @@ import {
   CONDITION_ISSUE,
 } from "../../lib/choiceRules.js";
 import { registerNavigationGuard } from "../../lib/navigationGuard.js";
-import { fmtPrice } from "../../lib/format.js";
+import { fmtPrice, SUPPORTED_CURRENCY } from "../../lib/format.js";
 
 /* ═══════════════════════════════════════════════════════════════════════════
    AdminMenuItemsScreen — Phase 21
@@ -2566,44 +2566,53 @@ function MenuItemEditorModal({ item, categories, restaurant, customLabels, onSav
             scrolling away and without reading as another form card (§6). */}
         <h4 className="mm-section-title mm-sec">{t("admin.productDetails", "Product Details")}</h4>
 
-        {/* ── Phase 119.0 §17/§18 — Product Information, in a grid ─────────
-            Shorter because the geometry is better, not because anything got
-            smaller: every control is the component it already was, at the
-            font size and touch target it already had. What changed is that a
-            price no longer takes a whole row of a 680px modal while the image
-            control waits its turn underneath.
+        {/* ── Phase 126.1c §C — Product Details, regrouped ─────────────────
 
-            The approved order, top to bottom: name, image, price, category,
-            sort order, description. Below 640px every cell stacks in exactly
-            that sequence, which is why the markup is written in it.
+            WHAT CHANGED AND WHY. Phase 119.0 rendered both bilingual fields
+            INLINE, which made LocalizedField display:contents and put its
+            English row beside its Arabic one. It saved a line, and it cost
+            the thing the pairing is for: with the two boxes side by side,
+            which one is which is carried entirely by a 26px chip, and the
+            Arabic box sits where an English reader's eye goes next. The Edit
+            Category dialog has stacked them from the start — English above
+            Arabic, one box under the other, the same chips, the same
+            semantics — and that is the composition the owner asked this form
+            to match. The two LocalizedFields are therefore plain fields
+            again; `inline` is simply not passed, so the component renders its
+            own stacked default and nothing about it had to change.
 
-            The two bilingual fields are rendered INLINE, so LocalizedField
-            becomes display:contents and its English and Arabic rows become
-            direct items of this grid — Name EN beside Name AR, each with its
-            own direction, rather than two full-width rows stacked. That
-            mechanism is Phase 108.1's, reused here rather than reinvented.
+            THE GROUPS, top to bottom:
+              1. what it is called, BESIDE the picture of it — a name stack
+                 and the image control, two regions of similar height rather
+                 than a full-width field followed by a full-width control.
+              2. what it says — the description stack, the full width of the
+                 pane because a sentence wants the line length.
+              3. where it lives and what it costs — Category and Sort order,
+                 adjacent and tied by proximity, with Price set apart beside
+                 them by its own framing rather than by a box drawn around
+                 anything.
 
-            Columns are deliberately unequal (1.25fr / 1fr). The image control
-            is a 72px thumbnail with its actions beside it; a price is six
-            characters. Equal halves would starve the one that needs width to
-            flatter the one that does not. */}
+            Below the container's own 560px every cell stacks in exactly this
+            sequence, which is why the markup is written in it. */}
         <div className="mm-grid">
-          <LocalizedField
-            id="product-name"
-            label={t("admin.productName", "Item name")}
-            value={name}
-            error={error}
-            required
-            inline
-            onChange={(next) => { setName(next); if (error) setError(null); }}
-          />
+          <div className="mm-grid__name">
+            <LocalizedField
+              id="product-name"
+              label={t("admin.productName", "Item name")}
+              value={name}
+              error={error}
+              required
+              onChange={(next) => { setName(next); if (error) setError(null); }}
+            />
+          </div>
 
           {/* Phase 115.0 §2/§19 — the shared upload control, unchanged: a
-              72px preview with its actions beside it, the URL field folded
-              behind a text toggle. Phase 119.0 only moves it up beside the
-              name, where §18 puts it, so the picture is chosen while the
-              product is still being named rather than after everything
-              else. */}
+              preview with its actions beside it, the URL field folded behind
+              a text toggle. Phase 119.0 moved it up beside the name, where
+              §18 puts it, so the picture is chosen while the product is still
+              being named rather than after everything else. 126.1c only gives
+              its preview more room, in this editor, so the control reads as
+              the equal of the stack it now stands beside. */}
           <div className="mm-grid__img">
             <ImageAssetField
               label={t("admin.productImage", "Product image")}
@@ -2620,74 +2629,96 @@ function MenuItemEditorModal({ item, categories, restaurant, customLabels, onSav
             />
           </div>
 
-          <div className="mm-grid__price">
-            <Input
-              id={PRICE_FIELD_ID}
-              label={t("admin.productPrice", "Price")}
-              type="number"
-              step="0.01"
-              /* Phase 47 — min is 0.01 rather than 0 so the browser's own
-                 spinner and native hints agree with the rule actually
-                 enforced on save. It is a hint, not the guard:
-                 parseProductPrice is what decides, since min is trivially
-                 bypassed by typing. */
-              min="0.01"
-              value={price}
-              error={priceError}
-              aria-invalid={priceError ? "true" : undefined}
-              onChange={(e) => {
-                setPrice(e.target.value);
-                /* Phase 47 — clear as soon as the value becomes valid, so a
-                   corrected price re-enables Save without pressing it first. */
-                if (priceError && parseProductPrice(e.target.value) !== null) setPriceError(null);
-              }}
+          {/* rows={1} with autoGrow: the box opens at one readable line and
+              becomes exactly as tall as what is in it, so a two-word
+              description does not reserve a blank panel and a long one is
+              never behind its own scrollbar. */}
+          <div className="mm-grid__desc">
+            <LocalizedField
+              id="product-description"
+              label={t("admin.productDescription", "Description")}
+              value={description}
+              multiline
+              rows={1}
+              autoGrow
+              onChange={(next) => setDescription(next)}
             />
           </div>
 
-          <label className="field mm-field mm-grid__cat">
-            <span className="field__label">{t("admin.productCategory", "Category")}</span>
-            <select
-              className="mm-select mm-select--full"
-              value={categoryId}
-              onChange={(e) => setCategoryId(e.target.value)}
-            >
-              {categories.map((c) => (
-                <option key={c.id} value={c.id}>{c.emoji} {getLocalizedText(c.name, language)}</option>
-              ))}
-            </select>
-          </label>
+          <div className="mm-grid__row3">
+            {/* Two separate controls, two separate values, two separate
+                handlers — grouped by proximity and a tighter gap than the row
+                carries, which is all the association they need. No box: this
+                form already learned in Phase 108.3 that a filled frame around
+                fields inside a dialog is a box inside a box. */}
+            <div className="mm-grid__placing">
+              <label className="field mm-field mm-grid__cat">
+                <span className="field__label">{t("admin.productCategory", "Category")}</span>
+                <select
+                  className="mm-select mm-select--full"
+                  value={categoryId}
+                  onChange={(e) => setCategoryId(e.target.value)}
+                >
+                  {categories.map((c) => (
+                    <option key={c.id} value={c.id}>{c.emoji} {getLocalizedText(c.name, language)}</option>
+                  ))}
+                </select>
+              </label>
 
-          <div className="mm-grid__sort">
-            <Input
-              id={SORT_ORDER_FIELD_ID}
-              label={t("admin.productSortOrder", "Sort order")}
-              type="number"
-              min="0"
-              step="1"
-              value={sortOrder}
-              error={sortOrderError}
-              aria-invalid={sortOrderError ? "true" : undefined}
-              onChange={(e) => {
-                setSortOrder(e.target.value);
-                /* Clear as soon as it becomes valid again — including when it
-                   is emptied, which is a legitimate "leave it to the system". */
-                const next = e.target.value.trim();
-                if (sortOrderError && (next === "" || parseSortOrder(next) !== null)) {
-                  setSortOrderError(null);
-                }
-              }}
-            />
+              <div className="mm-grid__sort">
+                <Input
+                  id={SORT_ORDER_FIELD_ID}
+                  label={t("admin.productSortOrder", "Sort order")}
+                  type="number"
+                  min="0"
+                  step="1"
+                  value={sortOrder}
+                  error={sortOrderError}
+                  aria-invalid={sortOrderError ? "true" : undefined}
+                  onChange={(e) => {
+                    setSortOrder(e.target.value);
+                    /* Clear as soon as it becomes valid again — including when it
+                       is emptied, which is a legitimate "leave it to the system". */
+                    const next = e.target.value.trim();
+                    if (sortOrderError && (next === "" || parseSortOrder(next) !== null)) {
+                      setSortOrderError(null);
+                    }
+                  }}
+                />
+              </div>
+            </div>
+
+            {/* The one number on this form that is money. It keeps the same
+                component, the same parser, the same validation and the same
+                stored value; what it gains is the unit beside its own name
+                instead of nowhere, and the display face the price is already
+                set in on the card the manager is looking at. SUPPORTED_CURRENCY
+                is the same constant fmtPrice formats with, so the label cannot
+                drift from what the guest is shown. */}
+            <div className="mm-grid__price">
+              <Input
+                id={PRICE_FIELD_ID}
+                label={`${t("admin.productPrice", "Price")} · ${SUPPORTED_CURRENCY}`}
+                type="number"
+                step="0.01"
+                /* Phase 47 — min is 0.01 rather than 0 so the browser's own
+                   spinner and native hints agree with the rule actually
+                   enforced on save. It is a hint, not the guard:
+                   parseProductPrice is what decides, since min is trivially
+                   bypassed by typing. */
+                min="0.01"
+                value={price}
+                error={priceError}
+                aria-invalid={priceError ? "true" : undefined}
+                onChange={(e) => {
+                  setPrice(e.target.value);
+                  /* Phase 47 — clear as soon as the value becomes valid, so a
+                     corrected price re-enables Save without pressing it first. */
+                  if (priceError && parseProductPrice(e.target.value) !== null) setPriceError(null);
+                }}
+              />
+            </div>
           </div>
-
-          <LocalizedField
-            id="product-description"
-            label={t("admin.productDescription", "Description")}
-            value={description}
-            multiline
-            rows={3}
-            inline
-            onChange={(next) => setDescription(next)}
-          />
         </div>
 
         {/* ── Phase 126.1a — Product Labels ───────────────────────────────

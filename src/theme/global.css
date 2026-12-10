@@ -11458,6 +11458,14 @@ button{font-family:var(--font-body)}
 /* A textarea pair aligns its chip to the first line rather than centring it
    against a tall box. */
 .lfield__row textarea.lfield__input{min-height:64px}
+/* Phase 126.1c — the auto-growing variant sets its own height from its own
+   contents, so a 64px floor would be the exact blank box it exists to avoid.
+   resize:none because the box is already the size of what is in it and a
+   drag handle would fight the measurement; overflow-y:hidden so no scrollbar
+   can appear inside a box that is never too small. The height itself is an
+   inline style the component writes — nothing here fixes it. */
+.lfield__row textarea.lfield__input--grow{
+  min-height:0;resize:none;overflow-y:hidden}
 
 /* Removable ingredients in the Product Editor: one bilingual pair per entry
    with the remove control it always had (§16). Replaces the tag cloud, which
@@ -11955,7 +11963,18 @@ button{font-family:var(--font-body)}
 /* §41 — clearance. The footer is sticky, so it keeps its place in flow and
    cannot cover the last control at full scroll; this adds breathing room so
    the final field is not flush against the bar mid-scroll either. */
-.modal--editor .modal__body{padding-bottom:10px}
+.modal--editor .modal__body{padding-bottom:10px;
+  /* Phase 126.1c — the form pane names itself at EVERY width, not only in
+     the desktop workspace. The Product Details grid asks one question — how
+     wide is the pane I am in — and below 1024px the pane is the dialog,
+     which a window-width media query only approximates. Declaring it here
+     lets one @container rule serve the phone, the tablet and the workspace,
+     and removes the media query that used to have to agree with it.
+
+     Safe to contain: this element's width is the dialog's, never its
+     contents'. `inline-size` only, so its height still comes from the flex
+     row above it and the scroll it owns is unaffected. */
+  container:mmform / inline-size}
 
 /* ── §36/§58 — one scroll, no inner clamps ───────────────────────────────
    Recorded explicitly: nothing in this block sets max-height or overflow on
@@ -12875,33 +12894,30 @@ button{font-family:var(--font-body)}
   display:flex;flex-direction:column;gap:8px;
   padding-top:11px;border-top:1px solid var(--border)}
 
-/* ══ Phase 119.0 — Product Information, in a grid ═════════════════════════
+/* ══ Phase 119.0 / 126.1c — Product Information, in a grid ════════════════
    §17 — shorter because the geometry is better, not because anything got
    smaller. Every control keeps its own component, its font size and its
-   touch target; what changed is that two half-width fields now share a row
-   instead of each taking a whole one.
+   touch target.
 
-   Deliberately NOT equal columns. The image control is a 72px thumbnail with
-   its actions beside it and needs the room; a price is six characters wide.
-   Forcing 1fr 1fr would leave a numeric field with half a modal and squeeze
-   the control that actually needs width (§18). */
-.mm-grid{display:grid;grid-template-columns:1fr;gap:11px 12px;min-width:0}
+   126.1c replaced the 119.0 arrangement. That one paired a bilingual field's
+   two languages ACROSS a row and then had to find partners for the leftover
+   halves; this one stacks each language and groups by meaning instead:
+
+     name stack        | image
+     description stack (the full width)
+     category + sort   | price
+
+   One narrow definition here and one wide one in the container query below,
+   with nothing in between — the stacking order is the source order, so the
+   narrow case needs no rules of its own beyond a single column. */
+.mm-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;min-width:0}
 .mm-grid > *{min-width:0}
-@media (min-width:640px){
-  .mm-grid{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)}
-  /* The bilingual pair: LocalizedField is rendered inline, so its two
-     language rows become direct items of THIS grid and land side by side.
-     Its label and hint span the pair rather than sitting above one column. */
-  .mm-grid__pair{display:contents}
-  /* The image control is the wide half of its row; sort order is the narrow
-     half of its own. Both rows read left to right in the approved order. */
-  .mm-grid__img{grid-column:1}
-  .mm-grid__price{grid-column:2}
-  .mm-grid__cat{grid-column:1}
-  .mm-grid__sort{grid-column:2}
-}
-/* Under 720px everything stacks in source order, which is already the
-   approved priority: name, image, price, category, sort order, description. */
+/* Both sub-rows are grids in their own right so they can stack on their own
+   terms rather than inheriting the parent's track count. */
+.mm-grid__row3,
+.mm-grid__placing{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;min-width:0}
+.mm-grid__row3 > *,
+.mm-grid__placing > *{min-width:0}
 .mm-lblmgr__actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 
 /* == Phase 121.2 -- the AI waiter, recomposed =============================
@@ -14948,14 +14964,43 @@ button{font-family:var(--font-body)}
   .modal--editor .modal__split{
     flex:1 1 auto;min-height:0;display:flex;align-items:stretch}
 
-  /* 30% of the dialog, floored at 268 and capped at 420. The cap is what
-     stops a 1500px workspace from giving 450px to a 252px card; the floor is
-     what stops a 1024px one from squeezing the chips to three per line.
+  /* 34% of the split, floored at 268 and capped at 520 — and never wider
+     than the card inside it can be.
+
+     Phase 126.1c raised the share and the cap from 30/420. The rail's own
+     width is what the preview card is made of, and 126.1b had already spent
+     every pixel of it: at 1690 and 1920 the 420px cap, not the geometry,
+     was holding the card down while 224 to 390px of rail height went
+     unused. The four points come out of a form that no longer needs them —
+     119.0's grid paired two languages ACROSS a row and wanted the width for
+     it, and 126.1c stacks them, so the widest thing the pane has to fit is
+     a name box beside an image control.
+
+     THE THIRD TERM is the one that matters on a short window. The card is
+     sized by the LESSER of the rail's width and its height, so on a 600px
+     laptop the rail was taking 380px to show a 229px card and handing the
+     other 151 to nothing. --mm-rail-wmax is the width that height can
+     actually use, so the rail stops claiming more than that and the form
+     gets it back instead. The arithmetic is the same inversion the card
+     does for itself, plus the rail's own 18px of padding, 1px of rule and
+     2px of card border.
+
+     --mm-rail-h is the rail's height derived from the dialog's, because the
+     rail cannot ask a container query about its own width. 97px is the
+     dialog's block padding plus the title band, measured and stable: at
+     600/768/800/900/1080 of viewport the rail came out 455/610/639/731/897
+     against a --mm-ws-h of 552/706.6/736/828/993.6, a constant 96.6 to 97
+     every time. Being wrong here is benign in both directions — too small
+     narrows the rail below what height allowed, too large is exactly
+     today's behaviour — which is why it is a min() and not the sizing.
+
      No left/right anywhere, so Arabic puts the rail on the right with no
      second rule — flex-direction:row already reads from the container's own
      direction. */
   .modal--editor .modal__aside{
-    flex:none;width:clamp(268px,30%,420px);
+    --mm-rail-h:calc(var(--mm-ws-h) - 97px);
+    --mm-rail-wmax:calc((var(--mm-rail-h) - 110px) / 1.52 + 21px);
+    flex:none;width:clamp(268px,min(34%,var(--mm-rail-wmax)),520px);
     min-height:0;overflow-y:auto;overscroll-behavior:contain;
     padding-inline-end:18px;
     border-inline-end:1px solid var(--border)}
@@ -14975,8 +15020,7 @@ button{font-family:var(--font-body)}
   .modal--editor .modal__body{
     flex:1 1 auto;min-height:0;
     overflow-y:auto;overscroll-behavior:contain;
-    padding-bottom:14px;
-    container:mmform / inline-size}
+    padding-bottom:14px}
 
   /* Save, in Admin's own language for this exact problem.
 
@@ -15075,6 +15119,54 @@ button{font-family:var(--font-body)}
    The card is NOT stretched, scaled or cropped to fill the rail. It is the
    guest card at a larger width, laid out by the guest card's own rules, and
    the residual whitespace below it is the honest remainder. */
+/* ── Phase 126.1c — the card scales as ONE composition ───────────────────
+
+   WHAT 126.1b LEFT. Widening the card widened the photograph and nothing
+   else: name, price, the add glyph and above all the label chips stayed at
+   the absolute pixel sizes the guest grid gives them, so a 379px preview
+   read as a large picture wearing miniature tags. The hierarchy a manager is
+   trying to judge is a RATIO between those parts, and that ratio was drifting
+   with every pixel of width.
+
+   WHAT IT IS NOW. Every one of the card's own scale variables, and the chip
+   geometry that sits on top of them, is expressed as a multiple of ONE unit:
+
+     --mm-pv — one pixel of the desktop guest card, in this card's own
+               container units. 0.4367cqw, because the guest grid's four-
+               column card is 231px outside its borders and so 229px of
+               content box: 100cqw / 229 = 0.4367.
+
+   So `calc(13.5 * var(--mm-pv))` is "the name, at exactly the proportion the
+   guest sees it", whatever width the rail has. At 231px the preview is the
+   guest card to the pixel; at 440px it is the same composition at 1.9x. The
+   chips grow with the photograph because they are measured in the same unit
+   as the photograph.
+
+   cqw resolves against .item-card, which declares container-type:inline-size
+   for Phase 124.1's image height. A custom property is substituted where it
+   is USED, not where it is declared, so a cqw written here resolves on the
+   descendant that reads it — the same mechanism --ic-img-gain already relies
+   on, used for the rest of the scale.
+
+   WHAT IS DELIBERATELY NOT SCALED.
+   - --ic-img-gain stays the 22px CONSTANT Phase 124.1 approved. It is what
+     the body handed back to the photograph, not a ratio, and turning it into
+     one would change the crop the manager is being shown.
+   - The card's radius and borders are identity, not scale.
+   - AttributeRow is untouched: it measures real rendered chip widths through
+     its gauge and a ResizeObserver, so larger chips simply re-measure. The
+     Phase 124.1 rule — up to two attributes, the rest as an accurate +N —
+     decides exactly as it did, on bigger numbers.
+   - The guest menu is not in scope of a single selector here. Every rule is
+     under .modal--editor .mm-mini.
+
+   THE RAIL AROUND IT. Two things changed shape with the card. The stack is
+   centred in the rail rather than stacked from the top, because the rail's
+   own height is fixed by the dialog and the card's is not: whatever is left
+   over reads as a margin when it is split, and as an unfinished strip when
+   it is all at the bottom. And the caption became a section heading in the
+   form's own heading face instead of a 9.5px grey eyebrow, because it names
+   a region of the workspace exactly as "Product Details" does. */
 @media (min-width:1024px){
   /* A SIZE container, not inline-size: the block axis is half the question
      here, and the rail's height is the real constraint — not the window's.
@@ -15085,9 +15177,46 @@ button{font-family:var(--font-body)}
 
   .modal--editor .mm-top{
     display:flex;flex-direction:column;gap:14px;min-width:0;
+    /* Fill the rail, then centre what is in it. min-height rather than
+       height, so a pathological card is content-sized instead of clipped:
+       with no free space left, `center` becomes a no-op and the rail's own
+       overflow-y:auto is what deals with the remainder. */
+    min-height:100%;justify-content:center;
 
-    --mm-preview-body:164px;
-    --mm-preview-cap:calc((100cqb - 101px - var(--mm-preview-body)) / 0.75)}
+    /* The height ceiling, inverted from the card's own geometry.
+
+         cardH  = 2 (borders) + 0.75(w - 2) + 22 (--ic-img-gain) + bodyH
+         bodyH  = (w - 2) * --mm-preview-grow-body / 100
+
+       Everything in the body is now a multiple of cqw, so bodyH is no longer
+       a constant to be measured once — it is a slope. --mm-preview-grow is
+       0.75 + that slope: the pixels of card height every pixel of card width
+       costs. The name is the one part of the card with no clamp — the guest
+       card does not clamp it either, and the preview is that card — so the
+       slope is a budget for how many lines of name to hold without the rail
+       having to scroll, and it feeds back, because a narrower card wraps the
+       name onto more lines.
+
+       1.52 is the FOUR-line case, measured on the real card at 1440x900:
+       416.3px of content width carrying a 92-character name rendered 320.4px
+       of body, a slope of 0.770, and each further line is 0.081 of it. Three
+       lines was tried first — it is 1.44 — and a 92-character name is not
+       exceptional enough to spend the rail's scroll valve on: it overran by
+       25px and the rail scrolled during ordinary editing, which is the one
+       thing §A rules out. The fourth line costs about 5% of card width in
+       the common case and buys back every name up to roughly 110 characters.
+       Beyond that the rail's own overflow-y:auto still catches it, plainly,
+       because nothing in here is sticky.
+
+         chrome = caption line box + its margin + the 14px gap + Available
+         w      = (railH - chrome - 24) / grow + 2
+
+       Checked against the renderer; the measured numbers are in the report
+       for this phase. */
+    --mm-preview-head:28px;
+    --mm-preview-grow:1.52;
+    --mm-preview-cap:calc(
+      (100cqb - var(--mm-preview-head) - 58px - 24px) / var(--mm-preview-grow) + 2px)}
 
   /* Both children, one width: the lesser of what the rail is wide and what
      the rail is tall, centred. `width` rather than `max-width` so the two
@@ -15101,7 +15230,58 @@ button{font-family:var(--font-body)}
     width:min(100%,var(--mm-preview-cap));
     max-width:none;
     margin-inline:auto}
-  .modal--editor .mm-mini__label{margin-bottom:8px}
+
+  /* The rail's section heading. Same face, size, weight and colour as
+     "Product Details" and "Customization" opposite it — §D asks for one
+     heading rank across the workspace, and this is a heading. Centred over
+     the card is Phase 119.2's decision and is kept: it is a caption for the
+     thing directly beneath it, and centre needs no RTL rule. */
+  .modal--editor .mm-mini__label{
+    font-family:var(--font-display);font-size:15px;font-weight:600;
+    letter-spacing:.01em;text-transform:none;
+    color:var(--text-1);margin-bottom:8px}
+
+  /* ── The proportional scale ───────────────────────────────────────── */
+  .modal--editor .mm-mini .item-card{
+    --mm-pv:0.4367cqw;
+    --ic-pad:calc(11 * var(--mm-pv)) calc(12 * var(--mm-pv)) calc(13 * var(--mm-pv));
+    --ic-name:calc(13.5 * var(--mm-pv));
+    --ic-desc:calc(11.5 * var(--mm-pv));
+    --ic-price:calc(15 * var(--mm-pv));
+    --ic-add:calc(30 * var(--mm-pv));
+    --ic-add-font:calc(20 * var(--mm-pv));
+    --ic-gap:calc(5 * var(--mm-pv));
+    --ic-desc-gap:calc(11 * var(--mm-pv))}
+
+  /* The label overlay: its inset from the image's corners and the gap
+     between the two ends are part of the composition, not chrome. */
+  .modal--editor .mm-mini .item-card__labels{
+    top:calc(8 * var(--mm-pv));inset-inline:calc(8 * var(--mm-pv));
+    gap:calc(6 * var(--mm-pv))}
+  .modal--editor .mm-mini .plabel{
+    border-radius:calc(4 * var(--mm-pv));gap:calc(4 * var(--mm-pv))}
+  .modal--editor .mm-mini .plabel--promo{
+    padding:calc(3 * var(--mm-pv)) calc(8 * var(--mm-pv));
+    font-size:calc(9.5 * var(--mm-pv))}
+  .modal--editor .mm-mini .plabel--attr,
+  .modal--editor .mm-mini .plabel--more{
+    padding:calc(2 * var(--mm-pv)) calc(6 * var(--mm-pv));
+    font-size:calc(9 * var(--mm-pv))}
+  /* The lucide glyph carries size={10} as an attribute; this is the same
+     ten, in the same unit as everything beside it. */
+  .modal--editor .mm-mini .plabel__icon{
+    width:calc(10 * var(--mm-pv));height:calc(10 * var(--mm-pv))}
+  .modal--editor .mm-mini .plabel-row{gap:calc(4 * var(--mm-pv))}
+  .modal--editor .mm-mini .item-card__oos-badge{
+    padding:calc(3 * var(--mm-pv)) calc(9 * var(--mm-pv));
+    font-size:calc(9.5 * var(--mm-pv))}
+  /* The no-image fallback. The guest card sizes this off the VIEWPORT
+     (clamp(24px,6vw,34px)), which is the one measurement in the card that
+     means nothing inside a rail; 30px is that clamp's value on a desktop
+     window, expressed in the card's own unit instead. */
+  .modal--editor .mm-mini .item-card__mono{font-size:calc(30 * var(--mm-pv))}
+  .modal--editor .mm-mini .item-card__mono-wrap::after{
+    width:calc(26 * var(--mm-pv));height:calc(2 * var(--mm-pv))}
 }
 
 /* ── Available, in the treatment that was written for it ─────────────────
@@ -15178,32 +15358,106 @@ button{font-family:var(--font-body)}
 
 /* ── The form, given the width ───────────────────────────────────────────
 
-   Six tracks once the form pane is past 760px, which is the point at which
-   the two-track grid starts handing a price input 300px it has no use for.
-   The approved order is unchanged — name, image, price, category, sort,
-   description — and so is the source order; only how many of them fit on a
-   line changes:
+   Phase 126.1c. Two columns once the form pane is past 560px, and never
+   more: the 119.0 six-track layout existed to find partners for the halves
+   a side-by-side bilingual pair left over, and there are no leftover halves
+   now. What the pane actually has to place is three groups.
 
-     name EN  ...3 | name AR ...3
-     image ...2 | price 1 | sort 1 | category ...2
-     description EN ...3 | description AR ...3
+     name stack          | image
+     description stack ..............(both)
+     category + sort     | price
 
-   Three rows instead of six, with no dead cell in any of them, and the two
-   bilingual pairs finally equal halves rather than 1.25fr against 1fr —
-   that ratio was reasoned from a 72px image thumbnail sitting opposite a
-   six-character price, and at this width neither argument holds.
+   560px is where the pair stops being worth it. Measured at the two panes
+   that matter: 588px is what a 1024x768 workspace gives the form, and it
+   splits into a 330px name column and a 234px image column — a 300px text
+   box, and a preview with its Change button beside it and Remove wrapping
+   under, which is the control's own designed behaviour rather than damage.
+   Below 560 the image column drops under 220px, where the actions wrap
+   twice and the stack beside them reads cramped, so everything stacks.
 
    A container query, not a media query: what decides this is the width of
-   the form pane, which is the dialog minus the rail. */
-@container mmform (min-width:760px){
+   the form pane, which is the dialog minus the rail. Below 1024px that pane
+   is the whole dialog, which is why .modal__body now declares the container
+   at every width rather than only in the workspace — one mechanism, one
+   breakpoint, instead of a media query and a container query that have to be
+   kept in step by hand. */
+@container mmform (min-width:560px){
   .modal--editor .mm-grid{
-    grid-template-columns:repeat(6,minmax(0,1fr));gap:13px 16px}
-  .modal--editor .mm-grid .lfield__row{grid-column:span 3}
-  .modal--editor .mm-grid__img{grid-column:span 2}
-  .modal--editor .mm-grid__price{grid-column:span 1}
-  .modal--editor .mm-grid__sort{grid-column:span 1}
-  .modal--editor .mm-grid__cat{grid-column:span 2}
+    /* The name stack is the wider half. Two stacked text boxes want the
+       line length; the image control is a fixed-size preview with its
+       actions beside it and gains nothing past the width they need. */
+    grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);
+    gap:13px 16px}
+  .modal--editor .mm-grid__desc,
+  .modal--editor .mm-grid__row3{grid-column:1 / -1}
+
+  /* Category and Sort order take the wide side together; Price is the
+     narrow one, which is as much as a six-character number can use.
+
+     The two gaps are the grouping, so they have to differ by enough to be
+     seen: 10px inside the pair against 28px before Price. Tried at 10
+     against 12 first and measured the obvious — two pixels is not a
+     boundary, and the row read as three unrelated fields. */
+  .modal--editor .mm-grid__row3{
+    grid-template-columns:minmax(0,1.9fr) minmax(0,1fr);column-gap:28px}
+  .modal--editor .mm-grid__placing{
+    grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:10px}
 }
+
+/* ── Phase 126.1c §D — one heading rank, one label rank ──────────────────
+
+   The form had three section headings of equal rank rendered two different
+   ways, and nobody chose it: .mm-editor .mm-sec restyles the heading when
+   the heading itself carries .mm-sec, which "Product Details" and "Product
+   Labels" do and "Customization" does not — its .mm-sec sits on the wrapper
+   around the heading and its hint. Measured: 13px/700 in --text-2 against
+   15px/600 in --text-1, on three h4s that name three peers.
+
+   Resolved by giving .mm-sec back its one job. It is the BOUNDARY — the
+   gap, the hairline above, the padding under it — and the typography of a
+   section heading belongs to .mm-section-title, which is the class every
+   one of them already carries and the treatment the rest of Admin uses.
+   Three classes, so it outranks both the 2-class rules it is correcting,
+   and scoped to .modal--editor so Categories, Settings and the label
+   managers keep what they have. Margins are deliberately not touched: the
+   section rhythm below owns those and already measures correctly. */
+.modal--editor .mm-editor .mm-section-title{
+  font-family:var(--font-display);font-size:15px;font-weight:600;
+  color:var(--text-1);letter-spacing:.01em}
+
+/* The visible required marker, gone from THIS editor only. It was always
+   aria-hidden, so it never carried the accessible identification; the label,
+   each box's own accessible name, the "one language is enough" hint and the
+   validation that actually blocks a save are all untouched, and an invalid
+   save still focuses the box it names. */
+.modal--editor .lfield__req{display:none}
+
+/* ── The money field ─────────────────────────────────────────────────────
+   Not a box around it and not a colour: the same Input every other field
+   uses, set in the face the price is already set in on the card beside it,
+   one step up in size, with a gold hairline at rest. That is enough to find
+   it in a row without inventing a control. The unit is in the label, from
+   the same constant fmtPrice formats with. Nothing about parsing, min, step,
+   validation or the stored value is in this rule.
+
+   The vertical padding comes down by the two points the larger face adds
+   back, so the field keeps the 44px height Category and Sort order have and
+   the row still has one bottom edge. Emphasis, not a different row. */
+.modal--editor .mm-grid__price .input{
+  font-family:var(--font-display);font-size:16.5px;font-weight:600;
+  letter-spacing:.01em;padding-block:10px;border-color:var(--gold-line)}
+.modal--editor .mm-grid__price .input:focus{border-color:var(--gold)}
+.modal--editor .mm-grid__price .input--error{border-color:var(--canceled)}
+
+/* ── The image control, beside a two-box stack ───────────────────────────
+   72x56 was sized for a cell in a six-track grid. It now stands opposite a
+   name stack about 130px tall, and a preview a third of that height reads
+   as an afterthought rather than the other half of the group. Scoped to
+   this cell: Settings' logo field and every other ImageAssetField keep the
+   geometry Phase 115.0 gave them. */
+.modal--editor .mm-grid__img .img-field__preview{width:104px;height:82px}
+.modal--editor .mm-grid__img .img-field__img{max-width:96px;max-height:74px}
+.modal--editor .mm-grid__img .img-field__row{gap:14px}
 
 /* ── Section rhythm ──────────────────────────────────────────────────────
 
@@ -15262,7 +15516,10 @@ button{font-family:var(--font-body)}
      also need two thirds of a section boundary to announce itself. */
   .modal--editor .mm-danger-zone{margin-top:10px}
 
-  /* The grid's row gap was set for a six-track layout that did not exist
-     when 11px was chosen; three rows of real controls read fine at 11. */
-  .modal--editor .mm-grid{row-gap:11px}
+  /* The grid's row gap. Phase 126.1c: three rows now, and the middle one is
+     a description that grows — the rows are taller and fewer than the six
+     tracks 11px was chosen against, so they need a visible boundary rather
+     than the tightest one that still separates. 13px, which is the row gap
+     the container query sets and this rule used to silently undo. */
+  .modal--editor .mm-grid{row-gap:13px}
 }
