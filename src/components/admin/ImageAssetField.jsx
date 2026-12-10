@@ -1,4 +1,5 @@
-import { useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { ImagePlus, ImageUp, Link2, Trash2 } from "lucide-react";
 import Button from "../ui/Button.jsx";
 import { useLanguage } from "../../i18n/useLanguage.js";
@@ -69,7 +70,8 @@ import {
  * keyboard user would be dropped back to the top of the page.
  *
  * Nothing about what the actions DO changed. Change drives the same file
- * input through the same handleFile; URL opens the same folded input; Remove
+ * input through the same handleFile; URL opens the same input (in a popover
+ * since Phase 126.1f — see below); Remove
  * is the same draft-only handleRemove. What differs is presentation, plus two
  * states the text layout expresses by omission: Remove is DISABLED rather
  * than absent when there is no image, so the strip never shifts, and all
@@ -77,6 +79,25 @@ import {
  *
  * "text" stays the default, and it renders exactly what it rendered before
  * this prop existed — the restaurant logo in Settings is untouched.
+ *
+ * ── THE URL POPOVER (Phase 126.1f, icon layout only) ─────────────────────
+ * In the icon layout the hosted-URL input no longer opens inline under the
+ * tools. Inline, it pushed every field below it down by 58px and was only as
+ * wide as the picture (140px) — too narrow to read a URL in. It now opens in
+ * a small popover anchored to the tools: out of flow, so no grid row changes
+ * height and nothing moves, and wide enough to edit an address.
+ *
+ * It is portalled into the enclosing dialog rather than <body>, for two
+ * reasons: the dialog is aria-modal, so anything outside it would be hidden
+ * from assistive technology, and the dialog is where the restaurant's theme
+ * and the reading direction already apply. Being outside the form's scroll
+ * container is what stops the scroller clipping it.
+ *
+ * Escape, Enter, a click outside and Tab all close it; Escape and Enter hand
+ * focus back to the URL button. Escape and a press on the backdrop are
+ * consumed while it is open, so closing the popover never closes the editor
+ * behind it — the first dismissal belongs to the innermost thing. The value
+ * is the same draft value as before, through the same onChange.
  */
 export default function ImageAssetField({
   label,
@@ -95,7 +116,12 @@ export default function ImageAssetField({
 }) {
   const { t } = useLanguage();
   const fileRef = useRef(null);
-  const urlInputId = `${useId()}-url`;
+  const baseId = useId();
+  const urlInputId = `${baseId}-url`;
+  const urlPopId = `${baseId}-urlpop`;
+  /* Phase 126.1f — what the popover is anchored to and gives focus back to. */
+  const toolsRef = useRef(null);
+  const urlBtnRef = useRef(null);
   const icons = actionsLayout === "icons";
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
@@ -187,7 +213,9 @@ export default function ImageAssetField({
             fileRef={fileRef}
             label={label}
             urlLabel={urlLabel}
-            urlInputId={urlInputId}
+            urlPopId={urlPopId}
+            toolsRef={toolsRef}
+            urlBtnRef={urlBtnRef}
             hasImage={Boolean(value)}
             busy={busy}
             showUrl={showUrl}
@@ -243,10 +271,9 @@ export default function ImageAssetField({
         )}
       </div>
 
-      {showUrl && (
+      {!icons && showUrl && (
         <div className="img-field__url">
           <input
-            id={icons ? urlInputId : undefined}
             className="input"
             type="url"
             inputMode="url"
@@ -266,6 +293,39 @@ export default function ImageAssetField({
         </div>
       )}
 
+      {icons && showUrl && (
+        <UrlPopover
+          id={urlPopId}
+          inputId={urlInputId}
+          label={urlLabel}
+          anchorRef={toolsRef}
+          triggerRef={urlBtnRef}
+          onClose={() => setShowUrl(false)}
+        >
+          <input
+            id={urlInputId}
+            className="input"
+            type="url"
+            inputMode="url"
+            placeholder="https://…"
+            value={uploaded ? "" : value}
+            onChange={(e) => {
+              /* A new address gets a fresh attempt: without this, one that
+                 failed to load kept the box on the placeholder even after it
+                 was corrected, while the preview card showed the right
+                 picture. Upload and Remove already reset it. */
+              setImgErr(false);
+              onChange(e.target.value);
+            }}
+          />
+          {uploaded && (
+            <span className="field__hint">
+              {t("admin.imageUrlReplacesUpload", "Entering a URL replaces the uploaded image.")}
+            </span>
+          )}
+        </UrlPopover>
+      )}
+
       {error
         ? <span className="field__hint field__hint--error" role="alert">{error}</span>
         : hint
@@ -283,10 +343,10 @@ export default function ImageAssetField({
  * each button is its full action ("Upload image" / "Change image", "Image
  * URL", "Remove image"); title repeats it, so a mouse user gets the same words
  * a screen reader does. The URL button reports its disclosure state with
- * aria-expanded and names the input it controls.
+ * aria-expanded and names the popover it controls.
  */
 function IconActions({
-  t, fileRef, label, urlLabel, urlInputId, hasImage, busy, showUrl,
+  t, fileRef, label, urlLabel, urlPopId, toolsRef, urlBtnRef, hasImage, busy, showUrl,
   onToggleUrl, onFile, onRemove,
 }) {
   const uploadRef = useRef(null);
@@ -298,7 +358,7 @@ function IconActions({
   const removeLabel = t("admin.imageRemoveAction", "Remove image");
 
   return (
-    <div className="img-field__tools">
+    <div className="img-field__tools" ref={toolsRef}>
       <input
         ref={fileRef}
         type="file"
@@ -320,12 +380,14 @@ function IconActions({
         <ImageUp size={16} strokeWidth={1.8} aria-hidden="true" />
       </button>
       <button
+        ref={urlBtnRef}
         type="button"
         className="mm-icon-btn img-field__tool"
         aria-label={urlLabel}
         title={urlLabel}
+        aria-haspopup="dialog"
         aria-expanded={showUrl}
-        aria-controls={showUrl ? urlInputId : undefined}
+        aria-controls={showUrl ? urlPopId : undefined}
         disabled={busy}
         onClick={onToggleUrl}
       >
@@ -345,5 +407,164 @@ function IconActions({
         <Trash2 size={16} strokeWidth={1.8} aria-hidden="true" />
       </button>
     </div>
+  );
+}
+
+/* What Tab can land on. Used only to move focus past the URL button when Tab
+   leaves the popover, because the popover sits at the end of the dialog in
+   DOM order and the browser's own next stop would be the wrong one. */
+const TABBABLE =
+  'a[href],button:not([disabled]),input:not([disabled]):not([type="hidden"]),' +
+  'select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
+
+function focusAfter(el) {
+  const scope = el.closest('[role="dialog"]') || document.body;
+  const list = [...scope.querySelectorAll(TABBABLE)].filter(
+    (n) => n.tabIndex >= 0 && n.getClientRects().length > 0 && !n.closest(".img-pop")
+  );
+  const next = list[list.indexOf(el) + 1];
+  (next || el).focus();
+}
+
+/**
+ * Phase 126.1f — the hosted-URL input, as a popover anchored to the tools.
+ *
+ * Positioned by measurement, not by a library: it is rendered at the origin
+ * of whatever its containing block turns out to be, that origin is read back,
+ * and the offset to the anchor is applied. That makes the one function right
+ * inside a transformed dialog, a scrolling bottom sheet or <body> alike,
+ * without knowing which it is in. Below the tools by default, above them if
+ * there is no room below, and clamped inside the dialog's box so it can never
+ * run off a narrow screen. Its inline-start edge lines up with the picture's,
+ * which is the left edge in English and the right edge in Arabic.
+ */
+function UrlPopover({ id, inputId, label, anchorRef, triggerRef, onClose, children }) {
+  const popRef = useRef(null);
+  const labelId = `${id}-label`;
+  const [host, setHost] = useState(null);
+
+  useLayoutEffect(() => {
+    const anchor = anchorRef.current;
+    setHost(anchor?.closest('[role="dialog"]') || anchor?.closest(".restaurant-theme") || document.body);
+  }, [anchorRef]);
+
+  const place = useCallback(() => {
+    const pop = popRef.current;
+    const anchor = anchorRef.current;
+    const trigger = triggerRef.current;
+    if (!pop || !anchor || !trigger || !host) return;
+    pop.style.left = "0px";
+    pop.style.top = "0px";
+    const origin = pop.getBoundingClientRect();
+    const a = anchor.getBoundingClientRect();
+    const tr = trigger.getBoundingClientRect();
+    const hb = host === document.body ? null : host.getBoundingClientRect();
+    const gap = 8;
+    const minX = Math.max(0, hb ? hb.left : 0) + gap;
+    const maxX = Math.min(window.innerWidth, hb ? hb.right : window.innerWidth) - gap;
+    const minY = Math.max(0, hb ? hb.top : 0) + gap;
+    const maxY = Math.min(window.innerHeight, hb ? hb.bottom : window.innerHeight) - gap;
+    const rtl = getComputedStyle(anchor).direction === "rtl";
+
+    let x = rtl ? a.right - origin.width : a.left;
+    x = Math.max(minX, Math.min(x, maxX - origin.width));
+    let y = tr.bottom + gap;
+    let side = "bottom";
+    if (y + origin.height > maxY && tr.top - gap - origin.height >= minY) {
+      y = tr.top - gap - origin.height;
+      side = "top";
+    }
+    pop.dataset.side = side;
+    pop.style.left = `${x - origin.left}px`;
+    pop.style.top = `${y - origin.top}px`;
+  }, [anchorRef, triggerRef, host]);
+
+  /* Every render, so a hint appearing inside it re-places it at once. */
+  useLayoutEffect(() => { place(); });
+
+  /* Focus moves in once it exists, without scrolling anything. */
+  useEffect(() => {
+    if (host) popRef.current?.querySelector("input")?.focus({ preventScroll: true });
+  }, [host]);
+
+  useEffect(() => {
+    if (!host) return undefined;
+    let frame = 0;
+    const follow = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(place);
+    };
+    const inside = (node) =>
+      popRef.current?.contains(node) || triggerRef.current?.contains(node);
+    const giveBack = () => triggerRef.current?.focus({ preventScroll: true });
+
+    /* Capture phase on window, so this runs before the dialog's own Escape
+       listener and stopping it there means the editor never hears it. */
+    const onKey = (e) => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      e.preventDefault();
+      onClose();
+      giveBack();
+    };
+    /* A press anywhere else closes it. A press on the backdrop is consumed as
+       well: it closes the popover, not the editor. */
+    const onDown = (e) => {
+      if (inside(e.target)) return;
+      if (e.target instanceof Element && e.target.classList.contains("modal__overlay")) {
+        e.stopPropagation();
+      }
+      onClose();
+      /* If the press landed on nothing focusable, focus would otherwise fall
+         to <body>; it goes back to the button that opened the popover. */
+      setTimeout(() => {
+        if (!document.activeElement || document.activeElement === document.body) giveBack();
+      }, 0);
+    };
+    const onFocus = (e) => { if (!inside(e.target)) onClose(); };
+
+    window.addEventListener("scroll", follow, true);
+    window.addEventListener("resize", follow);
+    window.addEventListener("keydown", onKey, true);
+    window.addEventListener("mousedown", onDown, true);
+    window.addEventListener("focusin", onFocus, true);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", follow, true);
+      window.removeEventListener("resize", follow);
+      window.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("mousedown", onDown, true);
+      window.removeEventListener("focusin", onFocus, true);
+    };
+  }, [host, place, onClose, triggerRef]);
+
+  if (!host) return null;
+
+  return createPortal(
+    <div
+      ref={popRef}
+      id={id}
+      className="img-pop"
+      role="dialog"
+      aria-labelledby={labelId}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          onClose();
+          triggerRef.current?.focus({ preventScroll: true });
+        } else if (e.key === "Tab") {
+          e.preventDefault();
+          const trigger = triggerRef.current;
+          onClose();
+          if (trigger) (e.shiftKey ? trigger.focus() : focusAfter(trigger));
+        }
+      }}
+    >
+      <label id={labelId} className="field__label img-pop__label" htmlFor={inputId}>
+        {label}
+      </label>
+      {children}
+    </div>,
+    host
   );
 }

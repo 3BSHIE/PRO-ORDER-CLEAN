@@ -1,4 +1,4 @@
-import { useState, useMemo, useRef, useEffect } from "react";
+import { useState, useMemo, useRef, useEffect, useLayoutEffect } from "react";
 import { Pencil, Trash2, Plus, X, Search, UtensilsCrossed, ChevronUp, ChevronDown, Tag, Check } from "lucide-react";
 import Card    from "../../components/ui/Card.jsx";
 import Button  from "../../components/ui/Button.jsx";
@@ -66,7 +66,6 @@ import { can, PERMISSIONS } from "../../lib/permissions.js";
 /* Phase 66 — the price rules moved to src/lib/menuPricing.js so the storage
    boundary can enforce the identical rules. Behaviour here is unchanged. */
 import { parseProductPrice, parseChoiceOptionPrice, parseAddOnPrice } from "../../lib/menuPricing.js";
-import { parseSortOrder } from "../../lib/menuSortOrder.js";
 import {
   validateGroupConfig,
   parseSelectionBound,
@@ -131,8 +130,6 @@ import { fmtPrice, SUPPORTED_CURRENCY } from "../../lib/format.js";
 /* Stable id so a failed validation can focus the field it belongs to. Only
    one product editor is ever mounted at a time, so a constant is safe. */
 const PRICE_FIELD_ID = "mm-product-price";
-/* Phase 67 — same purpose: a failed save can focus the field it belongs to. */
-const SORT_ORDER_FIELD_ID = "mm-product-sort-order";
 /* Phase 126.1d */
 const ZAATAR_FIELD_ID = "mm-product-zaatar";
 const PRICE_UNIT_ID = "mm-product-price-unit";
@@ -858,6 +855,78 @@ function ProductThumb({ item, categories, language }) {
   );
 }
 
+/* ── Phase 126.1f — the preview card, fitted to the rail's height ────────
+
+   The card is sized in the rail by one formula (global.css, "The rail, fitted
+   to the card"): the widest card whose full height still leaves room for the
+   heading, a small gap and Available. That needs one number the stylesheet
+   cannot know — how much card HEIGHT each pixel of card WIDTH costs — because
+   the answer depends on what the manager has typed: a two-line name or a
+   one-line description changes it.
+
+   It is constant for a given text, though, because every part of the card
+   body is set in the card's own width unit (--mm-pv, Phase 126.1c): text,
+   padding and the add button all grow in proportion, so a name that takes
+   two lines takes two lines at every width. The photograph is 75% of the
+   content width plus a fixed 22px. So
+
+     cardH = 2 (borders) + 0.75w + 22 + body,   body = k·w,   w = width - 2
+
+   and --mm-preview-grow is 0.75 + k, measured from the card as rendered.
+   The stylesheet inverts it. One measurement is therefore enough; a new one
+   is taken only when the card changes size, which is exactly when its text,
+   its labels or the rail change.
+
+   Applied in the next frame rather than inside the observer, because it
+   resizes the element being observed and the browser rejects that as a
+   loop. A wrap that flipped between two line counts at the boundary width
+   would make the value oscillate, so a burst of changes (four inside 300ms,
+   which no typing produces) only accepts the larger value: it settles on a
+   slightly smaller card that always fits, and the next real edit measures
+   afresh. */
+function usePreviewFit(railRef) {
+  useLayoutEffect(() => {
+    const top = railRef.current;
+    const card = top?.querySelector(".mm-mini .item-card");
+    if (!top || !card) return undefined;
+
+    let applied = null;
+    let recent = [];
+    let frame = 0;
+
+    const measure = () => {
+      const img = card.querySelector(".item-card__img-wrap");
+      if (!img) return;
+      const box = card.getBoundingClientRect();
+      const w = box.width - 2;
+      if (w < 40) return;
+      const body = box.height - 2 - img.getBoundingClientRect().height;
+      const grow = 0.75 + body / w;
+      if (!Number.isFinite(grow) || grow <= 0.75) return;
+      if (applied !== null && Math.abs(grow - applied) < 0.004) return;
+      const now = performance.now();
+      recent = recent.filter((t) => now - t < 300);
+      if (applied !== null && grow < applied && recent.length >= 4) return;
+      recent.push(now);
+      applied = grow;
+      top.style.setProperty("--mm-preview-grow", grow.toFixed(4));
+    };
+
+    measure();
+    if (typeof ResizeObserver === "undefined") return undefined;
+    const ro = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(measure);
+    });
+    ro.observe(card);
+    return () => {
+      ro.disconnect();
+      cancelAnimationFrame(frame);
+      top.style.removeProperty("--mm-preview-grow");
+    };
+  }, [railRef]);
+}
+
 /* ── The miniature customer card (Phase 119.0 §15) ───────────────────────
 
    Phase 108.0 put a live preview at the top of the editor and it answered
@@ -1230,9 +1299,14 @@ function getOwnName(value, code) {
    the browser and the data layer agree on the limit. The character count
    appears only near that limit — before then it is noise.
 
-   The portrait is the character registry's existing header image, cropped
-   to a face by CSS and hidden from assistive technology: the label already
-   says "Zaatar", and the picture says nothing the words do not. */
+   Phase 126.1f — the whole figure, not a face. It is the character
+   registry's existing header image (the approved idle pose from the mascot
+   package), shown uncropped and unframed at a small size, standing on the
+   box he is reading — one static <img>, not a second animated instance of
+   the mascot. Never mirrored: in Arabic he moves to the other end of the
+   label with it, the drawing does not flip. Hidden from assistive
+   technology, because the label already says "Zaatar" and the picture says
+   nothing the words do not. */
 function ZaatarKnowledgeField({ value, onChange }) {
   const { t } = useLanguage();
   const portrait = getCharacter()?.headerImage;
@@ -1244,9 +1318,14 @@ function ZaatarKnowledgeField({ value, onChange }) {
     <div className="field mm-grid__zk mm-zk">
       <label className="field__label mm-zk__label" htmlFor={ZAATAR_FIELD_ID}>
         {portrait && (
-          <span className="mm-zk__face" aria-hidden="true">
-            <img src={portrait} alt="" decoding="async" draggable="false" />
-          </span>
+          <img
+            className="mm-zk__figure"
+            src={portrait}
+            alt=""
+            aria-hidden="true"
+            decoding="async"
+            draggable="false"
+          />
         )}
         <span className="mm-zk__title">{t("admin.zaatarKnowledge", "Zaatar knowledge")}</span>
       </label>
@@ -1294,7 +1373,10 @@ function MenuItemEditorModal({ item, categories, restaurant, customLabels, onSav
   const [price, setPrice] = useState(item.price != null ? String(item.price) : "");
   const [categoryId, setCategoryId] = useState(item.categoryId || categories[0]?.id || "");
   const [imageUrl, setImageUrl] = useState(item.imageUrl || "");
-  const [sortOrder, setSortOrder] = useState(item.sortOrder != null ? String(item.sortOrder) : "");
+  /* Phase 126.1f — no sortOrder state. The editor no longer offers the
+     position, so it neither reads nor sends it: the payload below omits the
+     key, which menuData already treats as "keep the stored value" on edit
+     and "next free position in the category" on create. */
   const [isAvailable, setIsAvailable] = useState(item.isAvailable !== false);
   /* Phase 119.0 §7 — ONE authoritative field. isPopular and isFeatured were
      two independent checkboxes that could both be on, which made "what badge
@@ -1336,9 +1418,6 @@ function MenuItemEditorModal({ item, categories, restaurant, customLabels, onSav
      the price field itself rather than under the item name, which is where
      the shared `error` state is displayed. */
   const [priceError, setPriceError] = useState(null);
-  /* Phase 67 — kept separate from `error` for the same reason priceError is:
-     the message belongs beside the sort-order field, not under the name. */
-  const [sortOrderError, setSortOrderError] = useState(null);
   /* Phase 48 — { [groupId]: { max?: code, options?: code } }. Keyed by group
      so every invalid group keeps its own error rather than one shared banner
      losing all but the last problem. */
@@ -1557,7 +1636,7 @@ function MenuItemEditorModal({ item, categories, restaurant, customLabels, onSav
      choice option or a flipped Required toggle counts exactly like a
      changed product name. */
   const draftSignature = JSON.stringify({
-    name, description, price, categoryId, imageUrl, sortOrder,
+    name, description, price, categoryId, imageUrl,
     isAvailable, promoBadge, attributes,
     removableIngredients, choices, paidAddOns,
     /* §28 — reordering customization sections is a real edit, so it has to
@@ -1605,6 +1684,9 @@ function MenuItemEditorModal({ item, categories, restaurant, customLabels, onSav
      same asset, and deleting a picture that is still in use somewhere is not
      recoverable, while leaving a replaced one behind costs some bytes. */
   const createdImageRefs = useRef([]);
+  /* Phase 126.1f — the rail, for the preview fit above. */
+  const railRef = useRef(null);
+  usePreviewFit(railRef);
   function releaseUnusedImages(keepRef) {
     const orphans = createdImageRefs.current.filter((ref) => ref !== keepRef);
     /* Emptied, NOT re-seeded with keepRef. Putting the surviving reference
@@ -1756,23 +1838,6 @@ function MenuItemEditorModal({ item, categories, restaurant, customLabels, onSav
       return;
     }
 
-    /* Phase 67 — the position is judged before anything is written. Blank is
-       allowed and means "leave it to the data layer": on create that becomes
-       the next free position in the category, on edit it leaves the stored
-       value alone. Only a value the manager actually typed is validated.
-
-       parseInt used to run here, which truncated "1.5" to 1 and turned "abc"
-       into NaN — both saved without a word. */
-    const trimmedSortOrder = sortOrder.trim();
-    const parsedSortOrder = trimmedSortOrder === "" ? undefined : parseSortOrder(trimmedSortOrder);
-    if (parsedSortOrder === null) {
-      setSortOrderError(
-        t("admin.productSortOrderInvalid", "Enter a valid whole number of 0 or more.")
-      );
-      focusEditorField(SORT_ORDER_FIELD_ID);
-      return;
-    }
-
     /* Every validation gate above returns early, so reaching here means the
        draft is good and a write is genuinely about to happen — which is the
        only point at which blocking further presses is correct. Flagging on
@@ -1791,7 +1856,6 @@ function MenuItemEditorModal({ item, categories, restaurant, customLabels, onSav
       price: parsedPrice,
       categoryId,
       imageUrl: imageUrl.trim(),
-      sortOrder: parsedSortOrder,
       isAvailable,
       /* Phase 119.0 §7 — the authoritative field, plus the legacy pair kept
          coherent with it rather than left to drift. A product badged
@@ -2604,7 +2668,7 @@ function MenuItemEditorModal({ item, categories, restaurant, customLabels, onSav
          Product Labels section in the form, where they describe the product
          alongside everything else that does. */
       aside={
-        <div className="mm-top">
+        <div className="mm-top" ref={railRef}>
           <ProductMiniPreview
             name={name}
             description={description}
@@ -2681,20 +2745,26 @@ function MenuItemEditorModal({ item, categories, restaurant, customLabels, onSav
             Phase 126.1d regrouped it again, from the owner's wireframe, into
             two rows whose GROUPS are the brief and whose pixels are not:
 
+            Phase 126.1f made Row A three groups instead of four:
+
             ROW A — what it is, and the facts that place it:
-              A1 the name stack, English above Arabic;
-              A2 the picture: a larger frame, and its three actions as one
-                 strip of icon buttons beneath it (Change, URL, Remove);
-              A3 Category over Sort order — one group by proximity, two
-                 labels, two values, two validations;
-              A4 Price, with the currency as a fixed unit inside its box.
+              A the name stack, English above Arabic;
+              B the picture: its frame, and its three actions as one strip
+                of icon buttons beneath it (Change, URL, Remove);
+              C Category with Price directly beneath it — one vertical group
+                by proximity, two labels, two values, two handlers.
             ROW B — what is said about it:
-              B1 the description stack, English above Arabic, growing;
-              B2 what Zaatar should know about it — Admin-only.
+              the description stack, English above Arabic, growing;
+              what Zaatar should know about it — Admin-only.
+
+            Sort order is no longer offered here. The position is still
+            stored and still used: an edit leaves it exactly as it was and a
+            new product takes the next free position in its category, both
+            decided by menuData because the payload simply omits the key.
 
             The markup is written in reading order, so every narrower layout
-            is the same sequence wrapped: four across on a roomy pane, two by
-            two at the 1024 window, one column on a phone. */}
+            is the same sequence wrapped: three across on a roomy pane, two
+            across at the 1024 window, one column on a phone. */}
         <div className="mm-grid mm-grid--d">
           <div className="mm-grid__row mm-grid__row--a">
             <div className="mm-grid__name">
@@ -2729,11 +2799,11 @@ function MenuItemEditorModal({ item, categories, restaurant, customLabels, onSav
               />
             </div>
 
-            {/* Two separate controls, two separate values, two separate
-                handlers — grouped by proximity and a tighter gap than the row
-                carries, which is all the association they need. No box: this
-                form already learned in Phase 108.3 that a filled frame around
-                fields inside a dialog is a box inside a box. */}
+            {/* Group C. Two separate controls, two separate values, two
+                separate handlers — grouped by proximity and a tighter gap than
+                the row carries, which is all the association they need. No
+                box: this form already learned in Phase 108.3 that a filled
+                frame around fields inside a dialog is a box inside a box. */}
             <div className="mm-grid__placing">
               <label className="field mm-field mm-grid__cat">
                 <span className="field__label">{t("admin.productCategory", "Category")}</span>
@@ -2748,69 +2818,49 @@ function MenuItemEditorModal({ item, categories, restaurant, customLabels, onSav
                 </select>
               </label>
 
-              <div className="mm-grid__sort">
-                <Input
-                  id={SORT_ORDER_FIELD_ID}
-                  label={t("admin.productSortOrder", "Sort order")}
-                  type="number"
-                  min="0"
-                  step="1"
-                  value={sortOrder}
-                  error={sortOrderError}
-                  aria-invalid={sortOrderError ? "true" : undefined}
-                  onChange={(e) => {
-                    setSortOrder(e.target.value);
-                    /* Clear as soon as it becomes valid again — including when it
-                       is emptied, which is a legitimate "leave it to the system". */
-                    const next = e.target.value.trim();
-                    if (sortOrderError && (next === "" || parseSortOrder(next) !== null)) {
-                      setSortOrderError(null);
-                    }
-                  }}
-                />
+              {/* The one number on this form that is money. Same id, same
+                  parser, same validation, same stored Number. The unit is
+                  SUPPORTED_CURRENCY — the constant fmtPrice formats with — so
+                  it cannot drift from what the guest is shown, and it is
+                  neither a picker nor a stored value. Phase 126.1f gives it a
+                  segment of its own beside the amount rather than a suffix
+                  printed inside the box: one control group, two parts, and
+                  only the amount is editable. The input names the unit
+                  through aria-describedby, so a screen reader hears what the
+                  eye sees. */}
+              <div className="field mm-grid__price">
+                <label className="field__label" htmlFor={PRICE_FIELD_ID}>
+                  {t("admin.productPrice", "Price")}
+                </label>
+                <div className={`mm-price ${priceError ? "mm-price--error" : ""}`}>
+                  <input
+                    id={PRICE_FIELD_ID}
+                    className={`input mm-price__input ${priceError ? "input--error" : ""}`}
+                    type="number"
+                    step="0.01"
+                    /* Phase 47 — min is 0.01 rather than 0 so the browser's own
+                       spinner and native hints agree with the rule actually
+                       enforced on save. It is a hint, not the guard:
+                       parseProductPrice is what decides, since min is trivially
+                       bypassed by typing. */
+                    min="0.01"
+                    inputMode="decimal"
+                    value={price}
+                    aria-invalid={priceError ? "true" : undefined}
+                    aria-describedby={PRICE_UNIT_ID}
+                    onChange={(e) => {
+                      setPrice(e.target.value);
+                      /* Phase 47 — clear as soon as the value becomes valid, so a
+                         corrected price re-enables Save without pressing it first. */
+                      if (priceError && parseProductPrice(e.target.value) !== null) setPriceError(null);
+                    }}
+                  />
+                  <span id={PRICE_UNIT_ID} className="mm-price__unit">{SUPPORTED_CURRENCY}</span>
+                </div>
+                {priceError && (
+                  <span className="field__hint field__hint--error">{priceError}</span>
+                )}
               </div>
-            </div>
-
-            {/* The one number on this form that is money. Same id, same
-                parser, same validation, same stored Number; Phase 126.1d
-                moves the unit from the label into the box, as a fixed,
-                non-editable suffix. It is SUPPORTED_CURRENCY — the constant
-                fmtPrice formats with — so it cannot drift from what the guest
-                is shown, and it is neither a picker nor a stored value. The
-                input names it through aria-describedby, so a screen reader
-                hears the unit the eye sees. */}
-            <div className="field mm-grid__price">
-              <label className="field__label" htmlFor={PRICE_FIELD_ID}>
-                {t("admin.productPrice", "Price")}
-              </label>
-              <div className="mm-price">
-                <input
-                  id={PRICE_FIELD_ID}
-                  className={`input mm-price__input ${priceError ? "input--error" : ""}`}
-                  type="number"
-                  step="0.01"
-                  /* Phase 47 — min is 0.01 rather than 0 so the browser's own
-                     spinner and native hints agree with the rule actually
-                     enforced on save. It is a hint, not the guard:
-                     parseProductPrice is what decides, since min is trivially
-                     bypassed by typing. */
-                  min="0.01"
-                  inputMode="decimal"
-                  value={price}
-                  aria-invalid={priceError ? "true" : undefined}
-                  aria-describedby={PRICE_UNIT_ID}
-                  onChange={(e) => {
-                    setPrice(e.target.value);
-                    /* Phase 47 — clear as soon as the value becomes valid, so a
-                       corrected price re-enables Save without pressing it first. */
-                    if (priceError && parseProductPrice(e.target.value) !== null) setPriceError(null);
-                  }}
-                />
-                <span id={PRICE_UNIT_ID} className="mm-price__unit">{SUPPORTED_CURRENCY}</span>
-              </div>
-              {priceError && (
-                <span className="field__hint field__hint--error">{priceError}</span>
-              )}
             </div>
           </div>
 
