@@ -42,6 +42,7 @@ import { CATEGORIES as SEED_CATEGORIES, MENU_ITEMS as SEED_ITEMS } from "../data
 import { validateItemPrices } from "./menuPricing.js";
 import { parseSortOrder } from "./menuSortOrder.js";
 import { normalizeChoiceGroups } from "./choiceRules.js";
+import { normalizeZaatarKnowledge } from "./zaatarKnowledge.js";
 
 const CATEGORIES_KEY_PREFIX = "pro_order_menu_categories";
 const ITEMS_KEY_PREFIX = "pro_order_menu_items";
@@ -544,7 +545,10 @@ export function moveCategory(restaurantSlug, categoryId, direction) {
  * @param {object} data — full item shape minus id (see mockMenu.js for the
  *   canonical shape): { categoryId, name, description, price, imageUrl,
  *   isAvailable, isFeatured, isPopular, sortOrder, removableIngredients,
- *   choices, paidAddOns, promoBadge, attributes }
+ *   choices, paidAddOns, promoBadge, attributes, zaatarKnowledge }
+ *   zaatarKnowledge (Phase 126.1d) — optional restaurant-authored product
+ *   facts for the future AI waiter; Admin-only, never rendered to guests.
+ *   See src/lib/zaatarKnowledge.js.
  * @returns {{ok:true, item:object} | {ok:false, reason:string, field:string}}
  *   Phase 66 — a write can now FAIL. Invalid money is rejected rather than
  *   coerced to 0, so callers must check .ok instead of assuming success.
@@ -602,6 +606,14 @@ export function createMenuItem(restaurantSlug, data) {
        the old flags. */
     promoBadge: data.promoBadge ?? null,
     attributes: Array.isArray(data.attributes) ? data.attributes : [],
+    /* Phase 126.1d — named here for the same reason the two label fields
+       are: this builder drops whatever it does not list. Written only when
+       the restaurant actually wrote something, so a product created without
+       it has exactly the shape a pre-126.1d product has, and every reader
+       treats an absent field as "". */
+    ...(normalizeZaatarKnowledge(data.zaatarKnowledge)
+      ? { zaatarKnowledge: normalizeZaatarKnowledge(data.zaatarKnowledge) }
+      : {}),
     sortOrder: resolvedSortOrder,
     removableIngredients: Array.isArray(data.removableIngredients) ? data.removableIngredients : [],
     /* Phase 92 §16 — where the removals and add-ons blocks sit in the guest's
@@ -650,6 +662,12 @@ export function updateMenuItem(restaurantSlug, itemId, patch) {
 
   const updated = { ...items[idx], ...patch };
   if (patch.price !== undefined) updated.price = priced.price;
+  /* Phase 126.1d — normalized only when the patch carries it, so a patch
+     that never mentions it (every caller but the editor) leaves the stored
+     text, or its absence, exactly as it was. */
+  if (patch.zaatarKnowledge !== undefined) {
+    updated.zaatarKnowledge = normalizeZaatarKnowledge(patch.zaatarKnowledge);
+  }
   if (patch.choices !== undefined) updated.choices = priced.choices;
   if (patch.paidAddOns !== undefined) updated.paidAddOns = priced.paidAddOns;
   /* Phase 67 — validated, never coerced. Two behaviours worth naming:

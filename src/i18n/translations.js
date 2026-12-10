@@ -738,6 +738,18 @@ export const translations = {
       imageSizeError: "That image is too large. Choose one under 8 MB.",
       imageDecodeError: "That file could not be read as an image.",
       imageStorageError: "The image could not be stored on this device. The previous image is unchanged.",
+      /* Phase 126.1d — the Product editor's icon-only image actions. Full
+         phrases, because each is the button's whole accessible name and its
+         tooltip; there is no visible text beside the icon to lean on. */
+      imageChangeAction: "Change image",
+      imageRemoveAction: "Remove image",
+      /* Phase 126.1d — restaurant-authored product facts for the future AI
+         waiter. The hint says what is true today: stored, Admin-only, and
+         not yet read by anything. */
+      zaatarKnowledge: "Zaatar knowledge",
+      zaatarKnowledgeHint: "For Zaatar only — not shown on the guest menu or product details. Used once the AI waiter is connected.",
+      zaatarKnowledgePlaceholder: "Ingredients, cheeses, preparation, allergens, caveats…",
+      zaatarKnowledgeCount: "{count} / {max} characters",
 
       optionName: "Option name",
       /* Phase 56 — customization price validation. The option rule is >= 0
@@ -2130,6 +2142,12 @@ export const translations = {
       imageSizeError: "هذه الصورة كبيرة جدًا. اختر صورة أقل من 8 ميجابايت.",
       imageDecodeError: "تعذّرت قراءة هذا الملف كصورة.",
       imageStorageError: "تعذّر تخزين الصورة على هذا الجهاز. الصورة السابقة لم تتغيّر.",
+      imageChangeAction: "تغيير الصورة",
+      imageRemoveAction: "إزالة الصورة",
+      zaatarKnowledge: "معرفة زعتر",
+      zaatarKnowledgeHint: "لزعتر فقط — لا تظهر في قائمة الضيوف ولا في تفاصيل المنتج. تُستخدم عند ربط النادل الذكي.",
+      zaatarKnowledgePlaceholder: "المكونات، أنواع الأجبان، طريقة التحضير، مسببات الحساسية، ملاحظات…",
+      zaatarKnowledgeCount: "{count} / {max} حرف",
 
       optionName: "اسم الخيار",
       optionExtraPrice: "السعر الإضافي",

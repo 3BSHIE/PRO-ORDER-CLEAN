@@ -12894,7 +12894,11 @@ button{font-family:var(--font-body)}
   display:flex;flex-direction:column;gap:8px;
   padding-top:11px;border-top:1px solid var(--border)}
 
-/* ══ Phase 119.0 / 126.1c — Product Information, in a grid ════════════════
+/* ══ Phase 119.0 / 126.1c / 126.1d — Product Information, in a grid ═══════
+   (126.1d regrouped the cells into two rows — see "The form, given the
+   width — Phase 126.1d" further down. The single-column default below is
+   unchanged; .mm-grid__row replaced 126.1c's .mm-grid__row3.)
+
    §17 — shorter because the geometry is better, not because anything got
    smaller. Every control keeps its own component, its font size and its
    touch target.
@@ -12914,9 +12918,9 @@ button{font-family:var(--font-body)}
 .mm-grid > *{min-width:0}
 /* Both sub-rows are grids in their own right so they can stack on their own
    terms rather than inheriting the parent's track count. */
-.mm-grid__row3,
+.mm-grid__row,
 .mm-grid__placing{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;min-width:0}
-.mm-grid__row3 > *,
+.mm-grid__row > *,
 .mm-grid__placing > *{min-width:0}
 .mm-lblmgr__actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 
@@ -15356,52 +15360,86 @@ button{font-family:var(--font-body)}
   white-space:normal;overflow:visible;text-overflow:clip;
   overflow-wrap:anywhere}
 
-/* ── The form, given the width ───────────────────────────────────────────
+/* ── The form, given the width — Phase 126.1d ────────────────────────────
 
-   Phase 126.1c. Two columns once the form pane is past 560px, and never
-   more: the 119.0 six-track layout existed to find partners for the halves
-   a side-by-side bilingual pair left over, and there are no leftover halves
-   now. What the pane actually has to place is three groups.
+   Two rows of groups, from the owner's wireframe (the groups are binding,
+   the pixels were explanatory):
 
-     name stack          | image
-     description stack ..............(both)
-     category + sort     | price
+     ROW A   name stack | image + its tools | category / sort | price
+     ROW B   description stack .............| Zaatar knowledge ......
 
-   560px is where the pair stops being worth it. Measured at the two panes
-   that matter: 588px is what a 1024x768 workspace gives the form, and it
-   splits into a 330px name column and a 234px image column — a 300px text
-   box, and a preview with its Change button beside it and Remove wrapping
-   under, which is the control's own designed behaviour rather than damage.
-   Below 560 the image column drops under 220px, where the actions wrap
-   twice and the stack beside them reads cramped, so everything stacks.
+   THREE WIDTHS, all asked of the form pane's own container (mmform), never
+   of the window — the pane is the dialog minus the rail:
 
-   A container query, not a media query: what decides this is the width of
-   the form pane, which is the dialog minus the rail. Below 1024px that pane
-   is the whole dialog, which is why .modal__body now declares the container
-   at every width rather than only in the workspace — one mechanism, one
-   breakpoint, instead of a media query and a container query that have to be
-   kept in step by hand. */
+   - under 560px, one column in source order. That order is the reading
+     order the markup was written in, so a phone gets name, picture,
+     category, sort, price, description, knowledge — nothing reordered.
+   - 560 to 739, Row A two by two and Row B in halves. The 1024 window gives
+     the form 588px, and four across at 588 would hand the name box 170px.
+     Category and Sort sit side by side in this band because the row beside
+     them is only Price.
+   - 740 and up, the full composition. 780 is what 1280x800 gives the form
+     and 871 is what 1440x900 does, so both normal desktops get it.
+
+   Row B shares Row A's four tracks rather than splitting in half, so the
+   knowledge box starts exactly where Category does and the two rows read as
+   one grid instead of two unrelated ones.
+
+   Row B goes to halves at 560 rather than staying stacked until 740. It
+   was stacked first, on the argument that 285px columns are tight for a
+   bilingual pair and a long-form box, and measured: at 1024x768 the stacked
+   row made Product Details 561px tall against 421 before this phase, and
+   put the Product Labels heading at 575px in a 569px scrollport — below the
+   fold on the one window where it had been above it. Both boxes grow, so a
+   narrower column costs lines, never hidden text. */
+/* The four tracks. 1.45 : 0.95 : 0.7 was arrived at by measurement, not
+   chosen: at 1.3 : 1 : 0.78 the 1280x800 pane gave the English name box
+   176px and "Burrata & Heirloom Tomato" ran 3px past it. The name is still
+   the narrower share of the row than in 126.1c, as the brief asked; Price
+   keeps 130px or more at 1280, room for a six-character amount beside its
+   unit. */
+.modal--editor .mm-grid--d{
+  --mm-img-col:140px;
+  --mm-row-cols:minmax(0,1.45fr) var(--mm-img-col) minmax(0,.95fr) minmax(0,.7fr)}
 @container mmform (min-width:560px){
-  .modal--editor .mm-grid{
-    /* The name stack is the wider half. Two stacked text boxes want the
-       line length; the image control is a fixed-size preview with its
-       actions beside it and gains nothing past the width they need. */
-    grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);
-    gap:13px 16px}
-  .modal--editor .mm-grid__desc,
-  .modal--editor .mm-grid__row3{grid-column:1 / -1}
-
-  /* Category and Sort order take the wide side together; Price is the
-     narrow one, which is as much as a six-character number can use.
-
-     The two gaps are the grouping, so they have to differ by enough to be
-     seen: 10px inside the pair against 28px before Price. Tried at 10
-     against 12 first and measured the obvious — two pixels is not a
-     boundary, and the row read as three unrelated fields. */
-  .modal--editor .mm-grid__row3{
-    grid-template-columns:minmax(0,1.9fr) minmax(0,1fr);column-gap:28px}
+  .modal--editor .mm-grid__row--a{
+    grid-template-columns:minmax(0,1fr) var(--mm-img-col);
+    grid-template-areas:"name img" "place price";
+    gap:13px 18px}
+  .modal--editor .mm-grid__name{grid-area:name}
+  .modal--editor .mm-grid__img{grid-area:img}
   .modal--editor .mm-grid__placing{
+    grid-area:place;
     grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:10px}
+  .modal--editor .mm-grid__price{grid-area:price}
+
+  .modal--editor .mm-grid__row--b{
+    grid-template-columns:repeat(2,minmax(0,1fr));column-gap:18px}
+  /* Matching initial heights: the knowledge box opens exactly as tall as
+     the description's two one-line boxes and the 6px between them —
+     2 x (one line + 24px padding + 2px border) + 6, plus 1px because each
+     of those boxes takes its height from scrollHeight, which the browser
+     rounds to a whole pixel (an 18.5px line measures 45, not 44.5). In lh
+     so it follows the box's own line height rather than a measured
+     constant; the px value first is the same sum at today's metrics, for an
+     engine without lh. A floor only: the box still grows as it fills. */
+  .modal--editor .mm-zk__input{min-height:96px;min-height:calc(2lh + 59px)}
+}
+@container mmform (min-width:740px){
+  .modal--editor .mm-grid__row--a{
+    grid-template-columns:var(--mm-row-cols);
+    grid-template-areas:"name img place price";
+    column-gap:18px}
+  /* Stacked here because the row already has the height: the name stack is
+     two boxes tall and the picture beside it is taller still, so Category
+     over Sort costs no row height and gives both of them real width. The
+     10px between them against the 18px column gap is the grouping. */
+  .modal--editor .mm-grid__placing{grid-template-columns:minmax(0,1fr);gap:10px}
+
+  .modal--editor .mm-grid__row--b{
+    grid-template-columns:var(--mm-row-cols);column-gap:18px}
+  .modal--editor .mm-grid__desc{grid-column:1 / 3}
+  .modal--editor .mm-grid__zk{grid-column:3 / 5}
 }
 
 /* ── Phase 126.1c §D — one heading rank, one label rank ──────────────────
@@ -15436,9 +15474,9 @@ button{font-family:var(--font-body)}
    Not a box around it and not a colour: the same Input every other field
    uses, set in the face the price is already set in on the card beside it,
    one step up in size, with a gold hairline at rest. That is enough to find
-   it in a row without inventing a control. The unit is in the label, from
-   the same constant fmtPrice formats with. Nothing about parsing, min, step,
-   validation or the stored value is in this rule.
+   it in a row without inventing a control. Phase 126.1d moved the unit from
+   the label into the box (.mm-price below). Nothing about parsing, min,
+   step, validation or the stored value is in this rule.
 
    The vertical padding comes down by the two points the larger face adds
    back, so the field keeps the 44px height Category and Sort order have and
@@ -15449,15 +15487,90 @@ button{font-family:var(--font-body)}
 .modal--editor .mm-grid__price .input:focus{border-color:var(--gold)}
 .modal--editor .mm-grid__price .input--error{border-color:var(--canceled)}
 
-/* ── The image control, beside a two-box stack ───────────────────────────
-   72x56 was sized for a cell in a six-track grid. It now stands opposite a
-   name stack about 130px tall, and a preview a third of that height reads
-   as an afterthought rather than the other half of the group. Scoped to
-   this cell: Settings' logo field and every other ImageAssetField keep the
-   geometry Phase 115.0 gave them. */
-.modal--editor .mm-grid__img .img-field__preview{width:104px;height:82px}
-.modal--editor .mm-grid__img .img-field__img{max-width:96px;max-height:74px}
-.modal--editor .mm-grid__img .img-field__row{gap:14px}
+/* ── Phase 126.1d — the unit, inside the price box ───────────────────────
+   A fixed suffix, not a control: it cannot be focused, typed into or
+   picked, and clicks fall through it to the input. It sits in the box's
+   inline-end padding, so it is on the right in English and on the left in
+   Arabic — after the number in both reading orders — and the browser's own
+   number spinner, which lives inside the content box, can never run under
+   it. Quieter than the number on purpose: the amount is what is being
+   edited, the unit is a reminder. */
+.modal--editor .mm-price{position:relative}
+.modal--editor .mm-grid__price .mm-price__input{padding-inline-end:50px}
+.modal--editor .mm-price__unit{
+  position:absolute;inset-block:0;inset-inline-end:14px;
+  display:flex;align-items:center;
+  font:600 11px/1 var(--font-body);letter-spacing:.08em;color:var(--text-3);
+  pointer-events:none;user-select:none}
+
+/* ── Phase 126.1d — the image control, larger, with its tools beneath ────
+   The icon layout is opt-in (actionsLayout="icons"), so these rules can
+   only ever meet the Product editor; the logo field in Settings renders the
+   text layout and none of these classes. Geometry is scoped to this cell
+   anyway, so a future second caller of the icon layout chooses its own.
+
+   140x88 against 126.1c's 104x82: wider by a third and a little taller,
+   which is as much as the row can take without the picture becoming the
+   tallest thing in Row A by more than the label it shares with the others.
+   The three tools span exactly the frame's width, so the group reads as one
+   object — a picture and the things you can do to it. */
+.img-field--icons .img-field__row{
+  flex-direction:column;align-items:flex-start;gap:8px}
+.img-field__tools{
+  position:relative;display:flex;align-items:center;gap:8px;min-width:0}
+/* 38px squares on the editor's own icon-button language (.mm-icon-btn):
+   above the 24px AA minimum with room to spare, short of the 44px ideal by
+   six pixels so three of them fit under a 140px picture. */
+.img-field__tool{
+  width:38px;height:38px;flex:none;border-radius:var(--r-sm)}
+.img-field__tool:focus-visible{
+  outline:2px solid var(--gold);outline-offset:2px}
+.img-field__tool--remove:not(:disabled):hover{
+  color:var(--canceled);background:var(--canceled-soft);
+  border-color:var(--canceled)}
+/* Disabled reads as disabled, and hover cannot argue with it. */
+.img-field__tool:disabled,
+.img-field__tool:disabled:hover{
+  opacity:.42;cursor:not-allowed;
+  background:var(--surface-2);color:var(--text-3);border-color:var(--border)}
+
+.modal--editor .mm-grid__img .img-field__preview{
+  width:var(--mm-img-col,140px);height:88px}
+.modal--editor .mm-grid__img .img-field__img{max-width:132px;max-height:80px}
+.modal--editor .mm-grid__img .img-field__tools{
+  width:var(--mm-img-col,140px);justify-content:space-between}
+
+/* ── Phase 126.1d — Zaatar knowledge ─────────────────────────────────────
+   The same field language as everything beside it — the same label rank,
+   the same .input box, the same hint line — and one quiet difference: his
+   face beside the label. No tint, no card, no badge. The field is set apart
+   by WHO it is for, and the face says that faster than a colour would.
+
+   The face is a crop of the character registry's existing header pose,
+   not new artwork: a 22px circle over a 40px-wide copy of the full figure,
+   positioned on his face. Physical left/top on purpose — this is a crop of
+   a picture, and he is never mirrored in Arabic. Negative block margins
+   bring the 22px circle's margin box down to 19px, inside the label's 20px
+   line box, so this label row is exactly as tall as the Description label
+   opposite it and the two boxes start on the same line (measured: 0px apart
+   at every width where the two sit side by side). */
+.modal--editor .mm-zk__label{display:flex;align-items:center;gap:7px}
+.modal--editor .mm-zk__face{
+  position:relative;flex:none;
+  width:22px;height:22px;margin-block:-1.5px;
+  border-radius:50%;overflow:hidden;
+  background:var(--gold-soft);
+  outline:1px solid var(--gold-line);outline-offset:-1px}
+.modal--editor .mm-zk__face img{
+  position:absolute;left:-10px;top:-3px;
+  width:40px;height:auto;max-width:none;
+  user-select:none;pointer-events:none}
+/* No drag handle and no inner scroll: the box measures itself (see
+   AutoGrowTextarea), so it is always exactly as tall as its text. */
+.modal--editor .mm-zk__input{
+  display:block;width:100%;resize:none;overflow-y:hidden}
+.modal--editor .mm-zk__hint{text-wrap:pretty}
+.modal--editor .mm-zk__count{font-variant-numeric:tabular-nums}
 
 /* ── Section rhythm ──────────────────────────────────────────────────────
 
@@ -15522,4 +15635,48 @@ button{font-family:var(--font-body)}
      than the tightest one that still separates. 13px, which is the row gap
      the container query sets and this rule used to silently undo. */
   .modal--editor .mm-grid{row-gap:13px}
+}
+
+/* ── Phase 126.1d — the rail reaches the floor ───────────────────────────
+
+   The divider between rail and form now runs from the title rule to the
+   dialog's bottom edge. Until now it stopped 14px under the title (the
+   band's margin) and 19px above the bottom (the dialog's padding), so the
+   rail read as a panel floating in the dialog rather than a side of it.
+
+   HOW. The band gives up its bottom margin, so the split starts on the
+   rule. The split then reaches 18px down into the dialog's own bottom
+   padding — the dialog is overflow:hidden at its padding box, not its
+   content box, so nothing is clipped — and each pane puts that 18px back
+   inside itself: the rail as padding under Available, the form as padding
+   under Save. Both controls therefore end exactly where Save always ended,
+   18px above the dialog's edge, and on the same line as each other.
+
+   The rail's content height is unchanged by any of this: it lost 14px of
+   band margin above and 18px of dialog padding below, and took both back
+   as its own 14px + 18px of padding. --mm-rail-h (dialog minus 97) and the
+   card's cap formula therefore still describe it, and the measurement in
+   this phase's report confirms the 97.
+
+   Inside the rail, the caption and the card start at the top, on the same
+   line as "Product Details" opposite, and Available is pushed to the floor
+   with margin-top:auto. Whatever height the card does not use is now
+   BETWEEN the card and Available — never under Available, where it read as
+   an unused strip, and never split above the caption, which put the
+   heading out of line with the form's. */
+@media (min-width:1024px){
+  .modal--editor .modal__head{margin-bottom:0}
+  .modal--editor .modal__split{margin-bottom:-18px}
+  .modal--editor .modal__aside{padding-block:14px 18px}
+  .modal--editor .modal__body{padding-top:14px}
+  .modal--editor .modal__foot{padding:11px 0 18px}
+
+  .modal--editor .mm-top{justify-content:flex-start}
+  .modal--editor .mm-top .mm-toggle-row--primary{margin-top:auto}
+
+  /* The first section heading drops the 4px top margin .mm-sec gives every
+     heading, so "Product Details" and "Customer preview" opposite it sit on
+     one line under the title rule — both 14px below it, both the same face
+     and size. */
+  .modal--editor .mm-editor > .mm-sec:first-child{margin-top:0}
 }

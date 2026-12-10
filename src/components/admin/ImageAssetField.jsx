@@ -1,5 +1,5 @@
-import { useRef, useState } from "react";
-import { ImagePlus } from "lucide-react";
+import { useId, useRef, useState } from "react";
+import { ImagePlus, ImageUp, Link2, Trash2 } from "lucide-react";
 import Button from "../ui/Button.jsx";
 import { useLanguage } from "../../i18n/useLanguage.js";
 import { isSafeImageSrc } from "../../lib/safeImage.js";
@@ -56,6 +56,27 @@ import {
  *   urlLabel        — label for the collapsed hosted-URL input
  *   hint            — optional one-line hint, shown only when there is no error
  *   previewAlt      — alt text for the preview image
+ *   actionsLayout   — "text" (default) or "icons". Phase 126.1d, opt-in.
+ *
+ * ── THE ICON LAYOUT (Phase 126.1d) ───────────────────────────────────────
+ * The Product editor asked for a larger picture and the three actions as one
+ * compact strip under it: Change, then URL, then Remove, in reading order —
+ * which is DOM order, so Arabic reverses it with no rule of its own. Each is
+ * a real button with a localized accessible name and the same text as its
+ * tooltip; none depends on hover to be understood. Removing hands focus to
+ * the upload button, because the button that was pressed has just become
+ * disabled and a disabled button cannot keep focus — without this a
+ * keyboard user would be dropped back to the top of the page.
+ *
+ * Nothing about what the actions DO changed. Change drives the same file
+ * input through the same handleFile; URL opens the same folded input; Remove
+ * is the same draft-only handleRemove. What differs is presentation, plus two
+ * states the text layout expresses by omission: Remove is DISABLED rather
+ * than absent when there is no image, so the strip never shifts, and all
+ * three are disabled while a file is being processed.
+ *
+ * "text" stays the default, and it renders exactly what it rendered before
+ * this prop existed — the restaurant logo in Settings is untouched.
  */
 export default function ImageAssetField({
   label,
@@ -70,9 +91,12 @@ export default function ImageAssetField({
   urlLabel,
   hint = null,
   previewAlt = "",
+  actionsLayout = "text",
 }) {
   const { t } = useLanguage();
   const fileRef = useRef(null);
+  const urlInputId = `${useId()}-url`;
+  const icons = actionsLayout === "icons";
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [imgErr, setImgErr] = useState(false);
@@ -136,7 +160,7 @@ export default function ImageAssetField({
   }
 
   return (
-    <div className="field img-field">
+    <div className={icons ? "field img-field img-field--icons" : "field img-field"}>
       <span className="field__label">{label}</span>
 
       <div className="img-field__row">
@@ -157,6 +181,21 @@ export default function ImageAssetField({
           )}
         </div>
 
+        {icons ? (
+          <IconActions
+            t={t}
+            fileRef={fileRef}
+            label={label}
+            urlLabel={urlLabel}
+            urlInputId={urlInputId}
+            hasImage={Boolean(value)}
+            busy={busy}
+            showUrl={showUrl}
+            onToggleUrl={() => setShowUrl((open) => !open)}
+            onFile={handleFile}
+            onRemove={handleRemove}
+          />
+        ) : (
         <div className="img-field__actions">
           {/* The native picker is driven by the button beside it so the
               control matches every other button on the form; it stays in the
@@ -201,11 +240,13 @@ export default function ImageAssetField({
             {urlLabel}
           </button>
         </div>
+        )}
       </div>
 
       {showUrl && (
         <div className="img-field__url">
           <input
+            id={icons ? urlInputId : undefined}
             className="input"
             type="url"
             inputMode="url"
@@ -230,6 +271,79 @@ export default function ImageAssetField({
         : hint
           ? <span className="field__hint">{hint}</span>
           : null}
+    </div>
+  );
+}
+
+/**
+ * Phase 126.1d — the three actions as one ordered strip of icon buttons.
+ *
+ * Same file input as the text layout, kept in the DOM and focusable rather
+ * than display:none'd, and driven by the first button. The accessible name of
+ * each button is its full action ("Upload image" / "Change image", "Image
+ * URL", "Remove image"); title repeats it, so a mouse user gets the same words
+ * a screen reader does. The URL button reports its disclosure state with
+ * aria-expanded and names the input it controls.
+ */
+function IconActions({
+  t, fileRef, label, urlLabel, urlInputId, hasImage, busy, showUrl,
+  onToggleUrl, onFile, onRemove,
+}) {
+  const uploadRef = useRef(null);
+  const changeLabel = busy
+    ? t("common.saving", "Saving…")
+    : hasImage
+      ? t("admin.imageChangeAction", "Change image")
+      : t("admin.imageUpload", "Upload image");
+  const removeLabel = t("admin.imageRemoveAction", "Remove image");
+
+  return (
+    <div className="img-field__tools">
+      <input
+        ref={fileRef}
+        type="file"
+        className="img-field__file"
+        accept={ACCEPTED_IMAGE_TYPES.join(",")}
+        aria-label={label}
+        onChange={onFile}
+      />
+      <button
+        ref={uploadRef}
+        type="button"
+        className="mm-icon-btn img-field__tool"
+        aria-label={changeLabel}
+        title={changeLabel}
+        aria-busy={busy || undefined}
+        disabled={busy}
+        onClick={() => fileRef.current?.click()}
+      >
+        <ImageUp size={16} strokeWidth={1.8} aria-hidden="true" />
+      </button>
+      <button
+        type="button"
+        className="mm-icon-btn img-field__tool"
+        aria-label={urlLabel}
+        title={urlLabel}
+        aria-expanded={showUrl}
+        aria-controls={showUrl ? urlInputId : undefined}
+        disabled={busy}
+        onClick={onToggleUrl}
+      >
+        <Link2 size={16} strokeWidth={1.8} aria-hidden="true" />
+      </button>
+      <button
+        type="button"
+        className="mm-icon-btn img-field__tool img-field__tool--remove"
+        aria-label={removeLabel}
+        title={removeLabel}
+        disabled={busy || !hasImage}
+        onClick={() => {
+          onRemove();
+          uploadRef.current?.focus();
+        }}
+      >
+        <Trash2 size={16} strokeWidth={1.8} aria-hidden="true" />
+      </button>
     </div>
   );
 }

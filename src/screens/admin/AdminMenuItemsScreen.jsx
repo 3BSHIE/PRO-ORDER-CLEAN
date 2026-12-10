@@ -44,6 +44,17 @@ import {
 } from "../../lib/menuData.js";
 import { useLanguage } from "../../i18n/useLanguage.js";
 import LocalizedField, { findLocalizedInput } from "../../components/ui/LocalizedField.jsx";
+import AutoGrowTextarea from "../../components/ui/AutoGrowTextarea.jsx";
+import {
+  ZAATAR_KNOWLEDGE_FIELD,
+  ZAATAR_KNOWLEDGE_MAX_LENGTH,
+  getZaatarKnowledge,
+  normalizeZaatarKnowledge,
+} from "../../lib/zaatarKnowledge.js";
+/* Phase 126.1d — the picture beside the Zaatar knowledge label. Read through
+   the character registry, which is the approved way to reach the mascot's
+   artwork (the package's private asset modules are not imported). */
+import { getCharacter } from "../customer/ai/characters.js";
 import {
   getLocalizedText,
   localizedVariants,
@@ -122,6 +133,9 @@ import { fmtPrice, SUPPORTED_CURRENCY } from "../../lib/format.js";
 const PRICE_FIELD_ID = "mm-product-price";
 /* Phase 67 — same purpose: a failed save can focus the field it belongs to. */
 const SORT_ORDER_FIELD_ID = "mm-product-sort-order";
+/* Phase 126.1d */
+const ZAATAR_FIELD_ID = "mm-product-zaatar";
+const PRICE_UNIT_ID = "mm-product-price-unit";
 
 /* Focus the control a failed save is complaining about.
  *
@@ -1196,6 +1210,75 @@ function getOwnName(value, code) {
   return (value && typeof value === "object" ? value[code] : "") || "";
 }
 
+/* ── Phase 126.1d — what Zaatar should know about this product ──────────
+
+   One optional box of plain text, in whatever mix of Arabic and English the
+   restaurant writes, line breaks kept. It is product FACTS for the future AI
+   waiter — ingredients, which cheeses, how it is made, allergens, caveats —
+   and the data contract, including what it is not, lives in
+   src/lib/zaatarKnowledge.js.
+
+   What this component promises the manager is only what is true: the text is
+   internal and is not shown on the guest menu or product details, and it is
+   saved now and used once the AI waiter is connected. It does not say Zaatar
+   reads it, because nothing does yet.
+
+   dir="auto" because the restaurant's own text has no direction of its own
+   until it is typed (bilingual skill: merchant text of unknown direction).
+   The box grows by the same measurement as the description beside it, so
+   there is never a scrollbar inside it, and maxLength is the module's cap so
+   the browser and the data layer agree on the limit. The character count
+   appears only near that limit — before then it is noise.
+
+   The portrait is the character registry's existing header image, cropped
+   to a face by CSS and hidden from assistive technology: the label already
+   says "Zaatar", and the picture says nothing the words do not. */
+function ZaatarKnowledgeField({ value, onChange }) {
+  const { t } = useLanguage();
+  const portrait = getCharacter()?.headerImage;
+  const hintId = `${ZAATAR_FIELD_ID}-hint`;
+  const countId = `${ZAATAR_FIELD_ID}-count`;
+  const nearCap = value.length >= Math.floor(ZAATAR_KNOWLEDGE_MAX_LENGTH * 0.85);
+
+  return (
+    <div className="field mm-grid__zk mm-zk">
+      <label className="field__label mm-zk__label" htmlFor={ZAATAR_FIELD_ID}>
+        {portrait && (
+          <span className="mm-zk__face" aria-hidden="true">
+            <img src={portrait} alt="" decoding="async" draggable="false" />
+          </span>
+        )}
+        <span className="mm-zk__title">{t("admin.zaatarKnowledge", "Zaatar knowledge")}</span>
+      </label>
+      <AutoGrowTextarea
+        grow
+        id={ZAATAR_FIELD_ID}
+        className="input mm-zk__input"
+        dir="auto"
+        rows={2}
+        maxLength={ZAATAR_KNOWLEDGE_MAX_LENGTH}
+        placeholder={t("admin.zaatarKnowledgePlaceholder", "Ingredients, cheeses, preparation, allergens, caveats…")}
+        value={value}
+        aria-describedby={nearCap ? `${hintId} ${countId}` : hintId}
+        onChange={(e) => onChange(e.target.value)}
+      />
+      <span id={hintId} className="field__hint mm-zk__hint">
+        {t(
+          "admin.zaatarKnowledgeHint",
+          "For Zaatar only — not shown on the guest menu or product details. Used once the AI waiter is connected."
+        )}
+      </span>
+      {nearCap && (
+        <span id={countId} className="field__hint mm-zk__count">
+          {t("admin.zaatarKnowledgeCount", "{count} / {max} characters")
+            .replace("{count}", String(value.length))
+            .replace("{max}", String(ZAATAR_KNOWLEDGE_MAX_LENGTH))}
+        </span>
+      )}
+    </div>
+  );
+}
+
 /* ── Add/Edit item form modal — the big one ──────────────────────────────── */
 function MenuItemEditorModal({ item, categories, restaurant, customLabels, onSave, onClose, onRequestDelete }) {
   const { t, language } = useLanguage();
@@ -1232,6 +1315,10 @@ function MenuItemEditorModal({ item, categories, restaurant, customLabels, onSav
   const [newIngredient, setNewIngredient] = useState("");
   const [choices, setChoices] = useState(item.choices || []);
   const [paidAddOns, setPaidAddOns] = useState(item.paidAddOns || []);
+  /* Phase 126.1d — restaurant-authored product facts for the future AI
+     waiter. Seeded through the module's own reader, so a product that
+     predates the field opens as "" rather than undefined. */
+  const [zaatarKnowledge, setZaatarKnowledge] = useState(() => getZaatarKnowledge(item));
   /* Phase 92 §16 — where the removals and add-ons blocks sit in the guest's
      Item Details sheet. Choice groups carry their own sortOrder on the group
      object; these two kinds have nowhere to put it, so the position lives on
@@ -1476,6 +1563,8 @@ function MenuItemEditorModal({ item, categories, restaurant, customLabels, onSav
     /* §28 — reordering customization sections is a real edit, so it has to
        arm the unsaved-changes guard like any other. */
     removalsSortOrder, addOnsSortOrder,
+    /* Phase 126.1d — and so is writing what Zaatar should know. */
+    zaatarKnowledge,
   });
   const initialSignature = useRef(null);
   if (initialSignature.current === null) initialSignature.current = draftSignature;
@@ -1721,6 +1810,14 @@ function MenuItemEditorModal({ item, categories, restaurant, customLabels, onSav
          nobody chose. */
       removalsSortOrder: removalsSortOrder == null ? undefined : removalsSortOrder,
       addOnsSortOrder: addOnsSortOrder == null ? undefined : addOnsSortOrder,
+      /* Phase 126.1d — written when there is text, or when the product
+         already carried the field (so clearing it is saved as ""). A product
+         that never had it and still has nothing to say is saved without it:
+         undefined is dropped by the data layer's JSON write, so its stored
+         shape is exactly the one it had before this phase. */
+      zaatarKnowledge:
+        normalizeZaatarKnowledge(zaatarKnowledge) ||
+        (Object.prototype.hasOwnProperty.call(item, ZAATAR_KNOWLEDGE_FIELD) ? "" : undefined),
       // Drop any choice group left with an empty name, or an option left with
       // an empty name — a half-filled row shouldn't silently save as blank.
       //
@@ -2581,71 +2678,57 @@ function MenuItemEditorModal({ item, categories, restaurant, customLabels, onSav
             again; `inline` is simply not passed, so the component renders its
             own stacked default and nothing about it had to change.
 
-            THE GROUPS, top to bottom:
-              1. what it is called, BESIDE the picture of it — a name stack
-                 and the image control, two regions of similar height rather
-                 than a full-width field followed by a full-width control.
-              2. what it says — the description stack, the full width of the
-                 pane because a sentence wants the line length.
-              3. where it lives and what it costs — Category and Sort order,
-                 adjacent and tied by proximity, with Price set apart beside
-                 them by its own framing rather than by a box drawn around
-                 anything.
+            Phase 126.1d regrouped it again, from the owner's wireframe, into
+            two rows whose GROUPS are the brief and whose pixels are not:
 
-            Below the container's own 560px every cell stacks in exactly this
-            sequence, which is why the markup is written in it. */}
-        <div className="mm-grid">
-          <div className="mm-grid__name">
-            <LocalizedField
-              id="product-name"
-              label={t("admin.productName", "Item name")}
-              value={name}
-              error={error}
-              required
-              onChange={(next) => { setName(next); if (error) setError(null); }}
-            />
-          </div>
+            ROW A — what it is, and the facts that place it:
+              A1 the name stack, English above Arabic;
+              A2 the picture: a larger frame, and its three actions as one
+                 strip of icon buttons beneath it (Change, URL, Remove);
+              A3 Category over Sort order — one group by proximity, two
+                 labels, two values, two validations;
+              A4 Price, with the currency as a fixed unit inside its box.
+            ROW B — what is said about it:
+              B1 the description stack, English above Arabic, growing;
+              B2 what Zaatar should know about it — Admin-only.
 
-          {/* Phase 115.0 §2/§19 — the shared upload control, unchanged: a
-              preview with its actions beside it, the URL field folded behind
-              a text toggle. Phase 119.0 moved it up beside the name, where
-              §18 puts it, so the picture is chosen while the product is still
-              being named rather than after everything else. 126.1c only gives
-              its preview more room, in this editor, so the control reads as
-              the equal of the stack it now stands beside. */}
-          <div className="mm-grid__img">
-            <ImageAssetField
-              label={t("admin.productImage", "Product image")}
-              value={imageUrl}
-              onChange={setImageUrl}
-              onAssetCreated={(ref) => createdImageRefs.current.push(ref)}
-              restaurantSlug={restaurant.slug}
-              maxEdge={MAX_PRODUCT_IMAGE_EDGE}
-              maxBytes={MAX_PRODUCT_IMAGE_BYTES}
-              idPrefix="img"
-              errorCopy={IMAGE_ERROR_COPY}
-              urlLabel={t("admin.productImageUrl", "Image URL")}
-              previewAlt=""
-            />
-          </div>
+            The markup is written in reading order, so every narrower layout
+            is the same sequence wrapped: four across on a roomy pane, two by
+            two at the 1024 window, one column on a phone. */}
+        <div className="mm-grid mm-grid--d">
+          <div className="mm-grid__row mm-grid__row--a">
+            <div className="mm-grid__name">
+              <LocalizedField
+                id="product-name"
+                label={t("admin.productName", "Item name")}
+                value={name}
+                error={error}
+                required
+                onChange={(next) => { setName(next); if (error) setError(null); }}
+              />
+            </div>
 
-          {/* rows={1} with autoGrow: the box opens at one readable line and
-              becomes exactly as tall as what is in it, so a two-word
-              description does not reserve a blank panel and a long one is
-              never behind its own scrollbar. */}
-          <div className="mm-grid__desc">
-            <LocalizedField
-              id="product-description"
-              label={t("admin.productDescription", "Description")}
-              value={description}
-              multiline
-              rows={1}
-              autoGrow
-              onChange={(next) => setDescription(next)}
-            />
-          </div>
+            {/* Phase 115.0's upload control, in the icon layout this editor
+                opts into. Everything it does is unchanged — the same upload
+                pipeline, the same safe-URL rule, the same draft-only remove
+                and the same staged-asset cleanup through onAssetCreated. */}
+            <div className="mm-grid__img">
+              <ImageAssetField
+                label={t("admin.productImage", "Product image")}
+                value={imageUrl}
+                onChange={setImageUrl}
+                onAssetCreated={(ref) => createdImageRefs.current.push(ref)}
+                restaurantSlug={restaurant.slug}
+                maxEdge={MAX_PRODUCT_IMAGE_EDGE}
+                maxBytes={MAX_PRODUCT_IMAGE_BYTES}
+                idPrefix="img"
+                errorCopy={IMAGE_ERROR_COPY}
+                urlLabel={t("admin.productImageUrl", "Image URL")}
+                previewAlt=""
+                actionsLayout="icons"
+              />
+            </div>
 
-          <div className="mm-grid__row3">
             {/* Two separate controls, two separate values, two separate
                 handlers — grouped by proximity and a tighter gap than the row
                 carries, which is all the association they need. No box: this
@@ -2688,36 +2771,70 @@ function MenuItemEditorModal({ item, categories, restaurant, customLabels, onSav
               </div>
             </div>
 
-            {/* The one number on this form that is money. It keeps the same
-                component, the same parser, the same validation and the same
-                stored value; what it gains is the unit beside its own name
-                instead of nowhere, and the display face the price is already
-                set in on the card the manager is looking at. SUPPORTED_CURRENCY
-                is the same constant fmtPrice formats with, so the label cannot
-                drift from what the guest is shown. */}
-            <div className="mm-grid__price">
-              <Input
-                id={PRICE_FIELD_ID}
-                label={`${t("admin.productPrice", "Price")} · ${SUPPORTED_CURRENCY}`}
-                type="number"
-                step="0.01"
-                /* Phase 47 — min is 0.01 rather than 0 so the browser's own
-                   spinner and native hints agree with the rule actually
-                   enforced on save. It is a hint, not the guard:
-                   parseProductPrice is what decides, since min is trivially
-                   bypassed by typing. */
-                min="0.01"
-                value={price}
-                error={priceError}
-                aria-invalid={priceError ? "true" : undefined}
-                onChange={(e) => {
-                  setPrice(e.target.value);
-                  /* Phase 47 — clear as soon as the value becomes valid, so a
-                     corrected price re-enables Save without pressing it first. */
-                  if (priceError && parseProductPrice(e.target.value) !== null) setPriceError(null);
-                }}
+            {/* The one number on this form that is money. Same id, same
+                parser, same validation, same stored Number; Phase 126.1d
+                moves the unit from the label into the box, as a fixed,
+                non-editable suffix. It is SUPPORTED_CURRENCY — the constant
+                fmtPrice formats with — so it cannot drift from what the guest
+                is shown, and it is neither a picker nor a stored value. The
+                input names it through aria-describedby, so a screen reader
+                hears the unit the eye sees. */}
+            <div className="field mm-grid__price">
+              <label className="field__label" htmlFor={PRICE_FIELD_ID}>
+                {t("admin.productPrice", "Price")}
+              </label>
+              <div className="mm-price">
+                <input
+                  id={PRICE_FIELD_ID}
+                  className={`input mm-price__input ${priceError ? "input--error" : ""}`}
+                  type="number"
+                  step="0.01"
+                  /* Phase 47 — min is 0.01 rather than 0 so the browser's own
+                     spinner and native hints agree with the rule actually
+                     enforced on save. It is a hint, not the guard:
+                     parseProductPrice is what decides, since min is trivially
+                     bypassed by typing. */
+                  min="0.01"
+                  inputMode="decimal"
+                  value={price}
+                  aria-invalid={priceError ? "true" : undefined}
+                  aria-describedby={PRICE_UNIT_ID}
+                  onChange={(e) => {
+                    setPrice(e.target.value);
+                    /* Phase 47 — clear as soon as the value becomes valid, so a
+                       corrected price re-enables Save without pressing it first. */
+                    if (priceError && parseProductPrice(e.target.value) !== null) setPriceError(null);
+                  }}
+                />
+                <span id={PRICE_UNIT_ID} className="mm-price__unit">{SUPPORTED_CURRENCY}</span>
+              </div>
+              {priceError && (
+                <span className="field__hint field__hint--error">{priceError}</span>
+              )}
+            </div>
+          </div>
+
+          <div className="mm-grid__row mm-grid__row--b">
+            {/* rows={1} with autoGrow: the box opens at one readable line and
+                becomes exactly as tall as what is in it, so a two-word
+                description does not reserve a blank panel and a long one is
+                never behind its own scrollbar. */}
+            <div className="mm-grid__desc">
+              <LocalizedField
+                id="product-description"
+                label={t("admin.productDescription", "Description")}
+                value={description}
+                multiline
+                rows={1}
+                autoGrow
+                onChange={(next) => setDescription(next)}
               />
             </div>
+
+            <ZaatarKnowledgeField
+              value={zaatarKnowledge}
+              onChange={setZaatarKnowledge}
+            />
           </div>
         </div>
 
