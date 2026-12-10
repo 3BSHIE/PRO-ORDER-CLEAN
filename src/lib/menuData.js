@@ -171,7 +171,9 @@ export function getMenuItems(restaurantSlug) {
 
    So the two availability setters below read THIS instead: exactly what is
    in storage, unsorted and untransformed. They patch one field on one record
-   and write the list back, leaving every other byte as it was found.
+   and write the list back, leaving every other byte as it was found. Since
+   Phase 126.1e the product create/update/delete writers start from it too,
+   through readItemsForWrite just below.
 
    Returns null when nothing usable is stored, which the callers treat the
    same way they treat a missing id. */
@@ -184,6 +186,41 @@ function readStoredList(storageKey) {
   } catch {
     return null;
   }
+}
+
+/**
+ * Phase 126.1e — the list a single-product write starts from.
+ *
+ * createMenuItem, updateMenuItem and deleteMenuItem used to read through
+ * getMenuItems() and save what it returned: the trap described above, in the
+ * three writers Phase 95.2 did not reach. Because the consumer view is
+ * normalized, adding, editing or deleting ONE product wrote the read
+ * normalization of every other product back to storage — legacy `required`
+ * dropped, selection bounds and option `isAvailable` stamped in, choice-group
+ * keys reordered, and a stored condition the normalizer cannot read deleted
+ * outright. Starting from exactly what is stored means a record nobody
+ * touched is written back byte for byte as it was found.
+ *
+ * Two storage states, kept apart on purpose:
+ *
+ *   · Nothing stored yet — a restaurant's first use. seedIfEmpty() writes the
+ *     shipped seed menu first, exactly as before, and the write goes on top
+ *     of it. (The seeded products now stay as shipped instead of being
+ *     persisted in normalized form.)
+ *   · Something stored that cannot be used — not JSON, not an array, empty,
+ *     or storage that throws. Returns null and the writer refuses.
+ *     getMenuItems() answers this state with the seed menu so consumers still
+ *     render; a writer that trusted the same answer saved the demo menu plus
+ *     its change over whatever was there, and over unavailable storage
+ *     reported success for a write that never happened. Reads are unchanged;
+ *     only the write stops.
+ *
+ * @param {string} restaurantSlug
+ * @returns {object[]|null} the stored items, or null when none are usable
+ */
+function readItemsForWrite(restaurantSlug) {
+  seedIfEmpty(restaurantSlug);
+  return readStoredList(itemsKey(restaurantSlug));
 }
 
 /**
@@ -549,9 +586,12 @@ export function moveCategory(restaurantSlug, categoryId, direction) {
  *   zaatarKnowledge (Phase 126.1d) — optional restaurant-authored product
  *   facts for the future AI waiter; Admin-only, never rendered to guests.
  *   See src/lib/zaatarKnowledge.js.
- * @returns {{ok:true, item:object} | {ok:false, reason:string, field:string}}
+ * @returns {{ok:true, item:object} | {ok:false, reason:string, field?:string}}
  *   Phase 66 — a write can now FAIL. Invalid money is rejected rather than
  *   coerced to 0, so callers must check .ok instead of assuming success.
+ *   Phase 126.1e — also {ok:false, reason:"storage_unavailable"} (no field)
+ *   when the stored list cannot be used; nothing is written. See
+ *   readItemsForWrite.
  */
 export function createMenuItem(restaurantSlug, data) {
   /* Phase 66 — money is validated BEFORE anything is built or written. A
@@ -566,8 +606,12 @@ export function createMenuItem(restaurantSlug, data) {
   }, { requirePrice: true });
   if (!priced.ok) return { ok: false, reason: priced.reason, field: priced.field };
 
-  const items = getMenuItems(restaurantSlug);
-  const sameCat = items.filter((i) => i.categoryId === data.categoryId);
+  /* Phase 126.1e — the stored list, not the normalized view, because it is
+     written back below. sortOrder is a top-level field the read normalizer
+     never touches, so the next position comes out exactly as before. */
+  const items = readItemsForWrite(restaurantSlug);
+  if (!items) return { ok: false, reason: "storage_unavailable" };
+  const sameCat = items.filter((i) => i?.categoryId === data.categoryId);
   const maxSort = sameCat.reduce((max, i) => Math.max(max, i.sortOrder || 0), 0);
 
   /* Phase 67 — an omitted sort order still means "put it last", which is how
@@ -643,10 +687,14 @@ export function createMenuItem(restaurantSlug, data) {
  * @returns {{ok:true, item:object} | {ok:false, reason:string, field?:string}}
  *   Phase 66 — "not_found" replaces the old null return, and invalid money
  *   is rejected atomically: on failure the stored item is unchanged.
+ *   Phase 126.1e — also "storage_unavailable" when the stored list cannot be
+ *   used (see readItemsForWrite). Only the target record is rewritten; the
+ *   rest of the list is written back exactly as stored.
  */
 export function updateMenuItem(restaurantSlug, itemId, patch) {
-  const items = getMenuItems(restaurantSlug);
-  const idx = items.findIndex((i) => i.id === itemId);
+  const items = readItemsForWrite(restaurantSlug);
+  if (!items) return { ok: false, reason: "storage_unavailable" };
+  const idx = items.findIndex((i) => i?.id === itemId);
   if (idx === -1) return { ok: false, reason: "not_found" };
 
   /* Phase 66 — validate every monetary field the patch carries before
@@ -689,7 +737,13 @@ export function updateMenuItem(restaurantSlug, itemId, patch) {
 
   const next = items.map((i, idx2) => (idx2 === idx ? updated : i));
   saveMenuItems(restaurantSlug, next);
-  return { ok: true, item: updated };
+  /* Phase 126.1e — storage keeps the stored shape; the caller still gets the
+     shape this function has always returned: the read-normalized product,
+     except that choices supplied in the patch come back as validated. */
+  return {
+    ok: true,
+    item: Object.prototype.hasOwnProperty.call(patch, "choices") ? updated : normalizeItem(updated),
+  };
 }
 
 /**
@@ -698,11 +752,15 @@ export function updateMenuItem(restaurantSlug, itemId, patch) {
  * already copied in full), completely independent of the live catalog.
  * @param {string} restaurantSlug
  * @param {string} itemId
- * @returns {boolean} true if an item was removed
+ * @returns {boolean} true if an item was removed (false, writing nothing,
+ *   when the id is absent or the stored list cannot be used — Phase 126.1e)
  */
 export function deleteMenuItem(restaurantSlug, itemId) {
-  const items = getMenuItems(restaurantSlug);
-  const next = items.filter((i) => i.id !== itemId);
+  /* Phase 126.1e — filtered from the stored list, so the products that
+     remain are written back exactly as they were found. */
+  const items = readItemsForWrite(restaurantSlug);
+  if (!items) return false;
+  const next = items.filter((i) => i?.id !== itemId);
   if (next.length === items.length) return false;
   saveMenuItems(restaurantSlug, next);
   return true;
