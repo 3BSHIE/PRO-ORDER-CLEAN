@@ -779,6 +779,7 @@ export default function AdminMenuItemsScreen({ restaurant, session, onSignOut, o
       {pendingDelete && (
         <Modal
           open
+          layered
           onClose={() => setPendingDelete(null)}
           title={t("admin.deleteProduct", "Delete Item")}
           footer={
@@ -1181,11 +1182,16 @@ function CustomLabelManager({ kind, restaurantSlug, labels, onChanged, onClose }
 
   return (
     <>
+      {/* Phase 126.1i — no footer. The bottom Close button repeated the
+          header's X; the X, Escape and the backdrop still close the manager,
+          and with no footer passed the shell renders none, so no empty bar,
+          rule or fade is left behind. `layered` makes Escape close this
+          manager alone, never the product editor under it. */}
       <Modal
         open
+        layered
         onClose={onClose}
         title={`${t("labels.manageTitle", "Custom labels")} — ${title}`}
-        footer={<Button variant="ghost" onClick={onClose}>{t("common.close", "Close")}</Button>}
       >
         <div className="mm-lblmgr">
           <div className="mm-lblmgr__list">
@@ -1257,6 +1263,7 @@ function CustomLabelManager({ kind, restaurantSlug, labels, onChanged, onClose }
       {confirming && (
         <Modal
           open
+          layered
           onClose={() => setConfirming(null)}
           title={t("labels.deleteTitle", "Delete this label?")}
           footer={
@@ -1798,6 +1805,27 @@ function MenuItemEditorModal({ item, categories, restaurant, customLabels, onSav
   );
   /* Which kind of custom label the management modal is open for, or null. */
   const [managingKind, setManagingKind] = useState(null);
+  /* Phase 126.1i — the Manage button that opened it, so that closing the
+     manager by its X, Escape or the backdrop hands focus back to that button
+     rather than dropping it on the page body. */
+  const labelManagerOpenerRef = useRef(null);
+  function openLabelManager(kind, opener) {
+    labelManagerOpenerRef.current = opener || null;
+    setManagingKind(kind);
+  }
+  function closeLabelManager() {
+    const opener = labelManagerOpenerRef.current;
+    labelManagerOpenerRef.current = null;
+    setManagingKind(null);
+    if (!opener) return;
+    const restore = () => { if (opener.isConnected) opener.focus({ preventScroll: true }); };
+    restore();
+    /* A press on the backdrop moves focus to the page body after this
+       handler has run; put it back once that has happened. */
+    setTimeout(() => {
+      if (!document.activeElement || document.activeElement === document.body) restore();
+    }, 0);
+  }
   const [removableIngredients, setRemovableIngredients] = useState(item.removableIngredients || []);
   const [newIngredient, setNewIngredient] = useState("");
   const [choices, setChoices] = useState(item.choices || []);
@@ -3051,6 +3079,9 @@ function MenuItemEditorModal({ item, categories, restaurant, customLabels, onSav
     <>
     <Modal
       open
+      /* Phase 126.1i — one layer of the editor's dialog family: Escape
+         reaches the editor only when nothing it raised is open on top. */
+      layered
       onClose={handleRequestClose}
       title={isNew ? t("admin.addProduct", "Add Item") : t("admin.editProduct", "Edit Item")}
       className="modal--editor"
@@ -3341,7 +3372,7 @@ function MenuItemEditorModal({ item, categories, restaurant, customLabels, onSav
             customOptions={customLabels.promo}
             selected={promoBadge}
             onToggle={(id) => setPromoBadge((cur) => (cur === id ? null : id))}
-            onManage={() => setManagingKind(LABEL_KIND.PROMO)}
+            onManage={(e) => openLabelManager(LABEL_KIND.PROMO, e.currentTarget)}
             legacyLabel={promoBadge === LEGACY_FEATURED.id ? LEGACY_FEATURED : null}
           />
 
@@ -3353,7 +3384,7 @@ function MenuItemEditorModal({ item, categories, restaurant, customLabels, onSav
             onToggle={(id) => setAttributes((cur) =>
               cur.includes(id) ? cur.filter((a) => a !== id) : [...cur, id]
             )}
-            onManage={() => setManagingKind(LABEL_KIND.ATTRIBUTE)}
+            onManage={(e) => openLabelManager(LABEL_KIND.ATTRIBUTE, e.currentTarget)}
           />
         </div>
 
@@ -3466,6 +3497,7 @@ function MenuItemEditorModal({ item, categories, restaurant, customLabels, onSav
     {blockedEdit && (
       <Modal
         open
+        layered
         onClose={() => setBlockedEdit(null)}
         title={t("admin.visibilityBlockedTitle", "Update the dependent group first")}
         footer={
@@ -3499,13 +3531,14 @@ function MenuItemEditorModal({ item, categories, restaurant, customLabels, onSav
           setPromoBadge((cur) => (cur === deletedId ? null : cur));
           setAttributes((cur) => cur.filter((a) => a !== deletedId));
         }}
-        onClose={() => setManagingKind(null)}
+        onClose={closeLabelManager}
       />
     )}
 
     {showDiscard && (
       <Modal
         open
+        layered
         onClose={() => resolveDiscard(false)}
         title={t("admin.discardChangesTitle", "Discard changes?")}
         footer={
