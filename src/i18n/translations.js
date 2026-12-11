@@ -750,6 +750,13 @@ export const translations = {
       zaatarKnowledgeHint: "For Zaatar only — not shown on the guest menu or product details. Used once the AI waiter is connected.",
       zaatarKnowledgePlaceholder: "Ingredients, cheeses, preparation, allergens, caveats…",
       zaatarKnowledgeCount: "{count} / {max} characters",
+      /* Phase 126.1g — the product editor's category stepper: the two
+         arrows' accessible names, and what it shows when the product's
+         category no longer exists or the restaurant has none. */
+      categoryPrevious: "Previous category",
+      categoryNext: "Next category",
+      categoryChoose: "Choose a category",
+      categoryNone: "No categories yet",
 
       optionName: "Option name",
       /* Phase 56 — customization price validation. The option rule is >= 0
@@ -2148,6 +2155,10 @@ export const translations = {
       zaatarKnowledgeHint: "لزعتر فقط — لا تظهر في قائمة الضيوف ولا في تفاصيل المنتج. تُستخدم عند ربط النادل الذكي.",
       zaatarKnowledgePlaceholder: "المكونات، أنواع الأجبان، طريقة التحضير، مسببات الحساسية، ملاحظات…",
       zaatarKnowledgeCount: "{count} / {max} حرف",
+      categoryPrevious: "الفئة السابقة",
+      categoryNext: "الفئة التالية",
+      categoryChoose: "اختر فئة",
+      categoryNone: "لا توجد فئات بعد",
 
       optionName: "اسم الخيار",
       optionExtraPrice: "السعر الإضافي",

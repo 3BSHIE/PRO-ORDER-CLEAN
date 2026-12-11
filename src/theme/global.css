@@ -15618,42 +15618,178 @@ button{font-family:var(--font-body)}
 .img-pop[data-side="top"]{border-end-start-radius:4px}
 .img-pop .field__hint{text-wrap:pretty}
 
-/* ── Phase 126.1d / 126.1f — Zaatar knowledge ───────────────────────────
-   The same field language as everything beside it — the same label rank,
-   the same .input box, the same hint line — and one quiet difference: the
-   character himself beside the label. No tint, no card, no badge. The field
-   is set apart by WHO it is for, and he says that faster than a colour.
+/* ── Phase 126.1d / 126.1f / 126.1g — Zaatar knowledge ─────────────────
+   The field the restaurant writes for Zaatar, set apart by two things: the
+   character himself, and a writing surface of its own.
 
-   Phase 126.1f shows ALL of him. 126.1d cropped the registry's header pose
-   to a 22px circle on his face; at that size it read as a coloured dot. This
-   is the same approved image, uncropped and unframed: the idle pose from the
-   mascot package, head to shoes with his cane, on its own transparency. One
-   static <img> — not a second animated instance of the mascot.
+   HIM. The one static <img> of the registry's header image — the approved
+   idle pose from the mascot package, head to shoes with his cane, on its own
+   transparency, never cropped, framed, scaled up from a smaller source or
+   flipped. 126.1f stood him 32px tall on the label, where he read as an
+   icon. Now he stands beside the box, as tall as the label line, the 6px
+   field gap and the box's opening height together, so his head is level
+   with the label and his shoes with the box's bottom edge: he takes width
+   from the box, never height from the row. When the box grows with long
+   text he stays where he was, beside its first lines.
 
-   He stands ON the box he is reading: 32px tall, his feet on the textarea's
-   top edge, his head 6px above the label line. The negative block margins
-   bring his margin box back to the label's own 20px line, so this label row
-   is exactly as tall as the Description label opposite and both boxes still
-   start on the same line — the figure adds no height. 6px above the label
-   leaves 7px of the row gap clear under the row above. The width is the
-   image's own ratio at that height (665 x 1159), declared so the title does
-   not move when the picture arrives.
+   He is on the left in BOTH languages. His head and gaze turn to his left,
+   towards the viewer's right; on the box's left he looks into it. The
+   drawing is not mirrored (bilingual skill: character artwork is decided
+   per asset, not flipped), so in Arabic the field's columns are swapped
+   instead and he keeps facing what he reads.
 
-   Never mirrored. In Arabic the label's flex row puts him at its right-hand
-   end with the title to his left; the drawing itself is not flipped. */
-.modal--editor .mm-zk__label{display:flex;align-items:center;gap:6px}
+   Opening heights, which his height is built from: the label line is 20px,
+   matching the Description label opposite; the box opens at 63px (two
+   lines) in a single column and 96px from 540px of form width, where it
+   matches the description's two stacked boxes (126.1d). Width follows from
+   the image's own ratio, 665 x 1159. Three sizes:
+   - single column (phones): 89px tall, 51 wide — label line + gap + 63.
+   - 540 to 699px of form, where the field is half a row (1024x768 gives
+     it 263px): the same 89px, standing on the box's bottom edge. At full
+     height he would take 80px of 263 and leave a 183px box; at this size
+     the box keeps 202px.
+   - 700px and up: 122px tall, 70 wide — label line + gap + 96. The box
+     keeps 333px at 1440x900 and 301px at 1280x800.
+
+   THE SURFACE. A faint warm tint of the restaurant's own gold in the box,
+   its gold line for a border, the title in gold ink — tokens all, so a
+   themed restaurant tints it in its own colour, and light and dark each
+   mix against their own input surface. Focus deepens the tint a little
+   under the standard focus ring. No gradient, no glow, no extra frame. */
+.modal--editor .mm-zk{
+  --mm-zk-label-h:20px;
+  --mm-zk-fig-h:calc(var(--mm-zk-label-h) + 6px + 63px);
+  --mm-zk-fig-drop:0px}
+.modal--editor .mm-zk--figure{
+  display:grid;
+  grid-template-columns:calc(var(--mm-zk-fig-h) * 665 / 1159) minmax(0,1fr);
+  grid-template-areas:"fig label" "fig box";
+  column-gap:10px;row-gap:6px;align-items:start}
+[dir="rtl"] .modal--editor .mm-zk--figure{
+  grid-template-columns:minmax(0,1fr) calc(var(--mm-zk-fig-h) * 665 / 1159);
+  grid-template-areas:"label fig" "box fig"}
+@container mmform (min-width:540px){
+  .modal--editor .mm-zk{--mm-zk-fig-drop:calc(96px - 63px)}
+}
+@container mmform (min-width:700px){
+  .modal--editor .mm-zk{
+    --mm-zk-fig-h:calc(var(--mm-zk-label-h) + 6px + 96px);
+    --mm-zk-fig-drop:0px}
+}
+.modal--editor .mm-zk__label{
+  grid-area:label;display:flex;align-items:center;
+  min-height:var(--mm-zk-label-h);line-height:var(--mm-zk-label-h)}
+.modal--editor .mm-zk__title{color:var(--gold-ink)}
 .modal--editor .mm-zk__figure{
-  position:relative;z-index:1;flex:none;align-self:flex-end;display:block;
-  width:calc(32px * 665 / 1159);height:32px;max-width:none;
-  margin-block:-6px -6px;
-  object-fit:contain;
+  grid-area:fig;display:block;
+  width:100%;height:var(--mm-zk-fig-h);max-width:none;
+  margin-top:var(--mm-zk-fig-drop);
+  object-fit:contain;object-position:center bottom;
   user-select:none;pointer-events:none}
 /* No drag handle and no inner scroll: the box measures itself (see
    AutoGrowTextarea), so it is always exactly as tall as its text. */
 .modal--editor .mm-zk__input{
-  display:block;width:100%;resize:none;overflow-y:hidden}
-.modal--editor .mm-zk__hint{text-wrap:pretty}
-.modal--editor .mm-zk__count{font-variant-numeric:tabular-nums}
+  grid-area:box;display:block;width:100%;resize:none;overflow-y:hidden;
+  background:color-mix(in srgb,var(--gold) 6%,var(--surface-2));
+  border-color:var(--gold-line)}
+.modal--editor .mm-zk__input:hover{border-color:color-mix(in srgb,var(--gold) 60%,transparent)}
+.modal--editor .mm-zk__input:focus{
+  border-color:var(--gold);
+  background:color-mix(in srgb,var(--gold) 10%,var(--surface-2))}
+:root[data-appearance="light"] .modal--editor .mm-zk__input{
+  background:color-mix(in srgb,var(--gold) 8%,var(--bg))}
+:root[data-appearance="light"] .modal--editor .mm-zk__input:focus{
+  background:color-mix(in srgb,var(--gold) 13%,var(--bg))}
+/* The hint and the count run the field's full width below him, in rows of
+   their own that exist only when there is something in them — a named
+   empty row would still cost its 6px gap. */
+.modal--editor .mm-zk__hint{grid-column:1 / -1;text-wrap:pretty}
+.modal--editor .mm-zk__count{grid-column:1 / -1;font-variant-numeric:tabular-nums}
+
+/* ── Phase 126.1g — the category stepper ─────────────────────────────────
+   Built to sit over the price group as its twin: the same 44px height,
+   the same radius, the same gold line round the outside and the same
+   border-strong rule between parts as the amount and its JOD. The arrows
+   are 44px-wide parts of the one box (42px tall inside its 1px border, as
+   the amount field is) rather than three buttons side by side;
+   the name between them is the strongest thing in it, centred, with a
+   small chevron saying it opens a list. In light appearance the box takes
+   the input surface like every other control. A long name ends in an
+   ellipsis inside a box that never changes size. */
+.modal--editor .mm-catnav{
+  display:flex;align-items:stretch;height:44px;min-width:0;
+  background:var(--surface-2);
+  border:1px solid var(--gold-line);border-radius:var(--r-md);
+  overflow:hidden;
+  transition:border-color .2s,box-shadow .2s}
+:root[data-appearance="light"] .modal--editor .mm-catnav{background:var(--bg)}
+.modal--editor .mm-catnav--open,
+.modal--editor .mm-catnav:has(:focus-visible){border-color:var(--gold)}
+.modal--editor .mm-catnav:has(:focus-visible){box-shadow:0 0 0 3px var(--gold-soft)}
+:where(.modal--editor .mm-catnav) button{
+  margin:0;padding:0;background:transparent;border:0;color:inherit;font:inherit;cursor:pointer}
+.modal--editor .mm-catnav button:focus-visible{outline:2px solid var(--gold);outline-offset:-4px;border-radius:10px}
+.modal--editor .mm-catnav__step{
+  flex:none;width:44px;display:grid;place-items:center;color:var(--text-2);
+  transition:background-color .15s,color .15s}
+.modal--editor .mm-catnav__step--prev{border-inline-end:1px solid var(--border-strong)}
+.modal--editor .mm-catnav__step--next{border-inline-start:1px solid var(--border-strong)}
+.modal--editor .mm-catnav__step:hover{background:var(--surface-3);color:var(--text-1)}
+.modal--editor .mm-catnav__step[aria-disabled="true"]{
+  color:var(--text-3);opacity:.45;background:transparent;cursor:default}
+/* The chevrons point along the reading line: "next" points left in Arabic. */
+[dir="rtl"] .modal--editor .mm-catnav__step svg{transform:scaleX(-1)}
+.modal--editor .mm-catnav__current{
+  flex:1 1 auto;min-width:0;overflow:hidden;
+  display:flex;align-items:center;justify-content:center;gap:7px;
+  padding:0 10px;
+  color:var(--text-1);font:600 14px/20px var(--font-body);
+  transition:background-color .15s}
+.modal--editor .mm-catnav__current:hover,
+.modal--editor .mm-catnav--open .mm-catnav__current{background:var(--surface-3)}
+.modal--editor .mm-catnav__current[aria-disabled="true"]{cursor:default;background:transparent}
+.modal--editor .mm-catnav__value{
+  flex:0 1 auto;min-width:0;display:inline-flex;align-items:center;gap:8px}
+.modal--editor .mm-catnav__emoji{flex:none;font-size:17px;line-height:1}
+.modal--editor .mm-catnav__name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.modal--editor .mm-catnav__caret{flex:none;color:var(--text-3)}
+.modal--editor .mm-catnav--unset .mm-catnav__name{color:var(--text-3);font-weight:500}
+/* The one new motion: the arriving name, from the side it came from. */
+.modal--editor .mm-catnav__value[data-motion="next"]{--mm-cat-from:12px}
+.modal--editor .mm-catnav__value[data-motion="prev"]{--mm-cat-from:-12px}
+[dir="rtl"] .modal--editor .mm-catnav__value[data-motion="next"]{--mm-cat-from:-12px}
+[dir="rtl"] .modal--editor .mm-catnav__value[data-motion="prev"]{--mm-cat-from:12px}
+.modal--editor .mm-catnav__value[data-motion="next"],
+.modal--editor .mm-catnav__value[data-motion="prev"]{animation:mm-cat-in .19s var(--ease) both}
+@keyframes mm-cat-in{
+  from{opacity:.25;transform:translateX(var(--mm-cat-from,0))}
+  to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){
+  .modal--editor .mm-catnav__value{animation:none !important}
+}
+
+/* The category list. The URL popover's surface, so the editor's two
+   popovers are one family; 44px rows, the chosen one in gold ink with a
+   check, the highlighted one on the raised surface. Long names wrap rather
+   than cut off: here, unlike the stepper, there is room to read them. */
+.mm-catpop{
+  position:absolute;z-index:30;display:flex;flex-direction:column;
+  padding:5px;text-align:start;
+  background:var(--surface-1);border:1px solid var(--border-strong);border-radius:var(--r-md);
+  box-shadow:var(--shadow)}
+.mm-catpop__list{
+  position:relative;margin:0;padding:0;list-style:none;
+  max-height:300px;overflow-y:auto;overscroll-behavior:contain;outline:none}
+.mm-catpop__opt{
+  display:flex;align-items:center;gap:10px;min-height:44px;padding:0 10px;
+  border-radius:10px;color:var(--text-1);font:500 14px/1.35 var(--font-body);
+  cursor:pointer;user-select:none}
+.mm-catpop__opt[data-active="true"]{background:var(--surface-3)}
+.mm-catpop__list:focus-visible .mm-catpop__opt[data-active="true"]{box-shadow:inset 0 0 0 2px var(--gold)}
+.mm-catpop__opt[aria-selected="true"]{color:var(--gold-ink);font-weight:600}
+.mm-catpop__emoji{flex:none;width:22px;text-align:center;font-size:17px;line-height:1}
+.mm-catpop__name{flex:1 1 auto;min-width:0;padding-block:6px;overflow-wrap:anywhere}
+.mm-catpop__check{flex:none;color:var(--gold-ink)}
 
 /* ── Section rhythm ──────────────────────────────────────────────────────
 

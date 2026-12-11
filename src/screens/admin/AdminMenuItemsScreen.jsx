@@ -1,5 +1,6 @@
-import { useState, useMemo, useRef, useEffect, useLayoutEffect } from "react";
-import { Pencil, Trash2, Plus, X, Search, UtensilsCrossed, ChevronUp, ChevronDown, Tag, Check } from "lucide-react";
+import { useState, useMemo, useRef, useEffect, useLayoutEffect, useCallback, useId } from "react";
+import { createPortal } from "react-dom";
+import { Pencil, Trash2, Plus, X, Search, UtensilsCrossed, ChevronUp, ChevronDown, ChevronLeft, ChevronRight, Tag, Check } from "lucide-react";
 import Card    from "../../components/ui/Card.jsx";
 import Button  from "../../components/ui/Button.jsx";
 import Badge   from "../../components/ui/Badge.jsx";
@@ -1299,14 +1300,16 @@ function getOwnName(value, code) {
    the browser and the data layer agree on the limit. The character count
    appears only near that limit — before then it is noise.
 
-   Phase 126.1f — the whole figure, not a face. It is the character
-   registry's existing header image (the approved idle pose from the mascot
-   package), shown uncropped and unframed at a small size, standing on the
-   box he is reading — one static <img>, not a second animated instance of
-   the mascot. Never mirrored: in Arabic he moves to the other end of the
-   label with it, the drawing does not flip. Hidden from assistive
-   technology, because the label already says "Zaatar" and the picture says
-   nothing the words do not. */
+   Phase 126.1g — he stands beside the box he is reading, not on its label.
+   The same single static <img> of the character registry's header image
+   (the approved idle pose from the mascot package), whole and unframed, now
+   as tall as the label line and the box's opening height together, so he
+   is recognisably himself and adds no height to the row. He is placed on
+   the side his head and gaze turn towards the box — the left in both
+   languages — because the drawing is never mirrored, and putting him at
+   the right in Arabic would have him looking away from what he reads.
+   Hidden from assistive technology, because the label already says
+   "Zaatar" and the picture says nothing the words do not. */
 function ZaatarKnowledgeField({ value, onChange }) {
   const { t } = useLanguage();
   const portrait = getCharacter()?.headerImage;
@@ -1315,20 +1318,20 @@ function ZaatarKnowledgeField({ value, onChange }) {
   const nearCap = value.length >= Math.floor(ZAATAR_KNOWLEDGE_MAX_LENGTH * 0.85);
 
   return (
-    <div className="field mm-grid__zk mm-zk">
+    <div className={`field mm-grid__zk mm-zk${portrait ? " mm-zk--figure" : ""}`}>
       <label className="field__label mm-zk__label" htmlFor={ZAATAR_FIELD_ID}>
-        {portrait && (
-          <img
-            className="mm-zk__figure"
-            src={portrait}
-            alt=""
-            aria-hidden="true"
-            decoding="async"
-            draggable="false"
-          />
-        )}
         <span className="mm-zk__title">{t("admin.zaatarKnowledge", "Zaatar knowledge")}</span>
       </label>
+      {portrait && (
+        <img
+          className="mm-zk__figure"
+          src={portrait}
+          alt=""
+          aria-hidden="true"
+          decoding="async"
+          draggable="false"
+        />
+      )}
       <AutoGrowTextarea
         grow
         id={ZAATAR_FIELD_ID}
@@ -1355,6 +1358,386 @@ function ZaatarKnowledgeField({ value, onChange }) {
         </span>
       )}
     </div>
+  );
+}
+
+/* ── Phase 126.1g — the category stepper ─────────────────────────────────
+
+   The product's category as one control: previous, the category itself,
+   next. It edits the same categoryId the select did, through the same
+   setter, so the draft signature, the discard guard and Save see exactly
+   what they saw before; nothing here writes anything. The order is the
+   `categories` prop as given — getCategories() sorts it by the
+   restaurant's own category order, the one the guest menu uses — and the
+   list is the same full list the select offered.
+
+   The ends do not wrap: previous is unavailable on the first category and
+   next on the last (a provisional choice, for the owner's review). They are
+   aria-disabled rather than disabled, so a keyboard user stepping to the
+   end keeps focus on the arrow instead of losing it to the page.
+
+   A product whose category no longer exists says so — "Choose a category" —
+   instead of quietly showing the first one, as the select did; next moves
+   to the first category, and nothing is assigned until someone chooses.
+
+   The name is the strongest thing in it. Pressing it opens the full list,
+   because stepping through thirty categories one at a time is not a way to
+   pick one. Direction is logical: the arrows sit at the start and end of
+   the reading line and their chevrons are mirrored in Arabic, where "next"
+   points left.
+
+   The only motion: the new name slides a few pixels in from the side it
+   came from and fades up from a light start, 190ms. It is the entering
+   name alone — keyed on the category, so a new click replaces it
+   outright instead of queueing behind the last one — and the arrows and
+   the box never move. Reduced motion shows the name at once. */
+const CATEGORY_LABEL_ID = "mm-product-category-label";
+const CATEGORY_LIST_MAX = 300;
+
+function categoryEmoji(c) {
+  return typeof c?.emoji === "string" ? c.emoji.trim() : "";
+}
+
+function CategoryStepper({ categories, value, onChange }) {
+  const { t, language } = useLanguage();
+  const listId = useId();
+  const valueId = useId();
+  const groupRef = useRef(null);
+  const triggerRef = useRef(null);
+  const [open, setOpen] = useState(false);
+  const [motion, setMotion] = useState("none");
+
+  const count = categories.length;
+  const index = categories.findIndex((c) => c.id === value);
+  const current = index >= 0 ? categories[index] : null;
+  const canPrev = index > 0;
+  const canNext = count > 0 && index < count - 1;
+  const emoji = categoryEmoji(current);
+  const name = current
+    ? getLocalizedText(current.name, language)
+    : count === 0
+      ? t("admin.categoryNone", "No categories yet")
+      : t("admin.categoryChoose", "Choose a category");
+
+  /* Steps are taken from the latest choice, not from the last render: two
+     presses that land before React has re-rendered must still be two steps,
+     never the same step twice. */
+  const latest = useRef(value);
+  latest.current = value;
+
+  function choose(nextId) {
+    const from = categories.findIndex((c) => c.id === latest.current);
+    if (!nextId || nextId === latest.current) return;
+    const nextIndex = categories.findIndex((c) => c.id === nextId);
+    latest.current = nextId;
+    setMotion(nextIndex > from ? "next" : "prev");
+    onChange(nextId);
+  }
+
+  function step(delta) {
+    const at = categories.findIndex((c) => c.id === latest.current);
+    if (delta < 0 ? at <= 0 : count === 0 || at >= count - 1) return;
+    choose(categories[at < 0 ? 0 : at + delta]?.id);
+  }
+
+  const close = useCallback((refocus) => {
+    setOpen(false);
+    if (refocus) triggerRef.current?.focus({ preventScroll: true });
+  }, []);
+
+  function onTriggerKeyDown(e) {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      if (count) setOpen(true);
+    } else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+      e.preventDefault();
+      const rtl = getComputedStyle(e.currentTarget).direction === "rtl";
+      step((e.key === "ArrowRight") !== rtl ? 1 : -1);
+    }
+  }
+
+  const prevLabel = t("admin.categoryPrevious", "Previous category");
+  const nextLabel = t("admin.categoryNext", "Next category");
+
+  return (
+    <div
+      ref={groupRef}
+      className={`mm-catnav${open ? " mm-catnav--open" : ""}${current ? "" : " mm-catnav--unset"}`}
+      role="group"
+      aria-labelledby={CATEGORY_LABEL_ID}
+    >
+      <button
+        type="button"
+        className="mm-catnav__step mm-catnav__step--prev"
+        aria-label={prevLabel}
+        title={prevLabel}
+        aria-disabled={canPrev ? undefined : "true"}
+        onClick={() => step(-1)}
+      >
+        <ChevronLeft size={17} strokeWidth={2} aria-hidden="true" />
+      </button>
+
+      <button
+        ref={triggerRef}
+        type="button"
+        className="mm-catnav__current"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls={open ? listId : undefined}
+        aria-labelledby={`${CATEGORY_LABEL_ID} ${valueId}`}
+        aria-disabled={count ? undefined : "true"}
+        onClick={() => { if (count) setOpen((o) => !o); }}
+        onKeyDown={onTriggerKeyDown}
+      >
+        <span key={value || "none"} id={valueId} className="mm-catnav__value" data-motion={motion}>
+          {emoji && <span className="mm-catnav__emoji" aria-hidden="true">{emoji}</span>}
+          <bdi className="mm-catnav__name">{name}</bdi>
+        </span>
+        {count > 0 && <ChevronDown className="mm-catnav__caret" size={13} strokeWidth={2} aria-hidden="true" />}
+      </button>
+
+      <button
+        type="button"
+        className="mm-catnav__step mm-catnav__step--next"
+        aria-label={nextLabel}
+        title={nextLabel}
+        aria-disabled={canNext ? undefined : "true"}
+        onClick={() => step(1)}
+      >
+        <ChevronRight size={17} strokeWidth={2} aria-hidden="true" />
+      </button>
+
+      {open && (
+        <CategoryListPopover
+          id={listId}
+          categories={categories}
+          value={value}
+          anchorRef={groupRef}
+          triggerRef={triggerRef}
+          onPick={(id) => { choose(id); close(true); }}
+          onClose={close}
+        />
+      )}
+    </div>
+  );
+}
+
+/* The list, as a popover anchored under the stepper. The same placement
+   method as the product image's URL popover (Phase 126.1f): rendered into
+   the dialog, its containing block's origin read back and the offset to the
+   anchor applied, so a transformed dialog and a scrolling bottom sheet are
+   handled alike. Below the stepper when the list fits, above it when it
+   fits there instead, otherwise on the roomier side with the list itself
+   shortened to scroll — never past the dialog or the window.
+
+   Focus moves into the list; arrows, Home/End, Page Up/Down and typing a
+   letter move the highlight, Enter or Space chooses, Escape and Tab close
+   it, and focus goes back to the name. A press outside closes it; a press on
+   the dialog's backdrop closes only the list, never the editor. */
+function CategoryListPopover({ id, categories, value, anchorRef, triggerRef, onPick, onClose }) {
+  const { language } = useLanguage();
+  const popRef = useRef(null);
+  const listRef = useRef(null);
+  const [host, setHost] = useState(null);
+  const selectedIndex = Math.max(0, categories.findIndex((c) => c.id === value));
+  const [active, setActive] = useState(selectedIndex);
+  const typed = useRef({ text: "", at: 0 });
+
+  useLayoutEffect(() => {
+    const anchor = anchorRef.current;
+    setHost(anchor?.closest('[role="dialog"]') || anchor?.closest(".restaurant-theme") || document.body);
+  }, [anchorRef]);
+
+  const place = useCallback(() => {
+    const pop = popRef.current;
+    const list = listRef.current;
+    const anchor = anchorRef.current;
+    if (!pop || !list || !anchor || !host) return;
+    const a = anchor.getBoundingClientRect();
+    const hb = host === document.body ? null : host.getBoundingClientRect();
+    const edge = 8;
+    const gap = 6;
+    const minX = Math.max(0, hb ? hb.left : 0) + edge;
+    const maxX = Math.min(window.innerWidth, hb ? hb.right : window.innerWidth) - edge;
+    const minY = Math.max(0, hb ? hb.top : 0) + edge;
+    const maxY = Math.min(window.innerHeight, hb ? hb.bottom : window.innerHeight) - edge;
+
+    const width = Math.min(Math.max(a.width, 220), maxX - minX);
+    pop.style.width = `${width}px`;
+    pop.style.left = "0px";
+    pop.style.top = "0px";
+    /* Measured from content, not by trying heights: re-setting max-height
+       to find the natural size would clamp the list's scroll position. */
+    const chrome = pop.offsetHeight - list.offsetHeight;
+    const natural = Math.min(CATEGORY_LIST_MAX, list.scrollHeight) + chrome;
+    const below = maxY - (a.bottom + gap);
+    const above = a.top - gap - minY;
+    let side = "bottom";
+    let listMax = CATEGORY_LIST_MAX;
+    if (natural > below) {
+      if (natural <= above) side = "top";
+      else {
+        side = below >= above ? "bottom" : "top";
+        listMax = Math.max(88, Math.max(below, above) - chrome);
+      }
+    }
+    list.style.maxHeight = `${listMax}px`;
+    const height = Math.min(natural, listMax + chrome);
+    const origin = pop.getBoundingClientRect();
+    const rtl = getComputedStyle(anchor).direction === "rtl";
+    let x = rtl ? a.right - width : a.left;
+    x = Math.max(minX, Math.min(x, maxX - width));
+    let y = side === "bottom" ? a.bottom + gap : a.top - gap - height;
+    y = Math.max(minY, Math.min(y, maxY - height));
+    pop.dataset.side = side;
+    pop.style.left = `${x - origin.left}px`;
+    pop.style.top = `${y - origin.top}px`;
+  }, [anchorRef, host]);
+
+  useLayoutEffect(() => { place(); }, [place, categories, language]);
+
+  const reveal = useCallback((i) => {
+    const list = listRef.current;
+    const el = list?.children[i];
+    if (!list || !el) return;
+    const top = el.offsetTop;
+    const bottom = top + el.offsetHeight;
+    if (top < list.scrollTop) list.scrollTop = top;
+    else if (bottom > list.scrollTop + list.clientHeight) list.scrollTop = bottom - list.clientHeight;
+  }, []);
+
+  /* Focus moves in once it is placed, without scrolling anything else. */
+  useEffect(() => {
+    if (!host) return;
+    listRef.current?.focus({ preventScroll: true });
+    reveal(selectedIndex);
+  }, [host]); // once, on arrival — not again as the highlight moves
+
+  useEffect(() => { reveal(active); }, [active, reveal]);
+
+  useEffect(() => {
+    if (!host) return undefined;
+    let frame = 0;
+    const follow = (e) => {
+      if (e?.target instanceof Node && popRef.current?.contains(e.target)) return;
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(place);
+    };
+    const inside = (node) =>
+      popRef.current?.contains(node) || triggerRef.current?.contains(node);
+    const onKey = (e) => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      e.preventDefault();
+      onClose(true);
+    };
+    const onDown = (e) => {
+      if (inside(e.target)) return;
+      if (e.target instanceof Element && e.target.classList.contains("modal__overlay")) {
+        e.stopPropagation();
+      }
+      onClose(false);
+      setTimeout(() => {
+        if (!document.activeElement || document.activeElement === document.body) {
+          triggerRef.current?.focus({ preventScroll: true });
+        }
+      }, 0);
+    };
+    const onFocus = (e) => { if (!inside(e.target)) onClose(false); };
+
+    window.addEventListener("scroll", follow, true);
+    window.addEventListener("resize", follow);
+    window.addEventListener("keydown", onKey, true);
+    window.addEventListener("mousedown", onDown, true);
+    window.addEventListener("focusin", onFocus, true);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", follow, true);
+      window.removeEventListener("resize", follow);
+      window.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("mousedown", onDown, true);
+      window.removeEventListener("focusin", onFocus, true);
+    };
+  }, [host, place, onClose, triggerRef]);
+
+  const last = categories.length - 1;
+  function onKeyDown(e) {
+    const move = (to) => { e.preventDefault(); setActive(Math.max(0, Math.min(last, to))); };
+    switch (e.key) {
+      case "ArrowDown": move(active + 1); return;
+      case "ArrowUp": move(active - 1); return;
+      case "Home": move(0); return;
+      case "End": move(last); return;
+      case "PageDown": move(active + 5); return;
+      case "PageUp": move(active - 5); return;
+      case "Enter":
+        e.preventDefault();
+        onPick(categories[active]?.id);
+        return;
+      case "Tab":
+        e.preventDefault();
+        onClose(true);
+        return;
+      default:
+        break;
+    }
+    if (e.key === " " && !typed.current.text) {
+      e.preventDefault();
+      onPick(categories[active]?.id);
+      return;
+    }
+    /* Typing a letter goes to the next category whose name starts with
+       what has been typed in the last moment. */
+    if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      const now = Date.now();
+      const text = (now - typed.current.at < 700 ? typed.current.text : "") + e.key.toLocaleLowerCase();
+      typed.current = { text, at: now };
+      const names = categories.map((c) => getLocalizedText(c.name, language).toLocaleLowerCase());
+      for (let k = 0; k <= last; k += 1) {
+        const i = (active + (text.length > 1 ? 0 : 1) + k) % categories.length;
+        if (names[i].startsWith(text)) { e.preventDefault(); setActive(i); return; }
+      }
+    }
+  }
+
+  if (!host) return null;
+
+  return createPortal(
+    <div ref={popRef} className="mm-catpop">
+      <ul
+        ref={listRef}
+        id={id}
+        className="mm-catpop__list"
+        role="listbox"
+        tabIndex={-1}
+        aria-labelledby={CATEGORY_LABEL_ID}
+        aria-activedescendant={categories[active] ? `${id}-o${active}` : undefined}
+        onKeyDown={onKeyDown}
+      >
+        {categories.map((c, i) => {
+          const selected = c.id === value;
+          const mark = categoryEmoji(c);
+          return (
+            <li
+              key={c.id}
+              id={`${id}-o${i}`}
+              role="option"
+              aria-selected={selected}
+              data-active={i === active ? "true" : undefined}
+              className="mm-catpop__opt"
+              onMouseDown={(e) => e.preventDefault()}
+              onMouseMove={() => { if (i !== active) setActive(i); }}
+              onClick={() => onPick(c.id)}
+            >
+              <span className="mm-catpop__emoji" aria-hidden="true">{mark}</span>
+              <bdi className="mm-catpop__name">{getLocalizedText(c.name, language)}</bdi>
+              {selected && <Check className="mm-catpop__check" size={15} strokeWidth={2.2} aria-hidden="true" />}
+            </li>
+          );
+        })}
+      </ul>
+    </div>,
+    host
   );
 }
 
@@ -2805,18 +3188,18 @@ function MenuItemEditorModal({ item, categories, restaurant, customLabels, onSav
                 box: this form already learned in Phase 108.3 that a filled
                 frame around fields inside a dialog is a box inside a box. */}
             <div className="mm-grid__placing">
-              <label className="field mm-field mm-grid__cat">
-                <span className="field__label">{t("admin.productCategory", "Category")}</span>
-                <select
-                  className="mm-select mm-select--full"
+              {/* Phase 126.1g — the stepper in place of the select: the
+                  same categoryId, the same setter, the same list. */}
+              <div className="field mm-field mm-grid__cat">
+                <span id={CATEGORY_LABEL_ID} className="field__label">
+                  {t("admin.productCategory", "Category")}
+                </span>
+                <CategoryStepper
+                  categories={categories}
                   value={categoryId}
-                  onChange={(e) => setCategoryId(e.target.value)}
-                >
-                  {categories.map((c) => (
-                    <option key={c.id} value={c.id}>{c.emoji} {getLocalizedText(c.name, language)}</option>
-                  ))}
-                </select>
-              </label>
+                  onChange={setCategoryId}
+                />
+              </div>
 
               {/* The one number on this form that is money. Same id, same
                   parser, same validation, same stored Number. The unit is
