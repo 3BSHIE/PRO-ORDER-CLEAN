@@ -83,6 +83,7 @@ import {
 } from "../../lib/choiceRules.js";
 import { registerNavigationGuard } from "../../lib/navigationGuard.js";
 import { fmtPrice, SUPPORTED_CURRENCY } from "../../lib/format.js";
+import { translations } from "../../i18n/translations.js";
 
 /* ═══════════════════════════════════════════════════════════════════════════
    AdminMenuItemsScreen — Phase 21
@@ -134,6 +135,18 @@ const PRICE_FIELD_ID = "mm-product-price";
 /* Phase 126.1d */
 const ZAATAR_FIELD_ID = "mm-product-zaatar";
 const PRICE_UNIT_ID = "mm-product-price-unit";
+
+/* Phase 126.1h — a bilingual pair's placeholders, each in the language its
+   own box is typed in, whatever the interface language: "Option name" in
+   the English box and "اسم الخيار" in the Arabic one. Read straight from the
+   two tables because t() only answers in the interface language. */
+function contentPlaceholders(key, fallbackEn) {
+  const pick = (lang) =>
+    key.split(".").reduce((node, part) => (node && typeof node === "object" ? node[part] : undefined), translations[lang]);
+  const en = pick("en");
+  const ar = pick("ar");
+  return { en: typeof en === "string" ? en : fallbackEn, ar: typeof ar === "string" ? ar : "" };
+}
 
 /* Focus the control a failed save is complaining about.
  *
@@ -1304,10 +1317,10 @@ function getOwnName(value, code) {
    The same single static <img> of the character registry's header image
    (the approved idle pose from the mascot package), whole and unframed, now
    as tall as the label line and the box's opening height together, so he
-   is recognisably himself and adds no height to the row. He is placed on
-   the side his head and gaze turn towards the box — the left in both
-   languages — because the drawing is never mirrored, and putting him at
-   the right in Arabic would have him looking away from what he reads.
+   is recognisably himself and adds no height to the row. Phase 126.1h —
+   he stands at the field's inline start: left of the box in English, right
+   of it in Arabic beside the right-aligned title, so the field mirrors with
+   the form. The drawing itself is never mirrored or flipped.
    Hidden from assistive technology, because the label already says
    "Zaatar" and the picture says nothing the words do not. */
 function ZaatarKnowledgeField({ value, onChange }) {
@@ -1531,9 +1544,12 @@ function CategoryStepper({ categories, value, onChange }) {
    shortened to scroll — never past the dialog or the window.
 
    Focus moves into the list; arrows, Home/End, Page Up/Down and typing a
-   letter move the highlight, Enter or Space chooses, Escape and Tab close
-   it, and focus goes back to the name. A press outside closes it; a press on
-   the dialog's backdrop closes only the list, never the editor. */
+   letter move the highlight, Enter or Space chooses, and Escape closes it
+   with focus back on the name. Tab and Shift+Tab close it without choosing
+   and carry on to the next or previous control, as they would from the
+   name: there is no focus trap and nothing is skipped (Phase 126.1h). A
+   press outside closes it; a press on the dialog's backdrop closes only the
+   list, never the editor. */
 function CategoryListPopover({ id, categories, value, anchorRef, triggerRef, onPick, onClose }) {
   const { language } = useLanguage();
   const popRef = useRef(null);
@@ -1675,7 +1691,13 @@ function CategoryListPopover({ id, categories, value, anchorRef, triggerRef, onP
         onPick(categories[active]?.id);
         return;
       case "Tab":
-        e.preventDefault();
+        /* Phase 126.1h — no preventDefault. Closing with refocus puts focus
+           back on the name synchronously, inside this keydown, so the
+           browser's own Tab (or Shift+Tab) then moves on from the name: to
+           the Next arrow or the Previous arrow, or past a disabled one to
+           whatever follows. The list sits in a portal at the end of the
+           dialog, so letting Tab leave it directly would jump out of the
+           form's order. The highlighted row is not chosen. */
         onClose(true);
         return;
       default:
@@ -2593,6 +2615,7 @@ function MenuItemEditorModal({ item, categories, restaurant, customLabels, onSav
                 error={optionsErrorText}
                 compact
                 inline
+                stablePair
                 onChange={(next) => {
                   handleUpdateChoiceGroup(group.id, { name: next });
                   revalidateGroup({ ...group, name: next });
@@ -2800,48 +2823,56 @@ function MenuItemEditorModal({ item, categories, restaurant, customLabels, onSav
                 const optPriceError = !!optionPriceErrors[optionErrorKey(group.id, opt.id)];
                 return (
                 <div className="mm-option-row" key={opt.id}>
-                  {/* §8/§9 — inline, so these two language rows become grid
-                      items of .mm-option-row and the price can be ordered
-                      BETWEEN them. */}
-                  <LocalizedField
-                    value={opt.name}
-                    placeholder={t("admin.optionName", "Option name")}
-                    compact
-                    inline
-                    onChange={(next) => {
-                      handleUpdateOption(group.id, opt.id, { name: next });
-                      /* Naming a blank option is what turns an empty group
-                         valid, so this is the edit that most often clears
-                         the error. */
-                      revalidateGroup({
-                        ...group,
-                        options: group.options.map((o) =>
-                          o.id === opt.id ? { ...o, name: next } : o
-                        ),
-                      });
-                    }}
-                  />
-                  <input
-                    id={optionPriceFieldId(group.id, opt.id)}
-                    className={`input mm-option-row__price ${optPriceError ? "input--error" : ""}`}
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    /* The field has no visible label — it sits in a bare
-                       three-column row — so the error below it would other-
-                       wise announce against nothing. */
-                    aria-label={t("admin.optionExtraPrice", "Extra price")}
-                    aria-invalid={optPriceError ? "true" : undefined}
-                    /* Phase 56 — the raw string is kept in state now. Coercing
-                       here with `parseFloat(v) || 0` is what turned "", "abc"
-                       and "-1" into a price before anything could check it,
-                       and silently saved "12.5o" as 12.5. */
-                    value={opt.price}
-                    onChange={(e) => {
-                      handleUpdateOption(group.id, opt.id, { price: e.target.value });
-                      clearOptionPriceError(group.id, opt.id, e.target.value);
-                    }}
-                  />
+                  {/* Phase 126.1h — the names and the price are one track
+                      with dir="ltr", so English stays on the physical left
+                      and Arabic on the right in both interface languages:
+                      [EN][English] [price] [Arabic][ع]. Only this track is
+                      fixed; the row around it, its error and its delete
+                      button keep the interface's direction and mirror.
+                      §8/§9 — the field is inline, so its two language rows
+                      are grid items of the track and the price is ordered
+                      BETWEEN them; DOM order (EN, AR, price) is unchanged. */}
+                  <div className="mm-option-row__names" dir="ltr">
+                    <LocalizedField
+                      value={opt.name}
+                      placeholder={contentPlaceholders("admin.optionName", "Option name")}
+                      compact
+                      inline
+                      onChange={(next) => {
+                        handleUpdateOption(group.id, opt.id, { name: next });
+                        /* Naming a blank option is what turns an empty group
+                           valid, so this is the edit that most often clears
+                           the error. */
+                        revalidateGroup({
+                          ...group,
+                          options: group.options.map((o) =>
+                            o.id === opt.id ? { ...o, name: next } : o
+                          ),
+                        });
+                      }}
+                    />
+                    <input
+                      id={optionPriceFieldId(group.id, opt.id)}
+                      className={`input mm-option-row__price ${optPriceError ? "input--error" : ""}`}
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      /* The field has no visible label — it sits in a bare
+                         three-column row — so the error below it would other-
+                         wise announce against nothing. */
+                      aria-label={t("admin.optionExtraPrice", "Extra price")}
+                      aria-invalid={optPriceError ? "true" : undefined}
+                      /* Phase 56 — the raw string is kept in state now. Coercing
+                         here with `parseFloat(v) || 0` is what turned "", "abc"
+                         and "-1" into a price before anything could check it,
+                         and silently saved "12.5o" as 12.5. */
+                      value={opt.price}
+                      onChange={(e) => {
+                        handleUpdateOption(group.id, opt.id, { price: e.target.value });
+                        clearOptionPriceError(group.id, opt.id, e.target.value);
+                      }}
+                    />
+                  </div>
                   {optPriceError && (
                     <p className="field__hint field__hint--error mm-option-row__error" role="alert">
                       {t("admin.optionPriceInvalid", "Enter a valid extra price of 0 or more.")}
@@ -2920,16 +2951,19 @@ function MenuItemEditorModal({ item, categories, restaurant, customLabels, onSav
           {removableIngredients.map((ing, idx) => (
             /* Phase 108.2 §6/§7 — one compact row with both languages side by
                side, matching the density of a choice-group option row.
-               `inline` dissolves the field wrapper so its two language rows
-               become grid items of this row and the remove button trails
-               them. No price, no availability, no required/min/max — an
+               `inline` dissolves the field wrapper; Phase 126.1h's
+               `stablePair` keeps its two language rows in one dir="ltr" pair
+               (English left, Arabic right in both interface languages), and
+               the remove button trails the pair in the interface's own
+               direction. No price, no availability, no required/min/max — an
                ingredient is just a name the guest may take off. */
             <div className="mm-localized-row" key={`ingredient-${idx}`}>
               <LocalizedField
                 value={ing}
-                placeholder={t("admin.ingredientPlaceholder", "e.g. onions")}
+                placeholder={contentPlaceholders("admin.ingredientPlaceholder", "e.g. onions")}
                 compact
                 inline
+                stablePair
                 onChange={(next) =>
                   setRemovableIngredients(
                     removableIngredients.map((entry, i) => (i === idx ? next : entry))
@@ -3210,7 +3244,13 @@ function MenuItemEditorModal({ item, categories, restaurant, customLabels, onSav
                   printed inside the box: one control group, two parts, and
                   only the amount is editable. The input names the unit
                   through aria-describedby, so a screen reader hears what the
-                  eye sees. */}
+                  eye sees.
+
+                  Phase 126.1h — the amount is dir="ltr" because it is a
+                  number in both languages, and the unit shows a translated
+                  DISPLAY label ("JOD" / "د.أ.") isolated in a <bdi>. The
+                  stored code, fmtPrice and every customer-facing price still
+                  use SUPPORTED_CURRENCY, which is also the label's fallback. */}
               <div className="field mm-grid__price">
                 <label className="field__label" htmlFor={PRICE_FIELD_ID}>
                   {t("admin.productPrice", "Price")}
@@ -3220,6 +3260,7 @@ function MenuItemEditorModal({ item, categories, restaurant, customLabels, onSav
                     id={PRICE_FIELD_ID}
                     className={`input mm-price__input ${priceError ? "input--error" : ""}`}
                     type="number"
+                    dir="ltr"
                     step="0.01"
                     /* Phase 47 — min is 0.01 rather than 0 so the browser's own
                        spinner and native hints agree with the rule actually
@@ -3238,7 +3279,9 @@ function MenuItemEditorModal({ item, categories, restaurant, customLabels, onSav
                       if (priceError && parseProductPrice(e.target.value) !== null) setPriceError(null);
                     }}
                   />
-                  <span id={PRICE_UNIT_ID} className="mm-price__unit">{SUPPORTED_CURRENCY}</span>
+                  <span id={PRICE_UNIT_ID} className="mm-price__unit">
+                    <bdi>{t("admin.priceCurrencyUnit", SUPPORTED_CURRENCY)}</bdi>
+                  </span>
                 </div>
                 {priceError && (
                   <span className="field__hint field__hint--error">{priceError}</span>

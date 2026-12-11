@@ -108,6 +108,14 @@ export default function LocalizedField({
      sit in rows whose height is the row's business (a choice option, an
      add-on). Left out, the textarea renders exactly as before. */
   autoGrow = false,
+  /* Phase 126.1h — OPTIONAL. Wraps the two language rows, and only them, in
+     a dir="ltr" pair so a side-by-side pair keeps English on the physical
+     left and Arabic on the physical right whatever the interface language:
+     [EN][English]  [Arabic][ع]. The label, hint and error stay outside it in
+     the interface's own direction, and DOM order (English first) is
+     unchanged, so Tab and a screen reader still meet English then Arabic.
+     Left out, the field renders exactly as before. */
+  stablePair = false,
 }) {
   const { t } = useLanguage();
 
@@ -130,7 +138,7 @@ export default function LocalizedField({
         </span>
       )}
 
-      {CONTENT_LANGUAGES.map((code) => {
+      {wrapPair(stablePair, CONTENT_LANGUAGES.map((code) => {
         const inputId = localizedInputId(id, code);
         /* The accessible name carries the language in words; the visible chip
            is short so the row stays one line on a phone. */
@@ -156,7 +164,7 @@ export default function LocalizedField({
                 rows={rows}
                 maxLength={maxLength}
                 value={getOwn(value, code)}
-                placeholder={placeholder}
+                placeholder={placeholderFor(placeholder, code)}
                 aria-label={aria}
                 onChange={(e) => handle(code, e.target.value)}
               />
@@ -167,14 +175,14 @@ export default function LocalizedField({
                 dir={LANGUAGE_DIR[code]}
                 maxLength={maxLength}
                 value={getOwn(value, code)}
-                placeholder={placeholder}
+                placeholder={placeholderFor(placeholder, code)}
                 aria-label={aria}
                 onChange={(e) => handle(code, e.target.value)}
               />
             )}
           </div>
         );
-      })}
+      }))}
 
       {error && <span className="field__hint field__hint--error">{error}</span>}
       {!error && required && (
@@ -182,6 +190,25 @@ export default function LocalizedField({
           {t("admin.oneLanguageIsEnough", "One language is enough — the other is optional.")}
         </span>
       )}
+    </div>
+  );
+}
+
+/* Phase 126.1h — a placeholder may be one string (as before, shown in both
+   boxes) or an object keyed by content language, so each box can prompt in
+   the language that is typed into it. */
+function placeholderFor(placeholder, code) {
+  if (placeholder && typeof placeholder === "object") {
+    return typeof placeholder[code] === "string" ? placeholder[code] : "";
+  }
+  return placeholder;
+}
+
+function wrapPair(stable, rows) {
+  if (!stable) return rows;
+  return (
+    <div className="lfield__pair" dir="ltr">
+      {rows}
     </div>
   );
 }

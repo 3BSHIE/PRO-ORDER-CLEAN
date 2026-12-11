@@ -12102,6 +12102,48 @@ button{font-family:var(--font-body)}
   .modal--editor .mm-localized-row .lfield__row--ar{order:3;grid-column:1 / -1}
 }
 
+/* ═══════════════════════════════════════════════════════════════════════════
+   PHASE 126.1h — BILINGUAL PAIRS KEEP THEIR PLACES
+
+   Interface direction and content language are independent. Each language
+   row already sets its own direction (§5 above), which put the chips on the
+   right sides of their own boxes, but the PAIRS sat in caller grids that
+   inherited the interface's direction: in Arabic the columns ran right to
+   left, English landed on the right, Arabic on the left, and the two chips
+   met in the middle. Now a side-by-side pair is one track with dir="ltr" in
+   the markup — LocalizedField's opt-in `stablePair` (.lfield__pair) for a
+   group name or an ingredient, and .mm-option-row__names for an option,
+   whose price sits between the languages — so it reads
+   [EN][English]  [Arabic][ع] in both interfaces.
+
+   Only the pair is fixed. Labels, hints, errors, the remove and delete
+   buttons, min/max, section headings and the rows around the pair keep the
+   interface's direction and mirror. DOM order is unchanged (English first),
+   so Tab and a screen reader still meet English, then Arabic, then price.
+   Track widths and gaps are the 108.x values, split across two grids.
+   ═══════════════════════════════════════════════════════════════════════════ */
+.modal--editor .lfield__pair{
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+  align-items:start;gap:8px 12px;min-width:0}
+.modal--editor .mm-bi-row > .lfield--inline > .lfield__pair{grid-column:1 / -1}
+
+.modal--editor .mm-localized-row{grid-template-columns:minmax(0,1fr) auto}
+.modal--editor .mm-localized-row .lfield__pair{align-items:center;gap:8px}
+
+.modal--editor .mm-option-row{grid-template-columns:minmax(0,1fr) auto}
+.modal--editor .mm-option-row__names{
+  display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);
+  align-items:center;gap:8px;min-width:0}
+
+/* Phones stack the languages, English first. The pair dissolves so its rows
+   fall back into the stacked layouts above exactly as before: each language
+   row is full width with its chip on its own side, so there is no left or
+   right to keep. */
+@media(max-width:700px){
+  .modal--editor .lfield__pair,
+  .modal--editor .mm-option-row__names{display:contents}
+}
+
 
 /* ═══════════════════════════════════════════════════════════════════════════
    PHASE 109.1 — THE TWO ALIGNMENTS THE FINAL AUDIT APPROVED
@@ -15241,15 +15283,15 @@ button{font-family:var(--font-body)}
      workspace, so it is set a clear step above the form's section headings
      (22px against their 15px; a heading only 1.2x its neighbours reads as an
      accident, not a rank) in the same display face, with nothing else to
-     it: no rule, no tint, no eyebrow. Start-aligned on the card's own edge
-     — it is inside .mm-mini, so it is exactly as wide as the card — which
-     is what makes heading and card read as one block rather than a caption
-     floating over a picture. The line box is fixed so --mm-preview-head is
-     exact in either script. */
+     it: no rule, no tint, no eyebrow. Phase 126.1h — centred over the card.
+     It is inside .mm-mini, which is exactly as wide as the card at every
+     preview-fit size, so centring in its own box is centring on the card's
+     centre line, in both directions, with no measurement and no offset.
+     The line box is fixed so --mm-preview-head is exact in either script. */
   .modal--editor .mm-mini__label{
     display:block;
     font-family:var(--font-display);font-size:22px;line-height:28px;
-    font-weight:600;letter-spacing:0;text-transform:none;text-align:start;
+    font-weight:600;letter-spacing:0;text-transform:none;text-align:center;
     color:var(--text-1);margin-bottom:12px;
     white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
@@ -15492,64 +15534,81 @@ button{font-family:var(--font-body)}
    save still focuses the box it names. */
 .modal--editor .lfield__req{display:none}
 
-/* ── The money field — Phase 126.1f ──────────────────────────────────────
+/* ── The money field — Phase 126.1f, rebuilt in 126.1h ─────────────────
    One control group in two parts: the amount, which is edited, and the
-   currency, which is not. They share one outline — the input's own border
-   on three sides, the segment's on the other three, and one hairline
-   between them — so they read as a single field with a fixed unit attached,
-   not as two boxes side by side.
+   currency, which is not. They read as a single field with a fixed unit
+   attached, not as two boxes side by side.
+
+   126.1h — THE OUTLINE BELONGS TO THE GROUP. 126.1f drew it as the input's
+   border on three sides and the segment's on the other three, with logical
+   corner radii on each. The amount has to stay LTR in Arabic (it is a
+   number), so its logical radii resolved against ITS direction, not the
+   form's: in Arabic its rounded corners landed on the joining edge and its
+   outer edge went square. Now .mm-price draws the one border, the one
+   radius, the focus ring and the error colour; the input is a transparent
+   part of it with no box of its own; and the unit's only line is the
+   hairline at its inline start. The unit rounds its outer corners with
+   logical radii in the FORM's direction, so the group mirrors as a whole —
+   [amount | JOD] in English, [د.أ. | amount] in Arabic — from one set of
+   rules. Height (44px), width, the 16px text inset and the hairline's
+   position are the 126.1f values.
 
    THE AMOUNT. Set in the face the price is already set in on the card in
    the rail, one step up in size and weight, with tabular figures so the
-   value does not shift sideways as digits change. A gold hairline at rest
-   and the standard gold ring on focus: different enough from a plain field
-   to be found in a row, without a fill, a gradient or a shadow of its own.
-   The padding comes down by what the larger face adds, so the group stays
-   the 44px every other control on the row is.
+   value does not shift sideways as digits change. dir="ltr" in the markup
+   keeps it numeric content — digits, the decimal separator, caret, selection
+   and deletion behave as a number in both languages — and match-parent
+   aligns it with the interface: left in English, right in Arabic.
 
-   THE UNIT. SUPPORTED_CURRENCY in a segment with its own boundary and a
-   quieter surface, set in the body face in small capitals spacing, because
-   it is a label for the number rather than a second number. It cannot be
-   focused, typed into or picked, and it takes no clicks; the label above is
-   what focuses the amount. It sits at the inline end, so after the
-   number in both reading orders: on the right in English, on the left in
-   Arabic, with no rule of its own.
+   THE UNIT. A label for the number rather than a second number, in a
+   segment with a quieter surface. Its text is the translated DISPLAY label
+   (admin.priceCurrencyUnit: "JOD" / "د.أ."), isolated in a <bdi>; the stored
+   code, parsing, validation and every customer-facing price stay
+   SUPPORTED_CURRENCY. It cannot be focused, typed into or picked, and it
+   takes no clicks; the label above is what focuses the amount.
 
    Nothing about parsing, min, step, validation, rounding or the stored value
    is in any of this. */
 .modal--editor .mm-price{
   display:flex;align-items:stretch;min-width:0;
-  border-radius:var(--r-md)}
-.modal--editor .mm-price__input{
+  background:var(--surface-2);
+  border:1px solid var(--gold-line);border-radius:var(--r-md);
+  transition:border-color .2s,box-shadow .2s}
+:root[data-appearance="light"] .modal--editor .mm-price{background:var(--bg)}
+.modal--editor .mm-price .mm-price__input{
   flex:1 1 auto;min-width:0;
   font-family:var(--font-display);font-size:17px;font-weight:600;
   font-variant-numeric:tabular-nums lining-nums;letter-spacing:.01em;
   line-height:22px;padding-block:10px;
-  border-color:var(--gold-line);
-  border-start-end-radius:0;border-end-end-radius:0}
+  text-align:match-parent;
+  background:transparent;border:0;border-radius:0;box-shadow:none}
+/* The browser's spin buttons sit at the amount's right edge, physically,
+   because the amount is LTR. Right-aligned in Arabic, the digits would touch
+   them; a fixed gap keeps them clear. English is left-aligned, so this is
+   only ever visible there with an amount long enough to reach them. */
+.modal--editor .mm-price__input::-webkit-inner-spin-button{margin-left:8px}
 .modal--editor .mm-price__unit{
   flex:none;display:flex;align-items:center;justify-content:center;
-  min-width:58px;padding:0 12px;
+  min-width:57px;padding:0 12px;white-space:nowrap;
   font:600 11.5px/1 var(--font-body);letter-spacing:.1em;
   color:var(--text-2);background:var(--surface-3);
-  border:1px solid var(--gold-line);border-inline-start-color:var(--border-strong);
-  border-start-end-radius:var(--r-md);border-end-end-radius:var(--r-md);
-  margin-inline-start:-1px;
-  pointer-events:none;user-select:none;
-  transition:border-color .2s}
-/* Focus belongs to the group: the input keeps the standard ring on its own
-   three sides, and the segment's outer edges take the same gold so the ring
-   reads as going round the whole control. */
-.modal--editor .mm-price__input:focus{border-color:var(--gold)}
-.modal--editor .mm-price:focus-within .mm-price__unit{
-  border-color:var(--gold);border-inline-start-color:var(--border-strong)}
-.modal--editor .mm-price:focus-within{box-shadow:0 0 0 3px var(--gold-soft)}
+  border-inline-start:1px solid var(--border-strong);
+  border-start-end-radius:calc(var(--r-md) - 1px);
+  border-end-end-radius:calc(var(--r-md) - 1px);
+  pointer-events:none;user-select:none}
+/* Arabic letters are never tracked out: spacing breaks a script whose
+   letters are drawn to meet, and "د.أ." needs a size step to sit at the
+   optical size of the Latin capitals it replaces. */
+[lang="ar"] .modal--editor .mm-price__unit{letter-spacing:normal;font-size:13px}
+/* Focus belongs to the group: the outline goes gold and takes the standard
+   ring all the way round; the amount keeps no ring of its own. */
+.modal--editor .mm-price:focus-within{
+  border-color:var(--gold);box-shadow:0 0 0 3px var(--gold-soft)}
 .modal--editor .mm-price .mm-price__input:focus{box-shadow:none}
 /* An invalid amount marks the whole group, never just half of it. */
-.modal--editor .mm-price--error .mm-price__input,
-.modal--editor .mm-price--error .mm-price__unit{border-color:var(--canceled)}
-.modal--editor .mm-price--error .mm-price__unit{border-inline-start-color:var(--border-strong)}
-.modal--editor .mm-price--error:focus-within{box-shadow:0 0 0 3px var(--canceled-soft)}
+.modal--editor .mm-price--error{border-color:var(--canceled)}
+.modal--editor .mm-price--error:focus-within{
+  border-color:var(--canceled);box-shadow:0 0 0 3px var(--canceled-soft)}
 
 /* ── Phase 126.1d — the image control, larger, with its tools beneath ────
    The icon layout is opt-in (actionsLayout="icons"), so these rules can
@@ -15632,11 +15691,14 @@ button{font-family:var(--font-body)}
    from the box, never height from the row. When the box grows with long
    text he stays where he was, beside its first lines.
 
-   He is on the left in BOTH languages. His head and gaze turn to his left,
-   towards the viewer's right; on the box's left he looks into it. The
-   drawing is not mirrored (bilingual skill: character artwork is decided
-   per asset, not flipped), so in Arabic the field's columns are swapped
-   instead and he keeps facing what he reads.
+   Phase 126.1h — he stands at the field's inline START: on the left in
+   English, on the right in Arabic, beside the right-aligned title, so the
+   field mirrors with the rest of the Arabic form. The grid below is written
+   in logical order and has no RTL rule of its own; the natural RTL grid is
+   what moves him. The drawing itself is not mirrored or flipped (bilingual
+   skill: character artwork is decided per asset), and his size, ratio,
+   spacing and alignment are the same in both languages. 126.1g kept him on
+   the left in both; the owner's Arabic review superseded that.
 
    Opening heights, which his height is built from: the label line is 20px,
    matching the Description label opposite; the box opens at 63px (two
@@ -15665,9 +15727,6 @@ button{font-family:var(--font-body)}
   grid-template-columns:calc(var(--mm-zk-fig-h) * 665 / 1159) minmax(0,1fr);
   grid-template-areas:"fig label" "fig box";
   column-gap:10px;row-gap:6px;align-items:start}
-[dir="rtl"] .modal--editor .mm-zk--figure{
-  grid-template-columns:minmax(0,1fr) calc(var(--mm-zk-fig-h) * 665 / 1159);
-  grid-template-areas:"label fig" "box fig"}
 @container mmform (min-width:540px){
   .modal--editor .mm-zk{--mm-zk-fig-drop:calc(96px - 63px)}
 }

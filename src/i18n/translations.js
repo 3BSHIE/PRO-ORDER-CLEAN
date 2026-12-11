@@ -757,6 +757,10 @@ export const translations = {
       categoryNext: "Next category",
       categoryChoose: "Choose a category",
       categoryNone: "No categories yet",
+      /* Phase 126.1h — what the Product editor's Price segment DISPLAYS beside
+         the amount. Display only: the stored currency code, fmtPrice, the
+         guest's prices and receipts all keep SUPPORTED_CURRENCY ("JOD"). */
+      priceCurrencyUnit: "JOD",
 
       optionName: "Option name",
       /* Phase 56 — customization price validation. The option rule is >= 0
@@ -2159,6 +2163,7 @@ export const translations = {
       categoryNext: "الفئة التالية",
       categoryChoose: "اختر فئة",
       categoryNone: "لا توجد فئات بعد",
+      priceCurrencyUnit: "د.أ.",
 
       optionName: "اسم الخيار",
       optionExtraPrice: "السعر الإضافي",
