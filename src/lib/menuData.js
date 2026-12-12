@@ -173,7 +173,8 @@ export function getMenuItems(restaurantSlug) {
    in storage, unsorted and untransformed. They patch one field on one record
    and write the list back, leaving every other byte as it was found. Since
    Phase 126.1e the product create/update/delete writers start from it too,
-   through readItemsForWrite just below.
+   through readItemsForWrite just below, and since Phase 126.2 every category
+   writer does, through readCategoriesForWrite.
 
    Returns null when nothing usable is stored, which the callers treat the
    same way they treat a missing id. */
@@ -221,6 +222,56 @@ function readStoredList(storageKey) {
 function readItemsForWrite(restaurantSlug) {
   seedIfEmpty(restaurantSlug);
   return readStoredList(itemsKey(restaurantSlug));
+}
+
+/**
+ * Phase 126.2 — the list a category write starts from. The category twin of
+ * readItemsForWrite above, for the same defect.
+ *
+ * createCategory, updateCategory, deleteCategory and reorderCategories used
+ * to read through getCategories() and save what it returned. That view is
+ * normalized (isSpecial, isVisible, visibilityMode, visibleFrom and
+ * visibleUntil stamped onto every record that predates them) and SORTED, so
+ * adding, renaming, deleting or moving ONE category wrote that normalization
+ * into every other category and re-serialized the whole list in display
+ * order. Starting from exactly what is stored means a category nobody
+ * touched is written back byte for byte, at the index it was found.
+ *
+ * The same two storage states as the product writers, kept apart the same way:
+ *
+ *   · Nothing stored yet — seedIfEmpty() writes the shipped seed first, as
+ *     before, and the write goes on top of it.
+ *   · Something stored that cannot be used — not JSON, not an array, empty,
+ *     storage that throws, or a list holding an entry that is not a category
+ *     record at all. Returns null and the writer refuses. getCategories()
+ *     answers this state with the seed list so consumers still render; a
+ *     writer that trusted the same answer saved the demo categories plus its
+ *     change over whatever was there.
+ *
+ * @param {string} restaurantSlug
+ * @returns {object[]|null} the stored categories, or null when none are usable
+ */
+function readCategoriesForWrite(restaurantSlug) {
+  seedIfEmpty(restaurantSlug);
+  const stored = readStoredList(categoriesKey(restaurantSlug));
+  if (!stored) return null;
+  return stored.every((c) => c !== null && typeof c === "object" && !Array.isArray(c)) ? stored : null;
+}
+
+/* Phase 126.2 — the stored list in the order consumers see it: the same
+   comparator getCategories() sorts with, over the same stored order, so ties
+   break the same way. Writers use it only to ANSWER ordering questions (who
+   holds the Special designation first, what the current sequence is); what
+   they save is built from the stored records themselves. */
+function inDisplayOrder(stored) {
+  return [...stored].sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
+}
+
+/* Phase 126.2 — which category consumers currently see as the Special one:
+   the first designated record in display order, exactly what
+   getSpecialCategory() reports. `=== true` matches normalizeCategory(). */
+function specialHolderId(stored) {
+  return inDisplayOrder(stored).find((c) => c.isSpecial === true)?.id ?? null;
 }
 
 /**
@@ -338,7 +389,8 @@ function trimAuthored(value) {
  * @param {string} restaurantSlug
  * @param {object} data — { name, emoji, imageUrl, isActive, isVisible,
  *   visibilityMode, visibleFrom, visibleUntil, isSpecial }
- * @returns {object} the created category
+ * @returns {object|null} the created category, or null (nothing written) when
+ *   the stored list cannot be used — Phase 126.2, see readCategoriesForWrite
  */
 export function createCategory(
   restaurantSlug,
@@ -355,8 +407,12 @@ export function createCategory(
     isSpecial = false,
   }
 ) {
-  const categories = getCategories(restaurantSlug);
-  const maxSort = categories.reduce((max, c) => Math.max(max, c.sortOrder || 0), 0);
+  /* Phase 126.2 — the stored list, not the normalized view, because it is
+     written back below. sortOrder is a field the read normalizer never
+     touches, so the next position comes out exactly as before. */
+  const stored = readCategoriesForWrite(restaurantSlug);
+  if (!stored) return null;
+  const maxSort = stored.reduce((max, c) => Math.max(max, c.sortOrder || 0), 0);
   const category = {
     id: genId("cat"),
     name: trimAuthored(name),
@@ -373,10 +429,12 @@ export function createCategory(
     isSpecial: isSpecial === true,
   };
   /* One write, invariant applied to the whole list: creating a special
-     category clears any previous one in the same save. */
+     category clears any previous one in the same save. Appended after the
+     stored records, which keep their positions; display order comes from
+     sortOrder, and this one sorts last either way. */
   const next = withSingleSpecial(
-    [...categories, category],
-    isSpecial === true ? category.id : (categories.find((c) => c.isSpecial)?.id ?? null)
+    [...stored, category],
+    isSpecial === true ? category.id : specialHolderId(stored)
   );
   saveCategories(restaurantSlug, next);
   return next.find((c) => c.id === category.id) || category;
@@ -387,15 +445,24 @@ export function createCategory(
  * @param {string} categoryId
  * @param {object} patch — any subset of { name, emoji, imageUrl, isActive,
  *   isSpecial }
- * @returns {object|null} the updated category, or null if not found
+ * @returns {object|null} the updated category (normalized, as getCategories()
+ *   returns it), or null if not found — and, since Phase 126.2, null with
+ *   nothing written when the stored list cannot be used
  */
 export function updateCategory(restaurantSlug, categoryId, patch) {
-  const categories = getCategories(restaurantSlug);
-  const idx = categories.findIndex((c) => c.id === categoryId);
+  /* Phase 126.2 — patched onto the STORED record, inside the stored list.
+     Every other category is written back exactly as found, at the index it
+     was found; only this record takes the patch. Fields the patch does not
+     mention stay exactly as stored — present or absent — rather than being
+     filled in by the read normalizer. (The Admin editor always sends the
+     full set of fields it shows, so what it saves is unchanged.) */
+  const stored = readCategoriesForWrite(restaurantSlug);
+  if (!stored) return null;
+  const idx = stored.findIndex((c) => c.id === categoryId);
   if (idx === -1) return null;
 
-  const updated = { ...categories[idx], ...patch };
-  const merged = categories.map((c, i) => (i === idx ? updated : c));
+  const updated = { ...stored[idx], ...patch };
+  const merged = stored.map((c, i) => (i === idx ? updated : c));
 
   /* Phase 113.0 — who should hold the designation after this save?
 
@@ -407,18 +474,22 @@ export function updateCategory(restaurantSlug, categoryId, patch) {
   const mentionsSpecial = Object.prototype.hasOwnProperty.call(patch, "isSpecial");
   let keepId;
   if (!mentionsSpecial) {
-    keepId = merged.find((c) => c.isSpecial)?.id ?? null;
+    /* The patch leaves isSpecial as stored, so the holder is whoever held it
+       before this save. */
+    keepId = specialHolderId(stored);
   } else if (patch.isSpecial === true) {
     keepId = categoryId;
   } else {
     /* Turning THIS one off must not clear a designation another category
        legitimately holds. */
-    keepId = categories.find((c) => c.isSpecial && c.id !== categoryId)?.id ?? null;
+    keepId = specialHolderId(stored.filter((c) => c.id !== categoryId));
   }
 
   const next = withSingleSpecial(merged, keepId);
   saveCategories(restaurantSlug, next);
-  return next[idx] || updated;
+  /* Normalized on the way out only, the shape callers have always received —
+     the normalization never reaches storage. */
+  return normalizeCategory(next[idx]);
 }
 
 /**
@@ -441,12 +512,13 @@ export function updateCategory(restaurantSlug, categoryId, patch) {
  * @returns {object|null} the updated category, or null if not found
  */
 export function setCategoryVisible(restaurantSlug, categoryId, isVisible) {
-  seedIfEmpty(restaurantSlug);
   /* Phase 95.2 — raw, so the schedule fields, sortOrder, emoji, imageUrl and
      the stored ORDER of the list are all left exactly as found. Reading
      through getCategories() here used to normalize and re-sort every
-     category on every toggle. */
-  const stored = readStoredList(categoriesKey(restaurantSlug));
+     category on every toggle. Phase 126.2 — through the shared category
+     write helper, which seeds first exactly as this did and also refuses a
+     list holding an entry that is not a category record. */
+  const stored = readCategoriesForWrite(restaurantSlug);
   if (!stored) return null;
 
   const idx = stored.findIndex((c) => c.id === categoryId);
@@ -519,11 +591,18 @@ export function setMenuItemAvailable(restaurantSlug, itemId, isAvailable) {
  *
  * @param {string} restaurantSlug
  * @param {string} categoryId
- * @returns {{ok: boolean, reason?: "not_found"|"has_items", itemCount?: number}}
+ * @returns {{ok: boolean, reason?: "not_found"|"has_items"|"storage_unavailable", itemCount?: number}}
+ *   "storage_unavailable" (Phase 126.2) — the stored list cannot be used;
+ *   nothing is written. See readCategoriesForWrite.
  */
 export function deleteCategory(restaurantSlug, categoryId) {
-  const categories = getCategories(restaurantSlug);
-  if (!categories.some((c) => c.id === categoryId)) {
+  /* Phase 126.2 — filtered from the stored list, so the categories that
+     remain are written back exactly as they were found, in the order they
+     were found. The rules themselves are unchanged: a missing id and a
+     category that still has products are both refused before any write. */
+  const stored = readCategoriesForWrite(restaurantSlug);
+  if (!stored) return { ok: false, reason: "storage_unavailable" };
+  if (!stored.some((c) => c.id === categoryId)) {
     return { ok: false, reason: "not_found" };
   }
 
@@ -532,7 +611,7 @@ export function deleteCategory(restaurantSlug, categoryId) {
     return { ok: false, reason: "has_items", itemCount };
   }
 
-  saveCategories(restaurantSlug, categories.filter((c) => c.id !== categoryId));
+  saveCategories(restaurantSlug, stored.filter((c) => c.id !== categoryId));
   return { ok: true };
 }
 
@@ -540,19 +619,31 @@ export function deleteCategory(restaurantSlug, categoryId) {
  * Reorders categories by assigning sortOrder 1..N in the order of the given
  * id list. Any category id not present in the list keeps its old sortOrder
  * and is left where it was (defensive — should not normally happen).
+ *
+ * Phase 126.2 — the ordering model, the sequence the list is written in and
+ * every resulting sortOrder are exactly as before. What changed is what gets
+ * written: the stored records, not the normalized view, and a record whose
+ * stored sortOrder already equals its new position is written back untouched.
+ * So a move changes sortOrder on the records whose position actually changed
+ * and nothing else on any record. When nothing would change at all, nothing
+ * is written. A stored list that cannot be used is left alone.
  * @param {string} restaurantSlug
  * @param {string[]} orderedIds
  */
 export function reorderCategories(restaurantSlug, orderedIds) {
-  const categories = getCategories(restaurantSlug);
+  const stored = readCategoriesForWrite(restaurantSlug);
+  if (!stored) return;
+  const categories = inDisplayOrder(stored);
   const byId = Object.fromEntries(categories.map((c) => [c.id, c]));
   const next = orderedIds
     .filter((id) => byId[id])
-    .map((id, i) => ({ ...byId[id], sortOrder: i + 1 }));
+    .map((id, i) => (byId[id].sortOrder === i + 1 ? byId[id] : { ...byId[id], sortOrder: i + 1 }));
   // append any category ids missing from orderedIds (defensive), keeping their relative order
   const includedIds = new Set(orderedIds);
   const leftovers = categories.filter((c) => !includedIds.has(c.id));
-  saveCategories(restaurantSlug, [...next, ...leftovers]);
+  const list = [...next, ...leftovers];
+  if (list.length === stored.length && list.every((c, i) => c === stored[i])) return;
+  saveCategories(restaurantSlug, list);
 }
 
 /**

@@ -150,13 +150,21 @@ export default function AdminCategoriesScreen({ restaurant, session, onSignOut, 
   const currentSpecial = categories.find((c) => c.isSpecial) || null;
 
   function commitSave(data) {
-    if (editingCategory?.id) {
-      updateCategory(restaurant.slug, editingCategory.id, data);
-      setToastMessage(t("admin.categorySaved", "Category saved"));
-    } else {
-      createCategory(restaurant.slug, data);
-      setToastMessage(t("admin.categorySaved", "Category saved"));
+    const saved = editingCategory?.id
+      ? updateCategory(restaurant.slug, editingCategory.id, data)
+      : createCategory(restaurant.slug, data);
+    /* Phase 126.2 — the data layer now refuses a write it cannot make safely
+       (stored categories unreadable, or this category no longer exists)
+       instead of saving the demo list over them. Never announce "Category
+       saved" over a write that did not happen: say so, and keep the editor
+       open with the draft intact, as the product editor does. */
+    if (!saved) {
+      setToastMessage(t("common.somethingWentWrong", "Something went wrong."));
+      setToastVisible(true);
+      setPendingSpecial(null);
+      return;
     }
+    setToastMessage(t("admin.categorySaved", "Category saved"));
     setToastVisible(true);
     setEditingCategory(null);
     setPendingSpecial(null);
@@ -186,6 +194,10 @@ export default function AdminCategoriesScreen({ restaurant, session, onSignOut, 
     const result = deleteCategory(restaurant.slug, category.id);
     if (result.ok) {
       setToastMessage(t("admin.categoryDeleted", "Category deleted"));
+    } else if (result.reason === "storage_unavailable") {
+      /* Phase 126.2 — refused because the stored list could not be read,
+         not because of products; the has-items wording would mislead. */
+      setToastMessage(t("common.somethingWentWrong", "Something went wrong."));
     } else {
       setToastMessage(
         t("admin.deleteCategoryHasItemsMsg", "This category still has items. Move or delete them first.")
