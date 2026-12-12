@@ -12,6 +12,7 @@ import {
   createCategory,
   updateCategory,
   deleteCategory,
+  checkCategoryDelete,
   moveCategory,
   setCategoryVisible,
 } from "../../lib/menuData.js";
@@ -149,6 +150,13 @@ export default function AdminCategoriesScreen({ restaurant, session, onSignOut, 
      same live list this screen already renders, so it cannot go stale. */
   const currentSpecial = categories.find((c) => c.isSpecial) || null;
 
+  /* Phase 126.2a — the delete dialog's message comes from the data layer's
+     own answer (the same checks deleteCategory runs), not from this screen's
+     item count. When the stored categories or products cannot be read, the
+     list on screen is the demo fallback, and its products prove nothing:
+     the dialog must not claim products block a delete that storage blocks. */
+  const deleteCheck = pendingDelete ? checkCategoryDelete(restaurant.slug, pendingDelete.id) : null;
+
   function commitSave(data) {
     const saved = editingCategory?.id
       ? updateCategory(restaurant.slug, editingCategory.id, data)
@@ -194,14 +202,17 @@ export default function AdminCategoriesScreen({ restaurant, session, onSignOut, 
     const result = deleteCategory(restaurant.slug, category.id);
     if (result.ok) {
       setToastMessage(t("admin.categoryDeleted", "Category deleted"));
-    } else if (result.reason === "storage_unavailable") {
-      /* Phase 126.2 — refused because the stored list could not be read,
-         not because of products; the has-items wording would mislead. */
-      setToastMessage(t("common.somethingWentWrong", "Something went wrong."));
-    } else {
+    } else if (result.reason === "has_items") {
       setToastMessage(
         t("admin.deleteCategoryHasItemsMsg", "This category still has items. Move or delete them first.")
       );
+    } else {
+      /* Phase 126.2 / 126.2a — refused for a reason that is not products:
+         the stored categories or products could not be read, or the category
+         was already removed elsewhere ("not_found", which used to fall
+         through to the has-items wording). Nothing was deleted; say the
+         action could not be completed rather than blame products. */
+      setToastMessage(t("common.somethingWentWrong", "Something went wrong."));
     }
     setToastVisible(true);
   }
@@ -385,12 +396,14 @@ export default function AdminCategoriesScreen({ restaurant, session, onSignOut, 
           }
         >
           <p className="ad-cancel-modal__msg">
-            {itemCountFor(pendingDelete.id) > 0
-              ? t(
-                  "admin.deleteCategoryHasItemsMsg",
-                  "This category still has items. Move or delete them first."
-                )
-              : t("admin.deleteCategoryConfirmMsg", "This category will be permanently removed.")}
+            {deleteCheck?.ok
+              ? t("admin.deleteCategoryConfirmMsg", "This category will be permanently removed.")
+              : deleteCheck?.reason === "has_items"
+                ? t(
+                    "admin.deleteCategoryHasItemsMsg",
+                    "This category still has items. Move or delete them first."
+                  )
+                : t("common.somethingWentWrong", "Something went wrong.")}
           </p>
         </Modal>
       )}

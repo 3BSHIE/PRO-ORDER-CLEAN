@@ -583,6 +583,48 @@ export function setMenuItemAvailable(restaurantSlug, itemId, isAvailable) {
   return normalizeItem(updated);
 }
 
+/* Phase 126.2a — why a category delete would be refused right now, or null
+   when it would go ahead. The single source of truth for deleteCategory()
+   and for checkCategoryDelete(), so the confirmation dialog and the delete
+   itself can never disagree.
+
+   Both facts the rule depends on are read from storage itself. The product
+   count used to come from getMenuItems(), which answers unreadable product
+   storage with the demo seed menu. Two wrong answers followed: a category
+   whose id the seed also uses was refused as "has items" on the strength of
+   demo products, and any other category was deleted although its real
+   products could not be read — orphaning them. Unusable storage on either
+   side is now "storage_unavailable". With readable storage every answer is
+   the same as before (normalizeItem never touches categoryId). */
+function categoryDeleteRefusal(restaurantSlug, categoryId, stored) {
+  if (!stored) return { ok: false, reason: "storage_unavailable" };
+  if (!stored.some((c) => c.id === categoryId)) {
+    return { ok: false, reason: "not_found" };
+  }
+  const items = readItemsForWrite(restaurantSlug);
+  if (!items) return { ok: false, reason: "storage_unavailable" };
+  const itemCount = items.filter((i) => i?.categoryId === categoryId).length;
+  if (itemCount > 0) {
+    return { ok: false, reason: "has_items", itemCount };
+  }
+  return null;
+}
+
+/**
+ * Phase 126.2a — what deleteCategory() would answer right now, without
+ * deleting anything: the same checks, in the same order, on the same reads.
+ * The Admin confirmation dialog uses it to choose its message, so it never
+ * claims products block a delete that something else blocks. Writes nothing
+ * beyond the first-use seed every menu read already performs.
+ *
+ * @param {string} restaurantSlug
+ * @param {string} categoryId
+ * @returns {{ok: boolean, reason?: "not_found"|"has_items"|"storage_unavailable", itemCount?: number}}
+ */
+export function checkCategoryDelete(restaurantSlug, categoryId) {
+  return categoryDeleteRefusal(restaurantSlug, categoryId, readCategoriesForWrite(restaurantSlug)) ?? { ok: true };
+}
+
 /**
  * Deletes a category — but only if no menu item still references it, to
  * avoid silently orphaning products (they'd stop appearing in the grouped
@@ -593,7 +635,9 @@ export function setMenuItemAvailable(restaurantSlug, itemId, isAvailable) {
  * @param {string} categoryId
  * @returns {{ok: boolean, reason?: "not_found"|"has_items"|"storage_unavailable", itemCount?: number}}
  *   "storage_unavailable" (Phase 126.2) — the stored list cannot be used;
- *   nothing is written. See readCategoriesForWrite.
+ *   nothing is written. See readCategoriesForWrite. Since Phase 126.2a also
+ *   when the stored products cannot be read, so whether any still reference
+ *   the category cannot be established. See categoryDeleteRefusal.
  */
 export function deleteCategory(restaurantSlug, categoryId) {
   /* Phase 126.2 — filtered from the stored list, so the categories that
@@ -601,15 +645,8 @@ export function deleteCategory(restaurantSlug, categoryId) {
      were found. The rules themselves are unchanged: a missing id and a
      category that still has products are both refused before any write. */
   const stored = readCategoriesForWrite(restaurantSlug);
-  if (!stored) return { ok: false, reason: "storage_unavailable" };
-  if (!stored.some((c) => c.id === categoryId)) {
-    return { ok: false, reason: "not_found" };
-  }
-
-  const itemCount = getMenuItems(restaurantSlug).filter((i) => i.categoryId === categoryId).length;
-  if (itemCount > 0) {
-    return { ok: false, reason: "has_items", itemCount };
-  }
+  const refusal = categoryDeleteRefusal(restaurantSlug, categoryId, stored);
+  if (refusal) return refusal;
 
   saveCategories(restaurantSlug, stored.filter((c) => c.id !== categoryId));
   return { ok: true };
@@ -627,23 +664,45 @@ export function deleteCategory(restaurantSlug, categoryId) {
  * So a move changes sortOrder on the records whose position actually changed
  * and nothing else on any record. When nothing would change at all, nothing
  * is written. A stored list that cannot be used is left alone.
+ *
+ * Phase 126.2a — the function is exported, so it guards the stored list
+ * itself instead of trusting its caller. Refused before anything is written:
+ * a request that is not an array (it used to throw); a request naming the
+ * same id twice (that record was written twice) — both checked before
+ * storage is even read; and a request naming an id that two stored records
+ * share (one of them was dropped). Ids are matched exactly, through a Map,
+ * so an id such as "toString" no longer matches a built-in object property
+ * (which wrote an id-less record) and "7" no longer matches a stored 7 while
+ * leaving it among the leftovers (which wrote it twice). Every request that
+ * was valid before — a full order, a partial order, unknown ids, an empty
+ * order — has exactly the result it had before.
  * @param {string} restaurantSlug
  * @param {string[]} orderedIds
+ * @returns {{ok:true} | {ok:false, reason:"invalid_order"|"duplicate_ids"|"storage_unavailable"|"duplicate_stored_ids"}}
  */
 export function reorderCategories(restaurantSlug, orderedIds) {
+  if (!Array.isArray(orderedIds)) return { ok: false, reason: "invalid_order" };
+  if (new Set(orderedIds).size !== orderedIds.length) return { ok: false, reason: "duplicate_ids" };
   const stored = readCategoriesForWrite(restaurantSlug);
-  if (!stored) return;
+  if (!stored) return { ok: false, reason: "storage_unavailable" };
+  const storedIdCount = new Map();
+  for (const c of stored) storedIdCount.set(c.id, (storedIdCount.get(c.id) || 0) + 1);
+  if (orderedIds.some((id) => storedIdCount.get(id) > 1)) return { ok: false, reason: "duplicate_stored_ids" };
   const categories = inDisplayOrder(stored);
-  const byId = Object.fromEntries(categories.map((c) => [c.id, c]));
+  const byId = new Map(categories.map((c) => [c.id, c]));
   const next = orderedIds
-    .filter((id) => byId[id])
-    .map((id, i) => (byId[id].sortOrder === i + 1 ? byId[id] : { ...byId[id], sortOrder: i + 1 }));
+    .filter((id) => byId.has(id))
+    .map((id, i) => {
+      const c = byId.get(id);
+      return c.sortOrder === i + 1 ? c : { ...c, sortOrder: i + 1 };
+    });
   // append any category ids missing from orderedIds (defensive), keeping their relative order
   const includedIds = new Set(orderedIds);
   const leftovers = categories.filter((c) => !includedIds.has(c.id));
   const list = [...next, ...leftovers];
-  if (list.length === stored.length && list.every((c, i) => c === stored[i])) return;
+  if (list.length === stored.length && list.every((c, i) => c === stored[i])) return { ok: true };
   saveCategories(restaurantSlug, list);
+  return { ok: true };
 }
 
 /**

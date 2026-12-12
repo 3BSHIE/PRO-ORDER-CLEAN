@@ -6,7 +6,10 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test:products": "node tests/regression/product-write-isolation.harness.mjs",
+    "test:categories": "node tests/regression/category-write-isolation.harness.mjs",
+    "test:integrity": "node tests/regression/run-integrity.mjs"
   },
   "dependencies": {
     "html2canvas": "^1.4.1",
