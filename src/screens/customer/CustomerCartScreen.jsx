@@ -26,6 +26,7 @@ import { validateItemSelections } from "../../lib/choiceRules.js";
 import { getMenuItems, getCategories } from "../../lib/menuData.js";
 import { validateCart, CART_ISSUE } from "../../lib/cartValidation.js";
 import { useImageAssetSrc } from "../../lib/imageAssets.js";
+import { productMonogram } from "./components/ProductCard.jsx";
 import { prefersReducedMotion } from "../../lib/motion.js";
 import { createCustomerOrder, getOrderById } from "../../lib/customerOrders.js";
 import { getEstimatedPrepMinutes } from "../../lib/prepTimeData.js";
@@ -917,12 +918,12 @@ function CartLineIssue({ result, onRemove, onAcceptPrice, onEdit }) {
 
 function CartLineCard({ line, restaurantSlug, validation, onQuantityChange, onRemove, onAcceptPrice, onEdit, leaving = false }) {
   const [imgErr, setImgErr] = useState(false);
-  const { categories } = useMenuData(restaurantSlug);
-  const category = categories.find((c) => c.id === line.categoryId);
-  const emoji = category?.emoji || "🍽️";
   /* Phase 115.0 — see ItemImage: a hosted URL passes through, an uploaded
      reference is read from this device, and anything that cannot be
-     resolved falls through to the category emoji this card already used. */
+     resolved falls through to a placeholder. Phase 127.0 — that placeholder
+     is the product's monogram (the menu card's own fallback); it was the
+     category emoji, which is discontinued. The category lookup that only
+     fed the emoji went with it. */
   const imageSrc = useImageAssetSrc(line.imageUrl);
   const useImg = !!imageSrc && !imgErr;
   const { t } = useLanguage();
@@ -955,8 +956,8 @@ function CartLineCard({ line, restaurantSlug, validation, onQuantityChange, onRe
               onError={() => setImgErr(true)}
             />
           ) : (
-            <div className="cart-line__emoji-wrap">
-              <span className="cart-line__emoji">{emoji}</span>
+            <div className="item-card__mono-wrap cart-line__mono-wrap" aria-hidden="true">
+              <span className="item-card__mono cart-line__mono">{productMonogram(line.name)}</span>
             </div>
           )}
         </div>

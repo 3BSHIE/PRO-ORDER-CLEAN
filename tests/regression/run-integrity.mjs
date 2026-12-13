@@ -13,6 +13,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const SUITES = [
   ["Product write isolation", "product-write-isolation.harness.mjs"],
   ["Category write isolation", "category-write-isolation.harness.mjs"],
+  ["Category availability and arrangement", "category-availability.harness.mjs"],
 ];
 
 const results = SUITES.map(([name, file]) => {

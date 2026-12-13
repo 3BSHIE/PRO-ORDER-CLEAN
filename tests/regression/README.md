@@ -1,29 +1,34 @@
 # Data-integrity regression suites
 
-Two suites that protect how PRO-ORDER **writes** its menu to storage. They
-exist because the read side normalizes and sorts data for screens, and
+Three suites that protect how PRO-ORDER **writes** its menu to storage and
+how it decides, from that data, what a category's availability is. The first
+two exist because the read side normalizes and sorts data for screens, and
 several writers once saved that normalized view back, quietly rewriting
-records nobody had touched.
+records nobody had touched. The third (Phase 127.0) guards the single
+category availability control, the Temporary Schedule Override, and the
+Categories grid's drag-and-drop and Special slot payloads.
 
 | Suite | File | Protects |
 |---|---|---|
 | Product write isolation (Phase 126.1e) | `product-write-isolation.harness.mjs` | `createMenuItem`, `updateMenuItem`, `deleteMenuItem` and the availability toggles |
 | Category write isolation (Phase 126.2, 126.2a) | `category-write-isolation.harness.mjs` | `createCategory`, `updateCategory`, `deleteCategory`, `checkCategoryDelete`, `reorderCategories`, `moveCategory`, `setCategoryVisible`, Special Category rules |
+| Category availability and arrangement (Phase 127.0) | `category-availability.harness.mjs` | the shared evaluator in `categoryVisibility.js` (catalog → manual → override → schedule, boundaries, overnight, timezones, DST, expiry), `changeCategoryAvailability` (Scenarios A, B, C; Admin vs Cashier), schedule edits ending an override, `arrangeCategories`, the grid payload builders in `categoryArrangement.js`, and the Phase 127.0 Category Editor payload |
 
 ## Running
 
 From the repository root, after `npm install`:
 
 ```bash
-npm run test:products     # product suite only
-npm run test:categories   # category suite only
-npm run test:integrity    # both suites; fails if either fails
+npm run test:products       # product suite only
+npm run test:categories     # category suite only
+npm run test:availability   # availability / arrangement suite only
+npm run test:integrity      # every suite; fails if any fails
 ```
 
 `test:integrity` runs every suite even after one fails, then prints a
 summary, so one run shows every broken check.
 
-Each suite can also be run directly. Both accept two options:
+Each suite can also be run directly. All accept two options:
 
 ```bash
 node tests/regression/category-write-isolation.harness.mjs [--root <dir>] [--outcomes <file>]
@@ -51,6 +56,18 @@ imports) as plain ES modules. Nothing is transpiled, mocked or copied.
   shapes: legacy string names, missing optional fields, unknown extra
   fields, Arabic-only and English-only names, ids out of display order.
 - Nothing is written to disk unless `--outcomes` is given.
+- Storage can be made full. The availability suite's stand-in has a `full`
+  flag: reads still work and every `setItem` throws a quota error, the way a
+  browser does when storage is exhausted. Section `WF` uses it to check that
+  every category write reports `write_failed` (or, for the editor's create
+  and update, returns no saved category) and leaves storage byte-identical,
+  so the Admin screen can say the change was not saved instead of
+  announcing a success.
+- Clocks are fixed. The availability suite never waits for real time: every
+  verdict is computed at an explicit instant, and the process runs in a
+  device timezone (`Pacific/Kiritimati`, UTC+14) deliberately far from the
+  restaurant's (`Asia/Amman`), so any accidental use of device time fails a
+  check.
 
 ## Results and failures
 
@@ -66,7 +83,14 @@ Expected baseline:
 | Suite | Scenarios | Checks |
 |---|---|---|
 | Product write isolation | 11 | 149 / 149 |
-| Category write isolation | 49 | 345 / 345 |
+| Category write isolation | 49 | 346 / 346 |
+| Category availability and arrangement | 39 | 356 / 356 |
+
+Phase 127.0 changed one category check, transparently: `C2` asserted that a
+blank emoji defaulted to "🍽️". The owner discontinued category emoji, so
+`createCategory` no longer invents one; `C2` now asserts that none is
+invented, and a new `C1` check asserts that an emoji passed explicitly by a
+legacy caller is still stored as given. The comment at `C2` records this.
 
 ## How the comparisons work
 
@@ -106,7 +130,9 @@ Run `npm run test:integrity` before committing any change that touches:
 4. Assert on raw data with the suite's existing helpers instead of writing
    new comparison logic: `assertUntouched` and `assertNoWrite` in both
    suites; `assertOneEvent` and `assertNothingElseWritten` in the category
-   suite; `assertOtherRestaurantAndOrders` in the product suite.
+   suite; `assertOtherRestaurantAndOrders` in the product suite; `press`,
+   `assertOthersUntouched` and `assertNothingElse` in the availability
+   suite.
 5. When the scenario guards against a specific defect, confirm it fails
    against a source tree that still has that defect (`--root`), then passes
    against the fix. Never weaken or delete an existing check to make a new

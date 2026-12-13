@@ -332,12 +332,32 @@ export function validateCustomizationPrices(choices, paidAddOns) {
   };
 }
 
-export default function AdminMenuItemsScreen({ restaurant, session, onSignOut, onNavigate }) {
+export default function AdminMenuItemsScreen({ restaurant, session, onSignOut, onNavigate, initialCategoryFilter = null }) {
   const { categories, items, customLabels } = useMenuData(restaurant.slug);
   const { t, language } = useLanguage();
 
   const [searchQuery, setSearchQuery] = useState("");
-  const [categoryFilter, setCategoryFilter] = useState("all");
+  /* Phase 127.0 — a Categories card's product count opens this screen with
+     its category already chosen, by id (names can repeat and are
+     translated). It is the same categoryFilter the chips drive, so nothing
+     about filtering or editing is different; an id that no longer names a
+     category falls back to All items. */
+  const [categoryFilter, setCategoryFilter] = useState(() =>
+    initialCategoryFilter && categories.some((c) => c.id === initialCategoryFilter) ? initialCategoryFilter : "all"
+  );
+  /* …and if the category disappears while it is selected (deleted in
+     another tab, then picked up on focus), the screen does not sit on an
+     empty filter with no chip to explain it. */
+  useEffect(() => {
+    if (categoryFilter !== "all" && !categories.some((c) => c.id === categoryFilter)) setCategoryFilter("all");
+  }, [categories, categoryFilter]);
+  /* The chip strip scrolls sideways; bring the pre-selected chip into view. */
+  const catStripRef = useRef(null);
+  useEffect(() => {
+    if (!initialCategoryFilter) return;
+    const chip = catStripRef.current?.querySelector(".mmg-cat--active");
+    chip?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [initialCategoryFilter]);
   const [editingItem, setEditingItem] = useState(null); // item object, or {} for "new"
   const [pendingDelete, setPendingDelete] = useState(null);
   const [toastVisible, setToastVisible] = useState(false);
@@ -535,6 +555,7 @@ export default function AdminMenuItemsScreen({ restaurant, session, onSignOut, o
           products themselves off a phone screen. */}
       {categories.length > 0 && (
         <div
+          ref={catStripRef}
           className="mmg-cats anim-rise"
           role="group"
           aria-label={t("admin.filterByCategory", "Filter by category")}
@@ -556,10 +577,6 @@ export default function AdminMenuItemsScreen({ restaurant, session, onSignOut, o
               aria-pressed={categoryFilter === c.id}
               onClick={() => setCategoryFilter(c.id)}
             >
-              {/* The emoji is the category's own approved mark, and it is
-                  decoration beside the name it belongs to — hidden from
-                  assistive technology so the chip announces one label. */}
-              <span className="mmg-cat__emoji" aria-hidden="true">{c.emoji}</span>
               <span className="mmg-cat__label">{getLocalizedText(c.name, language)}</span>
               <span className="mmg-cat__count">{categoryCounts.get(c.id) || 0}</span>
             </button>
@@ -817,13 +834,14 @@ export default function AdminMenuItemsScreen({ restaurant, session, onSignOut, o
 
    This is the same guard RestaurantIdentity and CustomerLoadingScreen
    already use — a safe-source check plus a failed-url latch — so no new
-   technique is introduced. The fallback is the EXISTING category emoji, not a new
-   placeholder (§25 rules out introducing one).
+   technique is introduced. The fallback was the category emoji until Phase
+   127.0 discontinued category emoji; it is now the product's own monogram,
+   the fallback the guest menu already uses for a product with no picture.
 
    The latch stores the URL rather than a boolean so that editing an item to
    a new image retries instead of staying stuck on the fallback. Nothing
    about upload or image storage changes; this is render-time only. */
-function ProductThumb({ item, categories, language }) {
+function ProductThumb({ item, language }) {
   const [failedUrl, setFailedUrl] = useState(null);
   /* Phase 115.0 — the stored field may now be an "asset:<id>" reference to
      an uploaded image rather than a hosted URL. Resolving it here, through
@@ -847,8 +865,8 @@ function ProductThumb({ item, categories, language }) {
      the fixed ratio mean every card in a row crops identically whatever the
      uploaded file's own proportions are.
 
-     The fallback is still the EXISTING category emoji — §25 rules out
-     introducing a placeholder — now at a size the panel can carry, and
+     Phase 127.0 — the fallback is the product's monogram (productMonogram,
+     as on the guest menu) instead of the discontinued category emoji,
      hidden from assistive technology: it is decoration beside the product
      name two lines below, not a description of the dish. */
   return (
@@ -862,8 +880,8 @@ function ProductThumb({ item, categories, language }) {
           onError={() => setFailedUrl(url)}
         />
       ) : (
-        <span className="mmg-card__emoji" aria-hidden="true">
-          {categories.find((c) => c.id === item.categoryId)?.emoji || "🍽️"}
+        <span className="mmg-card__mono" aria-hidden="true">
+          {productMonogram(getLocalizedText(item.name, language))}
         </span>
       )}
     </div>
@@ -1414,10 +1432,6 @@ function ZaatarKnowledgeField({ value, onChange }) {
 const CATEGORY_LABEL_ID = "mm-product-category-label";
 const CATEGORY_LIST_MAX = 300;
 
-function categoryEmoji(c) {
-  return typeof c?.emoji === "string" ? c.emoji.trim() : "";
-}
-
 function CategoryStepper({ categories, value, onChange }) {
   const { t, language } = useLanguage();
   const listId = useId();
@@ -1432,7 +1446,6 @@ function CategoryStepper({ categories, value, onChange }) {
   const current = index >= 0 ? categories[index] : null;
   const canPrev = index > 0;
   const canNext = count > 0 && index < count - 1;
-  const emoji = categoryEmoji(current);
   const name = current
     ? getLocalizedText(current.name, language)
     : count === 0
@@ -1510,7 +1523,6 @@ function CategoryStepper({ categories, value, onChange }) {
         onKeyDown={onTriggerKeyDown}
       >
         <span key={value || "none"} id={valueId} className="mm-catnav__value" data-motion={motion}>
-          {emoji && <span className="mm-catnav__emoji" aria-hidden="true">{emoji}</span>}
           <bdi className="mm-catnav__name">{name}</bdi>
         </span>
         {count > 0 && <ChevronDown className="mm-catnav__caret" size={13} strokeWidth={2} aria-hidden="true" />}
@@ -1745,7 +1757,6 @@ function CategoryListPopover({ id, categories, value, anchorRef, triggerRef, onP
       >
         {categories.map((c, i) => {
           const selected = c.id === value;
-          const mark = categoryEmoji(c);
           return (
             <li
               key={c.id}
@@ -1758,7 +1769,6 @@ function CategoryListPopover({ id, categories, value, anchorRef, triggerRef, onP
               onMouseMove={() => { if (i !== active) setActive(i); }}
               onClick={() => onPick(c.id)}
             >
-              <span className="mm-catpop__emoji" aria-hidden="true">{mark}</span>
               <bdi className="mm-catpop__name">{getLocalizedText(c.name, language)}</bdi>
               {selected && <Check className="mm-catpop__check" size={15} strokeWidth={2.2} aria-hidden="true" />}
             </li>

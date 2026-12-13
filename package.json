@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "test:products": "node tests/regression/product-write-isolation.harness.mjs",
     "test:categories": "node tests/regression/category-write-isolation.harness.mjs",
+    "test:availability": "node tests/regression/category-availability.harness.mjs",
     "test:integrity": "node tests/regression/run-integrity.mjs"
   },
   "dependencies": {

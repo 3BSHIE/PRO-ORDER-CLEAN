@@ -92,6 +92,33 @@ export function formatTimeOfDay(value, language) {
 }
 
 /**
+ * A restaurant wall-clock time — "8:00 AM" / "8:00 ص" — from minutes since
+ * midnight (Phase 127.0, the category card's "Opens at" / "Closes at").
+ *
+ * The minutes are already the RESTAURANT's clock (categoryVisibility.js works
+ * them out in the restaurant timezone), so they are spelled through UTC on a
+ * fixed date: nothing here may shift them into the device's timezone. The
+ * same trick formatHourRange below uses.
+ *
+ * @param {number} minutes 0–1439
+ * @param {"en"|"ar"} language
+ * @returns {string} "" for anything that is not a time
+ */
+export function formatWallClock(minutes, language) {
+  if (!Number.isFinite(minutes)) return "";
+  const m = ((Math.round(minutes) % 1440) + 1440) % 1440;
+  try {
+    return new Date(Date.UTC(2000, 0, 1, 0, m)).toLocaleString(dateLocale(language), {
+      hour: "numeric",
+      minute: "2-digit",
+      timeZone: "UTC",
+    });
+  } catch {
+    return "";
+  }
+}
+
+/**
  * One clock hour as the range it covers — "8 – 9 PM" / "8–9 م".
  *
  * Phase 111.0, for Peak Times. An hour bucket labelled "8 PM" is ambiguous

@@ -42,7 +42,8 @@ export function GroupedView({ items, categories, onOpen, customLabels }) {
           >
             <div className="menu-cat-section__header">
               <h2 className="menu-cat-section__title">
-                {cat.emoji} {getLocalizedText(cat.name, language)}
+                {/* Phase 127.0 — no category emoji before the heading. */}
+                {getLocalizedText(cat.name, language)}
               </h2>
               <span className="menu-cat-section__count">
                 {formatItemCount(t, catItems.length)}

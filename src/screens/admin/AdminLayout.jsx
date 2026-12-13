@@ -329,8 +329,12 @@ export default function AdminLayout({
           The 1320px cap that keeps prose and settings readable is, on that one
           page, the thing holding the grid at three columns on a 1920px screen.
           So the cap is relaxed for Menu alone: every other Admin page keeps
-          1320px, and the sidebar's 228px is untouched either way. */}
-      <div className={`ad-shell ${activeKey === "menu" ? "ad-shell--wide" : ""}`}>
+          1320px, and the sidebar's 228px is untouched either way.
+
+          Phase 127.0 — Categories became the second such page: a grid of
+          wide category cards that reaches three columns only with this
+          width. Still only these two; every other page keeps 1320px. */}
+      <div className={`ad-shell ${activeKey === "menu" || activeKey === "categories" ? "ad-shell--wide" : ""}`}>
         <aside className="ad-sidebar">
           {/* §5 — the venue being managed, from the same live settings source
               the header used to read, so a rename still lands here with no

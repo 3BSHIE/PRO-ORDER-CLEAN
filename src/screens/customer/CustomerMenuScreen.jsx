@@ -46,6 +46,8 @@ import { useSettingsData } from "../../lib/useSettingsData.js";
 import { usePrepTime } from "../../lib/usePrepTime.js";
 import { useAcceptingOrders } from "../../lib/useAcceptingOrders.js";
 import { isCategoryVisibleNow } from "../../lib/categoryVisibility.js";
+import { useImageAssetSrc } from "../../lib/imageAssets.js";
+import { isSafeImageSrc } from "../../lib/safeImage.js";
 import { fmtPrice } from "../../lib/format.js";
 import { buildCartLine } from "../../lib/cartLine.js";
 import { restaurantDisplayName } from "../../lib/restaurantName.js";
@@ -617,8 +619,8 @@ function MenuShell({ restaurant, table, session, onBackToAccess, onViewCart, onV
   }, [categories, isSearching, activeCategory]);
 
   /* Phase 43 — both counted labels go through the shared formatters so each
-     language picks its own shape. The category branch is untouched: emoji and
-     name are Admin-entered content, not UI copy. */
+     language picks its own shape. The category branch is untouched: the
+     name is Admin-entered content, not UI copy. */
   const sectionTitle = isSearching
     ? formatResultCount(t, filteredItems.length, searchQuery.trim())
     : t("customer.menuWord", "Menu");
@@ -1118,10 +1120,15 @@ function MenuShell({ restaurant, table, session, onBackToAccess, onViewCart, onV
         <div ref={headerSentinelRef} className="menu-header-sentinel" aria-hidden="true" />
 
         {/* ── Category navigation (Phase 99.0 §7) ───────────────────────
-            The emoji is still Admin-entered restaurant content, now in a
-            fixed-width slot so a wide grapheme cannot set the column width.
-            It is hidden while searching because there are no sections to
-            navigate to — the results list has replaced them. */}
+            Hidden while searching because there are no sections to navigate
+            to — the results list has replaced them.
+
+            Phase 127.0 (experimental, pending the owner's visual approval) —
+            category emoji is discontinued, so the glyph above each name is
+            gone. A category with a picture shows it as a quiet cover behind
+            its name instead (CategoryNavChip); one without keeps the plain
+            themed tab. Same buttons, same classes for selected and Special,
+            same jump behaviour. */}
         {!isSearching && categories.length > 0 && (
           <nav
             ref={catNavRef}
@@ -1129,35 +1136,15 @@ function MenuShell({ restaurant, table, session, onBackToAccess, onViewCart, onV
             aria-label={t("customer.menuWord", "Menu")}
           >
             <div className="menu-cats__track">
-              {categories.map((cat) => {
-                const emoji = typeof cat.emoji === "string" ? cat.emoji.trim() : "";
-                const isActive = activeCategory === cat.id;
-                return (
-                  <button
-                    key={cat.id}
-                    type="button"
-                    /* Phase 113.0 §11 — "special" and "selected" are two
-                       independent states, so they are two independent
-                       classes. A special chip reads as special while another
-                       category is selected, and reads as selected when it is
-                       the active one, without either state hiding the other. */
-                    className={[
-                      "menu-cats__item",
-                      isActive ? "menu-cats__item--active" : "",
-                      cat.isSpecial ? "menu-cats__item--special" : "",
-                    ].filter(Boolean).join(" ")}
-                    aria-current={isActive ? "true" : undefined}
-                    onClick={(e) => handleCategoryJump(cat.id, e.currentTarget)}
-                  >
-                    <span className="menu-cats__glyph" aria-hidden="true">
-                      {emoji || <UtensilsCrossed size={14} strokeWidth={1.9} />}
-                    </span>
-                    <span className="menu-cats__label">
-                      {getLocalizedText(cat.name, language)}
-                    </span>
-                  </button>
-                );
-              })}
+              {categories.map((cat) => (
+                <CategoryNavChip
+                  key={cat.id}
+                  cat={cat}
+                  isActive={activeCategory === cat.id}
+                  label={getLocalizedText(cat.name, language)}
+                  onJump={handleCategoryJump}
+                />
+              ))}
             </div>
           </nav>
         )}
@@ -1238,6 +1225,54 @@ function MenuShell({ restaurant, table, session, onBackToAccess, onViewCart, onV
  * motion — the global CSS rule collapses durations but cannot reach a
  * scroll behaviour passed in JS.
  */
+/* Phase 127.0 — one tab of the category strip (experimental cover
+   treatment, pending the owner's visual approval).
+
+   With a usable picture the tab carries it as a cover: the image fills the
+   tab, a theme-coloured veil sits over it, and the name is centred on top in
+   the theme's own ink, so the label reads the same on any photograph in
+   light and dark. The image is decoration — the button's name is the
+   category name — so it is empty-alt and hidden. A picture that fails to
+   load (or an uploaded one not on this device) simply leaves the plain
+   themed tab: no broken-image glyph, no emoji.
+
+   Phase 113.0 §11 — "special" and "selected" stay two independent classes,
+   so a Special tab reads as Special while another is selected and as
+   selected when it is the active one. */
+function CategoryNavChip({ cat, isActive, label, onJump }) {
+  const resolved = useImageAssetSrc(cat.imageUrl || null);
+  const src = isSafeImageSrc(resolved) ? resolved : null;
+  const [failedSrc, setFailedSrc] = useState(null);
+  const cover = Boolean(src) && failedSrc !== src;
+  return (
+    <button
+      type="button"
+      className={[
+        "menu-cats__item",
+        isActive ? "menu-cats__item--active" : "",
+        cat.isSpecial ? "menu-cats__item--special" : "",
+        cover ? "menu-cats__item--cover" : "",
+      ].filter(Boolean).join(" ")}
+      aria-current={isActive ? "true" : undefined}
+      onClick={(e) => onJump(cat.id, e.currentTarget)}
+    >
+      {cover && (
+        <img
+          className="menu-cats__cover"
+          src={src}
+          alt=""
+          aria-hidden="true"
+          loading="lazy"
+          decoding="async"
+          draggable="false"
+          onError={() => setFailedSrc(src)}
+        />
+      )}
+      <span className="menu-cats__label">{label}</span>
+    </button>
+  );
+}
+
 function revealChip(el) {
   if (!el?.scrollIntoView) return;
   let smooth = true;

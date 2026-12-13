@@ -552,15 +552,6 @@ button{font-family:var(--font-body)}
 /* Zero-height, zero-paint: the line the collapse observer watches (§20). */
 .menu-header-sentinel{height:0;margin:0;padding:0}
 
-/* Phase 113.0 — the Admin list's marker. A word, not a badge: the badge
-   column beside it is availability, and two badges would compete. */
-.mm-cat-row__special{
-  display:inline-block;margin-inline-start:8px;
-  font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;
-  color:var(--gold-ink);background:var(--gold-soft);
-  border:1px solid var(--gold-line);border-radius:999px;padding:1px 7px;
-  vertical-align:middle}
-
 /* ── §16/§17 — the compact identity bar ──────────────────────────────────
    FIXED, not sticky, and that is the whole reason the page never jumps: it
    is outside the flow, so it can appear and disappear without changing the
@@ -764,19 +755,17 @@ button{font-family:var(--font-body)}
 .menu-cats__track::-webkit-scrollbar{display:none}
 .menu-cats__item{
   display:inline-flex;flex-direction:column;align-items:center;gap:2px;
+  /* Phase 127.0 — the 18px glyph row above the name is gone (category emoji
+     discontinued). The tab keeps the height it had — 18px glyph + 2px gap +
+     one 1.25 line + 12px padding + the 2px indicator — so the sticky strip
+     and everything measured against it stay exactly where they were. */
+  justify-content:center;min-height:calc(34px + 1.25em);
   flex:none;padding:5px 10px 7px;
   background:none;border:none;border-bottom:2px solid transparent;
   color:var(--text-3);cursor:pointer;
   font-family:var(--font-body);font-size:11px;font-weight:600;
   letter-spacing:.01em;white-space:nowrap;line-height:1.25;
   transition:color .16s var(--ease),border-color .16s var(--ease)}
-/* A FIXED glyph slot. An emoji's advance width varies wildly — a flag or a
-   ZWJ sequence like a cook is far wider than a plate — and without a fixed
-   box each column would set its own width and the row would look ragged. */
-.menu-cats__glyph{
-  width:20px;height:18px;display:grid;place-items:center;
-  font-size:15px;line-height:1;overflow:hidden}
-.menu-cats__glyph svg{color:var(--text-3);opacity:.85}
 /* A merchant can write a very long category name. Unclamped it produced a
    361px entry that swallowed the strip, so the label truncates here while the
    section heading below still shows the name in full. */
@@ -784,7 +773,6 @@ button{font-family:var(--font-body)}
   max-width:104px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .menu-cats__item:hover{color:var(--text-2)}
 .menu-cats__item--active{color:var(--gold-ink);border-bottom-color:var(--gold)}
-.menu-cats__item--active .menu-cats__glyph svg{color:var(--gold-ink);opacity:1}
 .menu-cats__item:focus-visible{
   outline:2px solid var(--gold);outline-offset:-2px;border-radius:8px}
 
@@ -1290,10 +1278,10 @@ button{font-family:var(--font-body)}
   background:var(--surface-3);border-radius:var(--r-xl) var(--r-xl) 0 0;
   flex-shrink:0}
 .item-modal__img{width:100%;height:100%;object-fit:cover;display:block}
-.item-modal__emoji-wrap{
-  width:100%;height:100%;display:flex;align-items:center;justify-content:center;
-  background:linear-gradient(160deg,var(--surface-2),var(--surface-3))}
-.item-modal__emoji{font-size:64px;line-height:1;filter:drop-shadow(0 4px 10px rgba(0,0,0,.4))}
+/* Phase 127.0 — the no-picture fallback is the product monogram
+   (.item-card__mono, as on the card), at the sheet's size. */
+.item-modal__mono{font-size:clamp(40px,11vw,56px)}
+.item-modal__mono-wrap::after{width:36px;bottom:30%}
 .item-modal__oos-badge{
   position:absolute;bottom:12px;left:14px;
   background:rgba(10,10,11,.8);backdrop-filter:blur(4px);
@@ -1570,8 +1558,9 @@ button{font-family:var(--font-body)}
   width:64px;height:64px;flex:none;border-radius:var(--r-md);overflow:hidden;
   background:var(--surface-3);display:flex;align-items:center;justify-content:center}
 .cart-line__img{width:100%;height:100%;object-fit:cover;display:block}
-.cart-line__emoji-wrap{width:100%;height:100%;display:flex;align-items:center;justify-content:center}
-.cart-line__emoji{font-size:26px;line-height:1}
+/* Phase 127.0 — monogram fallback, sized for the 64px thumbnail. */
+.cart-line__mono{font-size:17px}
+.cart-line__mono-wrap::after{width:14px;bottom:22%}
 .cart-line__info{flex:1;min-width:0}
 .cart-line__head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
 .cart-line__name{font-size:14.5px;font-weight:600;color:var(--text-1);margin:0;line-height:1.35}
@@ -2784,66 +2773,16 @@ button{font-family:var(--font-body)}
   font-family:var(--font-body);font-size:13px;cursor:pointer}
 .mm-select--full{width:100%;height:44px}
 
-/* ── Category rows ────────────────────────────────────────────────────────── */
+/* ── Stacked lists (Tables & Access) and the reorder buttons (Menu editor) ──
+   Phase 127.0 — the Categories rows that used to live here became the
+   Categories grid (.cg-*, end of file); these two shared rules stay. */
 .mm-cat-list{display:flex;flex-direction:column;gap:10px}
-.mm-cat-row{
-  display:flex;align-items:center;gap:14px;padding:14px 16px}
-.mm-cat-row__reorder{display:flex;flex-direction:column;gap:2px;flex:none}
 .mm-reorder-btn{
   width:26px;height:22px;display:grid;place-items:center;border-radius:6px;
   background:transparent;border:1px solid var(--border);color:var(--text-2);
   cursor:pointer;transition:background .15s,color .15s}
 .mm-reorder-btn:hover:not(:disabled){background:var(--surface-3);color:var(--text-1)}
 .mm-reorder-btn:disabled{opacity:.3;cursor:default}
-.mm-cat-row__emoji{font-size:26px;flex:none;width:36px;text-align:center}
-.mm-cat-row__info{flex:1;min-width:0}
-.mm-cat-row__name{font-family:var(--font-display);font-size:16px;font-weight:600;
-  color:var(--text-1);margin:0 0 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.mm-cat-row__meta{font-size:12px;color:var(--text-3);margin:0}
-.mm-cat-row__actions{display:flex;gap:6px;flex:none}
-
-/* ══ Phase 104.0 — Categories compact polish ═════════════════════════════
-
-   Three refinements, nothing else. Everything below is scoped to
-   .mm-cat-row, which only this page uses: .mm-reorder-btn is shared with
-   the Menu item editor and .mm-cat-list with Tables & Access, so neither
-   base rule is touched and no other page can be reached from here.
-
-   §4/§5 — the two separate bordered buttons become ONE control. The markup
-   already wrapped them in .mm-cat-row__reorder, so the housing moves to the
-   wrapper and the buttons give up their own borders and radius; a single
-   hairline between them keeps Up and Down readable as two distinct targets.
-
-   Each target also gets BIGGER while the control gets shorter: 26x22 becomes
-   36x22, a 38% larger click area, because the control widens to 36px even as
-   the row tightens. Nothing is traded away for the density. */
-.mm-cat-row__reorder{
-  gap:0;width:36px;overflow:hidden;
-  border:1px solid var(--border);border-radius:var(--r-sm)}
-.mm-cat-row .mm-reorder-btn{
-  width:100%;height:22px;border:none;border-radius:0;
-  transition:background-color .14s var(--ease),color .14s var(--ease)}
-/* The divider between the two targets, not an outline around each. */
-.mm-cat-row .mm-reorder-btn + .mm-reorder-btn{
-  border-top:1px solid var(--border)}
-/* §6 — a calm disabled state: lower contrast, no hover warmth, no pointer.
-   The arrow stays visible so the reorder structure is still legible. */
-.mm-cat-row .mm-reorder-btn:disabled{opacity:.28;background:none}
-
-/* §8/§9 — availability becomes secondary to the category name. The shared
-   .badge is 10.5px uppercase with .09em tracking, which read louder than
-   the name beside it; here it drops the uppercase and tightens. Semantics,
-   tones and the dot are the shared component's and are untouched. */
-.mm-cat-row .badge{
-  padding:3px 9px;font-size:10px;font-weight:600;
-  letter-spacing:.01em;text-transform:none}
-
-/* §12 — the row was 76px and its height was set by the reorder control, so
-   shortening that plus trimming the block padding is what moves it. 14px to
-   10px lands it at ~66px, a 13% reduction, inside the requested 10–15%
-   without touching the emoji, the name, the item count or the 32px Edit and
-   Delete targets. */
-.mm-cat-row{padding-block:10px}
 
 .mm-icon-btn{
   width:32px;height:32px;display:grid;place-items:center;border-radius:9px;
@@ -3959,10 +3898,6 @@ button{font-family:var(--font-body)}
 .cv-toggle:active{transform:scale(.96)}
 .cv-toggle--on{
   background:var(--ready-soft);border-color:rgba(63,214,143,.4);color:var(--ready)}
-
-/* Schedule shown beside the item count in the Admin category list */
-.mm-cat-row__schedule{direction:ltr;unicode-bidi:isolate;
-  font-variant-numeric:tabular-nums}
 
 /* ── Admin: Kitchen Alerts card ───────────────────────────────────────────── */
 .ka-volume{display:flex;align-items:center;gap:10px;color:var(--text-3)}
@@ -8629,63 +8564,6 @@ button{font-family:var(--font-body)}
    PHASE 91.3 — ADMIN NARROW-WIDTH OVERFLOW
    ═══════════════════════════════════════════════════════════════════════════ */
 
-/* ── §2/§7 — the Categories row is the ONLY document-level overflow ───────
-
-   Measured at a 320px layout viewport, English, before this rule:
-
-     .container--admin content   280px  (320 − 20 − 20)
-     .mm-cat-row content box     248px  (280 − 16 − 16 padding)
-     children demanded           286.9px:
-       .mm-cat-row__reorder       26.0  flex:none
-       .mm-cat-row__emoji         36.0  flex:none
-       .mm-cat-row__info           0.0  flex:1 1 0% — collapsed to NOTHING
-       CategoryStateBadge         98.9  shrinkable, but min-width:auto floors
-                                        it at its own min-content
-       .mm-cat-row__actions       70.0  flex:none
-       4 × 14px gap               56.0
-     document scrollWidth        324px → 4px of page-level overflow
-
-   Two separate faults, one cause — a nowrap row whose fixed parts alone
-   exceed the space:
-
-   1. The 4px page overflow, contributed by .mm-cat-row__actions ending at
-      323.9px. Only English overflows: the Arabic badge is 58px against
-      English's 98.9px, and that 40.9px is what absorbs the overshoot. Fixing
-      only the English case would leave the row one translation away from
-      breaking again, so the fix is width-driven, not language-driven.
-
-   2. Worse than the overflow, and invisible in a scrollWidth check: the row
-      squeezes .mm-cat-row__info to 0px at 320, 360 AND 390. The category NAME
-      — the one thing identifying which row you are looking at — is gone on
-      every phone, while the reorder arrows, the emoji and the icon buttons
-      all keep their full size. §16 forbids removing information to make a
-      layout fit; this was doing exactly that, silently.
-
-   Wrapping fixes both: the name gets a real width back, and the parts that
-   used to push past the viewport move to a second line instead.
-
-   WHY 60% AND NOT A PIXEL BASIS — flex wrapping is decided on each item's
-   hypothetical main size, so a content-based basis (flex:1 1 auto) would wrap
-   or not wrap depending on how long a category happens to be named, giving
-   "Starters" a different layout from "Cold Mezze & Appetizers". A percentage
-   basis is resolved against the line, so the split is identical for every row
-   at every width in this range:
-
-     line 1   26 + 36 + 60% + 2 gaps  = 238.8 ≤ 248  ✓ (info then grows to 158)
-     + badge  +14 + 98.9              = 351.7 > 248  → badge wraps
-     line 2   98.9 + 14 + 70          = 182.9 ≤ 248  ✓
-
-   520px is measured, not picked: a single line only gives the name a usable
-   width (≥120px) from about 511px up — below that the name is being starved
-   whether or not the page overflows. */
-@media (max-width:520px){
-  .mm-cat-row{flex-wrap:wrap;row-gap:10px}
-  .mm-cat-row__info{flex:1 1 60%}
-  /* Logical, so line 2 reads badge-then-actions in English and
-     badge-then-actions mirrored in Arabic, with no physical-side override. */
-  .mm-cat-row__actions{margin-inline-start:auto}
-}
-
 /* ── §15/§7 — the Dashboard order row could not shrink ────────────────────
 
    .ad-order__top is a nowrap flex row: an identity block on one side, the
@@ -12171,8 +12049,7 @@ button{font-family:var(--font-body)}
    Box only. Icon size, stroke, colour, border, radius, background, hover,
    press, focus and the danger treatment are all inherited unchanged — this is
    an alignment, not a restyle. */
-.mm-item-row__actions .mm-icon-btn,
-.mm-cat-row__actions .mm-icon-btn{width:36px;height:36px}
+.mm-item-row__actions .mm-icon-btn{width:36px;height:36px}
 
 /* ── B — Settings form selects join the form-field radius family ─────────
 
@@ -14568,11 +14445,6 @@ button{font-family:var(--font-body)}
    light one, where it measures 6.96:1. It also puts the rule and the label
    on the same colour, which is the tidier of the two anyway. */
 .mmg-cat--active{color:var(--gold-ink);border-bottom-color:var(--gold-ink)}
-/* A FIXED glyph slot, as .menu-cats__glyph: emoji advance widths vary
-   wildly, and without it the labels in a row do not start at one rhythm. */
-.mmg-cat__emoji{
-  flex:none;width:18px;height:16px;display:grid;place-items:center;
-  font-size:14px;line-height:1;overflow:hidden}
 .mmg-cat__label{
   min-width:0;max-width:132px;
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -14687,14 +14559,13 @@ button{font-family:var(--font-body)}
     var(--surface-3);
   border-bottom:1px solid var(--border)}
 .mmg-card__img{width:100%;height:100%;object-fit:cover;display:block}
-/* The existing category emoji, at a size the panel can carry, and held back
-   so a no-image card never out-shouts the cards that have a photograph. */
-/* Sized against the CARD, not the window: a fixed 46px that looked right on
-   a 280px phone card was a dot in the middle of a 331px desktop panel. 21cqw
-   holds the same proportion at every card width — 59px at 280, 70px at 331 —
-   and the glyph is held back so a card with no photograph never out-shouts
-   the ones that have one. */
-.mmg-card__emoji{font-size:21cqw;line-height:1;opacity:.5}
+/* Phase 127.0 — the no-photograph fallback is the product's monogram (it was
+   the discontinued category emoji). Sized against the CARD, as the emoji
+   was, and held back so a card with no photograph never out-shouts the ones
+   that have one. */
+.mmg-card__mono{
+  font-family:var(--font-display);font-size:13cqw;font-weight:700;
+  letter-spacing:.08em;line-height:1;color:var(--text-3);opacity:.75}
 
 /* ── Availability, on the photograph ─────────────────────────────────────
 
@@ -15809,7 +15680,6 @@ button{font-family:var(--font-body)}
 .modal--editor .mm-catnav__current[aria-disabled="true"]{cursor:default;background:transparent}
 .modal--editor .mm-catnav__value{
   flex:0 1 auto;min-width:0;display:inline-flex;align-items:center;gap:8px}
-.modal--editor .mm-catnav__emoji{flex:none;font-size:17px;line-height:1}
 .modal--editor .mm-catnav__name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .modal--editor .mm-catnav__caret{flex:none;color:var(--text-3)}
 .modal--editor .mm-catnav--unset .mm-catnav__name{color:var(--text-3);font-weight:500}
@@ -15846,7 +15716,6 @@ button{font-family:var(--font-body)}
 .mm-catpop__opt[data-active="true"]{background:var(--surface-3)}
 .mm-catpop__list:focus-visible .mm-catpop__opt[data-active="true"]{box-shadow:inset 0 0 0 2px var(--gold)}
 .mm-catpop__opt[aria-selected="true"]{color:var(--gold-ink);font-weight:600}
-.mm-catpop__emoji{flex:none;width:22px;text-align:center;font-size:17px;line-height:1}
 .mm-catpop__name{flex:1 1 auto;min-width:0;padding-block:6px;overflow-wrap:anywhere}
 .mm-catpop__check{flex:none;color:var(--gold-ink)}
 
@@ -15958,3 +15827,366 @@ button{font-family:var(--font-body)}
      and size. */
   .modal--editor .mm-editor > .mm-sec:first-child{margin-top:0}
 }
+
+/* ══ Phase 127.0 — Categories Management: grid, availability, Special slot ══
+
+   The Categories page as a grid of WIDE cards (a horizontal composition, so
+   it never reads as the Menu page's product tiles). Columns follow the width
+   the content actually has, not the window — the container below is the
+   content column, so the 228px sidebar is already accounted for:
+
+     < 700px of content   1 column   (phones, and tablets in portrait at the
+                                      narrow end)
+     700–1239px           2 columns  (tablet landscape, 1024–1440 desktops)
+     ≥ 1240px             3 columns  (large desktops; never more)
+
+   AdminLayout gives this page the wide shell (1880px) for the same reason
+   Menu has it: at 1920 the 1320px cap is what held the grid at two. */
+.cg-head{
+  display:flex;align-items:flex-end;justify-content:space-between;
+  flex-wrap:wrap;gap:14px 24px}
+.cg-head__text{flex:1 1 300px;min-width:0}
+.cg-head > .btn{flex:none}
+
+.cg-wrap{container:cg / inline-size;padding-bottom:28px}
+.cg-grid{
+  position:relative;display:grid;gap:14px;
+  grid-template-columns:minmax(0,1fr)}
+@container cg (min-width:700px){
+  .cg-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@container cg (min-width:1240px){
+  .cg-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+
+/* ── The card ──────────────────────────────────────────────────────────
+   Two bands. The main band has a fixed minimum that already fits a
+   two-line name beside the 72px picture, and the foot band always has one
+   line, so every card in a row is the same height whatever it holds —
+   including whether a schedule line is there or not. position+z-index keep
+   cards above the drop indicator, which sits in the grid at z 0. */
+.cg-card{
+  position:relative;z-index:1;
+  display:flex;flex-direction:column;min-width:0;
+  container-type:inline-size;
+  background:linear-gradient(180deg,rgba(255,255,255,.02),transparent 40%),var(--surface-1);
+  border:1px solid var(--border);border-radius:var(--r-lg);
+  transition:border-color .18s var(--ease),box-shadow .18s var(--ease)}
+.cg-card__main{
+  flex:1 1 auto;display:flex;align-items:center;gap:12px;
+  min-height:100px;padding-block:12px;padding-inline:6px 12px}
+
+/* Handle and order number share one quiet column at the start edge. */
+.cg-card__order{
+  flex:none;align-self:stretch;width:34px;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+.cg-card__handle{
+  width:34px;height:44px;display:grid;place-items:center;
+  border:none;border-radius:10px;background:transparent;color:var(--text-3);
+  cursor:grab;touch-action:none;-webkit-user-select:none;user-select:none;
+  transition:color .15s var(--ease),background-color .15s var(--ease)}
+.cg-card__handle:focus-visible{outline:2px solid var(--gold);outline-offset:-2px}
+.cg-card__handle:active{cursor:grabbing}
+.cg-card__handle-space{width:34px;height:10px}
+.cg-card__num{
+  font-size:11px;font-weight:600;line-height:1;color:var(--text-3);
+  font-variant-numeric:tabular-nums;min-height:12px}
+.cg-card__num--star{color:var(--gold-ink);display:grid;place-items:center}
+.cg-card__num--star svg{fill:currentColor}
+
+.cg-thumb{
+  flex:none;width:72px;height:72px;border-radius:var(--r-md);overflow:hidden;
+  display:grid;place-items:center;
+  background:linear-gradient(135deg,rgba(255,255,255,.04),transparent 55%),var(--surface-2);
+  border:1px solid var(--border)}
+.cg-thumb__img{width:100%;height:100%;object-fit:cover;display:block}
+.cg-thumb__mono{
+  font-family:var(--font-display);font-size:20px;font-weight:700;
+  letter-spacing:.06em;line-height:1;color:var(--text-3)}
+
+.cg-card__text{
+  flex:1 1 auto;min-width:0;
+  display:flex;flex-direction:column;align-items:flex-start;gap:3px}
+.cg-card__eyebrow{
+  font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;
+  color:var(--gold-ink);line-height:1.3}
+/* The strongest thing on the card. */
+.cg-card__name{
+  margin:0;max-width:100%;
+  font-family:var(--font-display);font-size:17px;font-weight:600;line-height:1.28;
+  color:var(--text-1);overflow-wrap:anywhere;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+/* The count is a link to Menu Management, so it looks like one only as
+   much as it needs to: an arrow, and a tint on hover. Padded to a 32px
+   target and pulled back by the same amount so the text stays aligned
+   with the name above it. */
+.cg-card__count{
+  display:inline-flex;align-items:center;gap:4px;
+  min-height:32px;padding-inline:8px;margin-inline-start:-8px;
+  border:none;border-radius:8px;background:none;cursor:pointer;
+  color:var(--text-2);font:500 12.5px/1.2 var(--font-body);
+  transition:color .15s var(--ease),background-color .15s var(--ease)}
+.cg-card__count:focus-visible{outline:2px solid var(--gold);outline-offset:0}
+.cg-card__count-icon{flex:none;color:var(--text-3);transition:color .15s var(--ease)}
+[dir="rtl"] .cg-card__count-icon{transform:scaleX(-1)}
+
+.cg-card__tools{flex:none;display:flex;flex-direction:column;gap:6px}
+.cg-card__tool{width:36px;height:36px}
+
+/* ── Availability: one control, and the schedule line beside it ─────── */
+.cg-card__foot{
+  display:flex;align-items:center;gap:10px;min-width:0;
+  min-height:54px;padding:8px 12px;
+  border-top:1px solid var(--border)}
+.cg-avail{
+  position:relative;flex:none;
+  display:inline-flex;align-items:center;gap:8px;
+  min-height:36px;padding-inline:12px 14px;
+  border:1px solid;border-radius:999px;cursor:pointer;white-space:nowrap;
+  font:600 12.5px/1 var(--font-body);
+  transition:color .15s var(--ease),background-color .15s var(--ease),
+    border-color .15s var(--ease),transform .12s var(--ease)}
+/* A 44px-tall hit area without a 44px-tall pill. */
+.cg-avail::after{content:"";position:absolute;inset:-4px -2px}
+.cg-avail__dot{flex:none;width:8px;height:8px;border-radius:50%;background:currentColor}
+.cg-avail--on{
+  color:var(--ready);background:var(--ready-soft);
+  border-color:color-mix(in srgb,var(--ready) 40%,transparent)}
+/* Unavailable is restrained, not alarming: neutral ink, an open dot. */
+.cg-avail--off{
+  color:var(--text-2);background:var(--surface-2);border-color:var(--border-strong)}
+.cg-avail--off .cg-avail__dot{background:transparent;box-shadow:inset 0 0 0 1.5px currentColor}
+button.cg-avail:active{transform:scale(.97)}
+.cg-avail:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+.cg-avail--static{cursor:default}
+.cg-card__when{
+  flex:1 1 auto;min-width:0;
+  font-size:12px;line-height:1.3;color:var(--text-3);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  font-variant-numeric:tabular-nums}
+.cg-card__when--temp{color:var(--preparing)}
+
+/* Unavailable recedes, but stays readable — it is exactly the card someone
+   is looking for when turning a category back on. */
+.cg-card--off .cg-thumb{filter:saturate(.35);opacity:.78}
+.cg-card--off .cg-card__name{color:var(--text-2)}
+
+@media (hover:hover) and (pointer:fine){
+  .cg-card__handle:hover{color:var(--text-1);background:var(--surface-2)}
+  .cg-card__count:hover{color:var(--gold-ink);background:var(--gold-soft)}
+  .cg-card__count:hover .cg-card__count-icon{color:var(--gold-ink)}
+  .cg-avail--on:hover{border-color:var(--ready)}
+  .cg-avail--off:hover{color:var(--text-1);border-color:var(--gold-line)}
+}
+
+/* Narrow cards (a phone, or two columns on a small tablet): the picture
+   and the name give up a little so the name keeps its width. */
+@container (max-width:360px){
+  .cg-thumb{width:60px;height:60px}
+  .cg-card__main{gap:10px}
+  .cg-card__name{font-size:16px}
+}
+
+/* ── The Special slot: always the first cell ──────────────────────────
+   Filled, it holds the Special card, set apart by a warmer surface and a
+   gold hairline — the theme's own accent, no glow, no gradient sweep.
+   Empty, it is a dashed drop target of the same proportions. */
+.cg-slot{display:flex;min-width:0;border-radius:var(--r-lg)}
+.cg-slot > .cg-card{flex:1 1 auto}
+.cg-card--special{
+  border-color:var(--gold-line);
+  background:color-mix(in srgb,var(--gold) 6%,var(--surface-1))}
+.cg-slot--empty{
+  min-height:156px;
+  border:1.5px dashed var(--gold-line);
+  background:color-mix(in srgb,var(--gold) 3%,transparent);
+  transition:border-color .15s var(--ease),background-color .15s var(--ease)}
+.cg-slot__empty{
+  flex:1 1 auto;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:6px;padding:18px;text-align:center}
+.cg-slot__medal{
+  width:38px;height:38px;border-radius:50%;display:grid;place-items:center;
+  color:var(--gold-ink);background:var(--gold-soft);border:1px solid var(--gold-line);
+  margin-bottom:2px}
+.cg-slot__title{font-family:var(--font-display);font-size:16px;font-weight:600;color:var(--text-1)}
+.cg-slot__sub{font-size:12.5px;color:var(--text-3)}
+.cg-slot--over.cg-slot--empty{border-style:solid;border-color:var(--gold);background:var(--gold-soft)}
+.cg-slot--over.cg-slot--filled > .cg-card{border-color:var(--gold);box-shadow:0 0 0 3px var(--gold-soft)}
+/* The Special card lifted out of its slot leaves the slot's outline behind. */
+.cg-slot--filled:has(> .is-dragging){outline:1.5px dashed var(--gold-line);outline-offset:-1px}
+
+/* ── Drag-and-drop ─────────────────────────────────────────────────────
+   The card being moved is lifted (shadow, gold edge) and nothing else
+   changes about it — no scale, no rotation, no glow. The cards making room
+   move by transforms useGridDrag writes; the dashed cell is where it will
+   land. */
+.cg-card.is-dragging,
+.cg-card.is-kbdrag{z-index:6;border-color:var(--gold-line);box-shadow:0 16px 36px rgba(0,0,0,.32)}
+.cg-card.is-kbdrag{box-shadow:0 0 0 2px var(--gold),0 12px 28px rgba(0,0,0,.26)}
+.cg-card[data-settling]{z-index:5}
+.cg-grid--dragging .cg-card:not(.is-dragging){will-change:transform}
+.cg-drop{
+  position:absolute;top:0;left:0;z-index:0;pointer-events:none;
+  border:1.5px dashed var(--gold-line);border-radius:var(--r-lg);
+  background:color-mix(in srgb,var(--gold) 5%,transparent);
+  opacity:0;transition:opacity .12s var(--ease)}
+.cg-drop--on{opacity:1}
+html.cg-dragging,
+html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !important;user-select:none !important}
+
+:root[data-appearance="light"] .cg-card.is-dragging{box-shadow:0 16px 36px rgba(38,32,20,.18)}
+:root[data-appearance="light"] .cg-card.is-kbdrag{box-shadow:0 0 0 2px var(--gold),0 12px 28px rgba(38,32,20,.14)}
+
+/* ── Categories dialogs ───────────────────────────────────────────────── */
+.modal--cat-dialog{max-width:460px}
+.modal--cat-dialog:focus,
+.modal--cat-editor:focus{outline:none}
+.cg-dialog__detail{margin:8px 0 0;font-size:13px;line-height:1.5;color:var(--text-3)}
+
+/* ── The Category Editor ──────────────────────────────────────────────
+   The dialog is a column: title bar, the body (the only thing that
+   scrolls), the Save bar. Neither bar is sticky over the content — both
+   are outside the scroller — so the title can never scroll away and Save
+   can never sit on top of the Special control or a validation message.
+   Scoped to this dialog; every other modal keeps the shared rules. */
+.modal--cat-editor{
+  max-width:760px;display:flex;flex-direction:column;overflow:hidden;
+  padding-bottom:0}
+.modal--cat-editor .modal__handle{flex:none}
+.modal--cat-editor .modal__head{
+  flex:none;margin:0 -22px;padding:0 22px 12px;border-bottom:1px solid var(--border)}
+.modal--cat-editor .modal__body{
+  flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;
+  margin-inline:-22px;padding:18px 22px 20px}
+.modal--cat-editor .modal__foot{
+  position:static;flex:none;margin:0 -22px;padding:12px 22px 16px;
+  border-top:1px solid var(--border);background:var(--surface-1);
+  justify-content:flex-end}
+.modal--cat-editor .modal__foot::before{content:none}
+.modal--cat-editor .modal__foot .btn{min-width:120px}
+@media (max-width:400px){
+  .modal--cat-editor .modal__foot .btn{flex:1 1 auto}
+}
+
+.cg-ed{display:grid;gap:20px 26px;grid-template-columns:minmax(0,1fr)}
+.cg-ed__fields{display:flex;flex-direction:column;gap:20px;min-width:0}
+.cg-ed__img .img-field__preview{width:min(100%,240px);height:auto;aspect-ratio:16/10}
+.cg-ed__img .img-field__img{max-width:calc(100% - 8px);max-height:calc(100% - 8px)}
+.cg-ed__img .img-field__tools{width:min(100%,240px);justify-content:space-between}
+@media (min-width:720px){
+  .cg-ed{grid-template-columns:208px minmax(0,1fr)}
+  .cg-ed__img .img-field__preview{width:100%;aspect-ratio:4/3}
+  .cg-ed__img .img-field__tools{width:100%}
+}
+
+/* Availability — a two-option segmented radiogroup. */
+.cg-ed__group{display:flex;flex-direction:column;min-width:0}
+.cg-ed__group > .field__label{margin-bottom:8px}
+.cg-seg{
+  position:relative;isolation:isolate;
+  display:grid;grid-template-columns:1fr 1fr;padding:3px;
+  border-radius:12px;background:var(--surface-2);border:1px solid var(--border)}
+.cg-seg__thumb{
+  position:absolute;z-index:-1;top:3px;bottom:3px;
+  inset-inline-start:calc(3px + var(--cg-seg-i, 0) * (50% - 3px));
+  width:calc(50% - 3px);border-radius:9px;
+  background:var(--surface-1);border:1px solid var(--gold-line);
+  box-shadow:0 1px 2px rgba(0,0,0,.16);
+  transition:inset-inline-start .2s cubic-bezier(.23,1,.32,1)}
+.cg-seg__opt{
+  min-height:40px;padding:0 10px;border:none;border-radius:9px;background:none;
+  color:var(--text-3);font:600 13px/1.2 var(--font-body);cursor:pointer;
+  transition:color .15s var(--ease)}
+.cg-seg__opt--on{color:var(--text-1)}
+.cg-seg__opt:focus-visible{outline:2px solid var(--gold);outline-offset:-2px}
+@media (hover:hover) and (pointer:fine){
+  .cg-seg__opt:not(.cg-seg__opt--on):hover{color:var(--text-2)}
+}
+
+/* The times open on a 0fr → 1fr track, so Always Available reserves no
+   height. visibility follows the track (delayed on the way out), so the
+   collapsed inputs cannot be reached with Tab. */
+.cg-times{
+  display:grid;grid-template-rows:0fr;visibility:hidden;
+  transition:grid-template-rows .22s cubic-bezier(.23,1,.32,1),visibility 0s linear .22s}
+.cg-times--open{
+  grid-template-rows:1fr;visibility:visible;
+  transition:grid-template-rows .22s cubic-bezier(.23,1,.32,1),visibility 0s}
+/* 3px of slack on every side so focus rings are not clipped by the
+   overflow that does the collapsing. */
+.cg-times__inner{min-height:0;overflow:hidden;padding:0 3px 3px;margin:0 -3px -3px}
+.cg-times__row{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding-top:12px}
+.cg-times__msg{margin:8px 0 0}
+
+/* Special Category — a featured switch: medallion, words, track. */
+.cg-special{
+  display:flex;align-items:center;gap:12px;width:100%;
+  padding:12px 14px;text-align:start;cursor:pointer;font:inherit;
+  border:1px solid var(--border);border-radius:var(--r-md);
+  background:var(--surface-2);color:var(--text-2);
+  transition:border-color .18s var(--ease),background-color .18s var(--ease)}
+.cg-special:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.cg-special__medal{
+  flex:none;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;
+  background:var(--surface-3);color:var(--text-3);border:1px solid var(--border);
+  transition:color .18s var(--ease),background-color .18s var(--ease),border-color .18s var(--ease)}
+.cg-special__text{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:3px}
+.cg-special__title{font-size:14px;font-weight:600;color:var(--text-1)}
+.cg-special__hint{font-size:12px;line-height:1.45;color:var(--text-3)}
+.cg-special__current{display:block;margin-top:3px;color:var(--text-2);font-weight:500}
+.cg-special__track{
+  flex:none;position:relative;width:38px;height:22px;border-radius:999px;
+  background:var(--surface-3);border:1px solid var(--border-strong);
+  transition:background-color .18s var(--ease),border-color .18s var(--ease)}
+.cg-special__knob{
+  position:absolute;top:2px;inset-inline-start:2px;width:16px;height:16px;border-radius:50%;
+  background:var(--text-3);
+  transition:inset-inline-start .2s cubic-bezier(.23,1,.32,1),background-color .18s var(--ease)}
+.cg-special--on{
+  border-color:var(--gold-line);
+  background:color-mix(in srgb,var(--gold) 9%,var(--surface-2))}
+.cg-special--on .cg-special__medal{background:var(--gold-soft);border-color:var(--gold-line);color:var(--gold-ink)}
+.cg-special--on .cg-special__medal svg{fill:currentColor}
+.cg-special--on .cg-special__track{background:var(--gold);border-color:var(--gold)}
+.cg-special--on .cg-special__knob{inset-inline-start:18px;background:var(--on-primary)}
+@media (hover:hover) and (pointer:fine){
+  .cg-special:not(.cg-special--on):hover{border-color:var(--border-strong)}
+}
+
+/* ══ Phase 127.0 — Customer category tabs with picture covers ═══════════
+   EXPERIMENTAL, pending the owner's visual approval. A category with a
+   usable picture shows it behind its name: the image fills the tab, a veil
+   in the theme's own surface colour keeps the name legible on any photo in
+   either appearance, and the name sits centred on top. The tab keeps its
+   geometry (height, padding, the 2px selected rule), and a tab without a
+   picture is the plain themed tab it was. Selected and Special keep their
+   own statements: the rule underneath for selected; for Special, the
+   accent hairline (re-drawn above the picture) and an accent-tinted veil,
+   which becomes the full accent when the Special tab is also selected. */
+.menu-cats__item--cover{
+  position:relative;isolation:isolate;overflow:hidden;
+  min-width:64px;border-radius:var(--r-sm) var(--r-sm) 0 0;
+  color:var(--text-1)}
+.menu-cats__cover{
+  position:absolute;inset:0;z-index:-2;width:100%;height:100%;
+  object-fit:cover;pointer-events:none;-webkit-user-drag:none}
+.menu-cats__item--cover::before{
+  content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
+  background:color-mix(in srgb,var(--surface-1) 66%,transparent);
+  transition:background-color .16s var(--ease)}
+.menu-cats__item--cover.menu-cats__item--active::before{
+  background:color-mix(in srgb,var(--surface-1) 76%,transparent)}
+/* The Special tab's veil is the plain Special tab's own paint — accent-soft
+   over the page surface — with an eighth of the picture left showing, so the
+   ink theme.js chose for that surface stays readable on it. (At a fifth, the
+   ink measured 4.15:1 on the lightest part of a bright picture; 88% keeps it
+   above 4.5:1 for the 11px label.) */
+.customer-theme .menu-cats__item--cover.menu-cats__item--special::before{
+  background:
+    linear-gradient(var(--restaurant-accent-soft,var(--gold-soft)),var(--restaurant-accent-soft,var(--gold-soft))),
+    color-mix(in srgb,var(--surface-1) 88%,transparent)}
+.customer-theme .menu-cats__item--cover.menu-cats__item--special::after{
+  content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;
+  box-shadow:inset 0 0 0 1px var(--restaurant-accent-line,var(--gold-line))}
+.customer-theme .menu-cats__item--cover.menu-cats__item--special.menu-cats__item--active::before{
+  background:color-mix(in srgb,var(--restaurant-accent,var(--gold)) 86%,transparent)}

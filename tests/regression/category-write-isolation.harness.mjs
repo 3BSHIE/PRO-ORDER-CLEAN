@@ -223,9 +223,13 @@ function assertRelationships(tag) {
   check(`${tag}: every product's categoryId still resolves`, orphans.length === 0, orphans);
 }
 
-/* Mirrors CategoryEditorModal's onSave payload, built from the NORMALIZED
-   category the editor is opened with (AdminCategoriesScreen passes the
-   getCategories() view). `{}` means the "Add Category" form. */
+/* Mirrors CategoryEditorModal's onSave payload AS IT WAS BEFORE PHASE 127.0,
+   built from the NORMALIZED category the editor is opened with
+   (AdminCategoriesScreen passed the getCategories() view). `{}` means the
+   "Add Category" form. Phase 127.0's editor no longer sends emoji, isActive
+   or isVisible (see category-availability.harness.mjs, which mirrors the new
+   payload); this one is kept as what it now is — a legacy caller sending the
+   full older field set — so every guarantee below still holds for it. */
 function editorPayload(view = {}, overrides = {}) {
   const visibilityMode = view.visibilityMode === "scheduled" ? "scheduled" : "always";
   const visibleFrom = view.visibleFrom || "07:00";
@@ -285,6 +289,7 @@ reset();
   check("C1: name stored trimmed and bilingual", n.name?.en === "Breakfast" && n.name?.ar === "فطور", n.name);
   check("C1: defaults as before (imageUrl null, visible, always, not special)", n.imageUrl === null && n.isVisible === true && n.visibilityMode === "always" && n.isSpecial === false && n.isActive === true);
   check("C1: new id is a generated cat_ id, distinct", /^cat_/.test(n.id) && !before.some((c) => c.id === n.id));
+  check("C1: an explicit emoji from a legacy caller is still stored as given (Phase 127.0)", n.emoji === "🍳", n.emoji);
   check("C1: Special designation unchanged", byId(after, "cat_special").isSpecial === true);
   assertOneEvent("C1");
   assertNothingElseWritten("C1", others);
@@ -293,7 +298,7 @@ reset();
   assertRelationships("C1");
 }
 
-section("C2. Create with an English-only, then an Arabic-only name; default emoji");
+section("C2. Create with an English-only, then an Arabic-only name; no emoji invented");
 reset();
 {
   const before = storedCats(A);
@@ -302,7 +307,14 @@ reset();
   const after = storedCats(A);
   assertUntouched("C2", before, after);
   check("C2: two appended, sortOrders 8 then 9", after.length === before.length + 2 && after[7].sortOrder === 8 && after[8].sortOrder === 9);
-  check("C2: blank emoji falls back to 🍽️ (unchanged default)", r1?.emoji === "🍽️" && after[7].emoji === "🍽️");
+  /* Updated in Phase 127.0, transparently. Until then this asserted that a
+     blank emoji defaulted to "🍽️". The owner discontinued category emoji as
+     a system feature (nothing shows or edits it), and a new category "should
+     not require emoji data" — so createCategory no longer invents one. What
+     the assertion protected is kept: a blank emoji yields a defined,
+     predictable record. An explicit emoji from a legacy caller is still
+     stored as given (C1), and existing records keep theirs (U2, R). */
+  check("C2: blank emoji invents none (Phase 127.0; was the 🍽️ default)", r1 && !("emoji" in r1) && !("emoji" in after[7]) && !("emoji" in after[8]));
   check("C2: English-only and Arabic-only names stored as given", after[7].name.en === "Sides" && after[7].name.ar === "" && after[8].name.ar === "سلطات" && after[8].name.en === "");
   check("C2: two events", events.length === 2);
   assertRelationships("C2");

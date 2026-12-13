@@ -242,6 +242,12 @@ function AdminRoute() {
      working in. Held here for the same reason as the two above: the sidebar
      that chose it is re-created when the page changes. */
   const [staffContext, setStaffContext] = useState(null);
+  /* Phase 127.0 — the category a Categories card's product count asked Menu
+     Management to open filtered to, by id. Held here for the same reason as
+     the three above, and cleared by every other navigation the same way. Not
+     persisted: like the Live Orders filter, a refresh restores the page, not
+     the moment. */
+  const [menuCategoryFilter, setMenuCategoryFilter] = useState(null);
 
   /* Every admin screen and the sidebar navigate through this. The second
      argument is optional: plain navigation (a nav click, the drill-down's
@@ -266,6 +272,7 @@ function AdminRoute() {
          shown under a later period. */
       setReportSnapshot(options?.report ?? null);
       setStaffContext(options?.staffContext ?? null);
+      setMenuCategoryFilter(options?.menuCategory ?? null);
       setAdminPage(page);
       /* Phase 62 — inside the guard's success path on purpose. A destination
          the Phase 60 dialog is still holding has not been visited, so
@@ -360,6 +367,7 @@ function AdminRoute() {
         session={session}
         onSignOut={handleSignOut}
         onNavigate={navigateAdmin}
+        initialCategoryFilter={menuCategoryFilter}
       />
     );
   }

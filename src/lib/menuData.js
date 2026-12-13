@@ -43,6 +43,13 @@ import { validateItemPrices } from "./menuPricing.js";
 import { parseSortOrder } from "./menuSortOrder.js";
 import { normalizeChoiceGroups } from "./choiceRules.js";
 import { normalizeZaatarKnowledge } from "./zaatarKnowledge.js";
+import { can, PERMISSIONS } from "./permissions.js";
+import {
+  FALLBACK_TIME_ZONE,
+  getUsableSchedule,
+  planCategoryAvailabilityToggle,
+  resolveTimeZone,
+} from "./categoryVisibility.js";
 
 const CATEGORIES_KEY_PREFIX = "pro_order_menu_categories";
 const ITEMS_KEY_PREFIX = "pro_order_menu_items";
@@ -345,13 +352,24 @@ export function getSpecialCategory(restaurantSlug) {
   return getCategories(restaurantSlug).find((c) => c.isSpecial) || null;
 }
 
+/**
+ * Phase 127.0 — reports whether the write actually landed. It used to fail
+ * silently, so a full or blocked storage still let every category write
+ * report success while nothing changed. Callers that ignore the result behave
+ * exactly as before; the change event is sent either way, so every open view
+ * re-reads what storage really holds.
+ * @returns {boolean} true when the list was stored
+ */
 function saveCategories(restaurantSlug, categories) {
+  let stored = true;
   try {
     localStorage.setItem(categoriesKey(restaurantSlug), JSON.stringify(categories));
   } catch {
-    // localStorage unavailable — fail silently, matches customerOrders.js's pattern
+    // localStorage unavailable or full — matches customerOrders.js's pattern
+    stored = false;
   }
   notifyChange(restaurantSlug);
+  return stored;
 }
 
 function saveMenuItems(restaurantSlug, items) {
@@ -387,10 +405,12 @@ function trimAuthored(value) {
 
 /**
  * @param {string} restaurantSlug
- * @param {object} data — { name, emoji, imageUrl, isActive, isVisible,
- *   visibilityMode, visibleFrom, visibleUntil, isSpecial }
+ * @param {object} data — { name, imageUrl, isActive, isVisible,
+ *   visibilityMode, visibleFrom, visibleUntil, isSpecial } (and the legacy
+ *   `emoji`, see below)
  * @returns {object|null} the created category, or null (nothing written) when
- *   the stored list cannot be used — Phase 126.2, see readCategoriesForWrite
+ *   the stored list cannot be used — Phase 126.2, see readCategoriesForWrite —
+ *   and, since Phase 127.0, null when the write itself fails
  */
 export function createCategory(
   restaurantSlug,
@@ -413,10 +433,16 @@ export function createCategory(
   const stored = readCategoriesForWrite(restaurantSlug);
   if (!stored) return null;
   const maxSort = stored.reduce((max, c) => Math.max(max, c.sortOrder || 0), 0);
+  /* Phase 127.0 — category emoji is discontinued. Nothing in the app shows
+     or edits it any more, so a new category no longer has one invented for
+     it (this used to default to "🍽️"). A caller that still passes one — an
+     older integration — has it stored exactly as before; existing records
+     keep theirs, untouched. */
+  const legacyEmoji = typeof emoji === "string" ? emoji.trim() : "";
   const category = {
     id: genId("cat"),
     name: trimAuthored(name),
-    emoji: (emoji || "").trim() || "🍽️",
+    ...(legacyEmoji ? { emoji: legacyEmoji } : {}),
     imageUrl: (imageUrl || "").trim() || null,
     sortOrder: maxSort + 1,
     isActive: !!isActive,
@@ -436,7 +462,7 @@ export function createCategory(
     [...stored, category],
     isSpecial === true ? category.id : specialHolderId(stored)
   );
-  saveCategories(restaurantSlug, next);
+  if (!saveCategories(restaurantSlug, next)) return null;
   return next.find((c) => c.id === category.id) || category;
 }
 
@@ -444,12 +470,15 @@ export function createCategory(
  * @param {string} restaurantSlug
  * @param {string} categoryId
  * @param {object} patch — any subset of { name, emoji, imageUrl, isActive,
- *   isSpecial }
+ *   isSpecial, visibilityMode, visibleFrom, visibleUntil }
+ * @param {{now?: Date}} [options] — Phase 127.0: the clock used to decide
+ *   whether a temporary override is still live (tests pass a fixed one)
  * @returns {object|null} the updated category (normalized, as getCategories()
  *   returns it), or null if not found — and, since Phase 126.2, null with
- *   nothing written when the stored list cannot be used
+ *   nothing written when the stored list cannot be used; since Phase 127.0
+ *   also null when the write itself fails
  */
-export function updateCategory(restaurantSlug, categoryId, patch) {
+export function updateCategory(restaurantSlug, categoryId, patch, { now = new Date() } = {}) {
   /* Phase 126.2 — patched onto the STORED record, inside the stored list.
      Every other category is written back exactly as found, at the index it
      was found; only this record takes the patch. Fields the patch does not
@@ -462,6 +491,22 @@ export function updateCategory(restaurantSlug, categoryId, patch) {
   if (idx === -1) return null;
 
   const updated = { ...stored[idx], ...patch };
+  /* Phase 127.0 — a temporary override was computed from the schedule's
+     boundaries. When this save changes that schedule materially (Always ↔
+     Scheduled, or a different start or end), the override would describe a
+     window that no longer exists, so it is ended here, in the same write,
+     rather than left to run out against obsolete times. It is marked rather
+     than deleted, so the record still says who set it and why it ended. The
+     read-side check in categoryVisibility.getActiveOverride ignores it
+     either way. A save that leaves the schedule alone — a rename, a new
+     picture, the Special designation — never touches it. */
+  if (scheduleChanged(stored[idx], updated) && overrideIsLive(stored[idx], now)) {
+    updated.availabilityOverride = {
+      ...stored[idx].availabilityOverride,
+      canceledAt: now.toISOString(),
+      cancelReason: "schedule_changed",
+    };
+  }
   const merged = stored.map((c, i) => (i === idx ? updated : c));
 
   /* Phase 113.0 — who should hold the designation after this save?
@@ -486,10 +531,136 @@ export function updateCategory(restaurantSlug, categoryId, patch) {
   }
 
   const next = withSingleSpecial(merged, keepId);
-  saveCategories(restaurantSlug, next);
+  if (!saveCategories(restaurantSlug, next)) return null;
   /* Normalized on the way out only, the shape callers have always received —
      the normalization never reaches storage. */
   return normalizeCategory(next[idx]);
+}
+
+/* Phase 127.0 — the schedule as it governs availability: the mode, and the
+   two times only when the mode is Scheduled (an Always Available category's
+   leftover times decide nothing). */
+function scheduleKey(category) {
+  if (category?.visibilityMode !== "scheduled") return "always";
+  const from = typeof category.visibleFrom === "string" ? category.visibleFrom.trim() : "";
+  const until = typeof category.visibleUntil === "string" ? category.visibleUntil.trim() : "";
+  return `scheduled|${from}|${until}`;
+}
+function scheduleChanged(before, after) {
+  return scheduleKey(before) !== scheduleKey(after);
+}
+/* An override record that has not been ended and has not yet run out. */
+function overrideIsLive(category, now) {
+  const o = category?.availabilityOverride;
+  if (!o || typeof o !== "object" || Array.isArray(o) || o.canceledAt) return false;
+  const expires = typeof o.expiresAt === "string" ? Date.parse(o.expiresAt) : NaN;
+  return Number.isFinite(expires) && now.getTime() < expires;
+}
+
+/* Phase 127.0 — who did it, as a snapshot, in the shape staffCallData's
+   resolvedBy already uses. A later rename or removal of the account must not
+   rewrite history, and a session without a name records only what it has. */
+function actorFromSession(session) {
+  if (!session || typeof session !== "object") return null;
+  return {
+    id: session.username ? String(session.username) : null,
+    name: session.name ? String(session.name).slice(0, 80) : null,
+    role: session.role ? String(session.role) : null,
+  };
+}
+
+/**
+ * Phase 127.0 — the ONE availability control, for Admin and Cashier alike.
+ *
+ * Runs planCategoryAvailabilityToggle (categoryVisibility.js) against the
+ * STORED record at the moment of writing and applies its answer to that one
+ * record:
+ *
+ *   set            → isVisible (and, for an Admin returning a category an
+ *                    Admin once took off the menu, isActive:true)
+ *   override       → the same, plus `availabilityOverride` {state, createdAt,
+ *                    expiresAt, schedule, timeZone, actor}; the schedule
+ *                    itself is never edited
+ *   cancelOverride → the override is marked ended (canceledAt, canceledBy);
+ *                    the schedule resumes at once
+ *
+ * Guards, in order, each refusing with nothing written:
+ *   forbidden            the session may not change availability at all
+ *   storage_unavailable  the stored list cannot be used (Phase 126.2)
+ *   not_found            no such category
+ *   duplicate_stored_ids two stored records share the id — which one would
+ *                        be meant cannot be known
+ *   stale                `expect` ({kind, target}, what the screen asked the
+ *                        user to confirm) no longer matches what the press
+ *                        would do now — the window opened, or another screen
+ *                        changed it, while the dialog was open
+ *   forbidden_inactive   the category was taken off the menu by an Admin and
+ *                        this session (a Cashier) may not return it
+ *
+ * Only this one category is written; every other record — and its position —
+ * is written back exactly as found, products are never read for writing, and
+ * a read never writes. The permission checks repeat the screen's on purpose:
+ * this is exported, and the boundary should not depend on every caller
+ * remembering it.
+ *
+ * @param {string} restaurantSlug
+ * @param {string} categoryId
+ * @param {{session: object, timeZone?: string, now?: Date, expect?: {kind: string, target: string}}} options
+ * @returns {{ok: true, kind: string, target: string, category: object} | {ok: false, reason: string}}
+ *   reasons include "write_failed" — storage refused the write; nothing changed
+ */
+export function changeCategoryAvailability(restaurantSlug, categoryId, { session, timeZone, now = new Date(), expect } = {}) {
+  if (!can(session, PERMISSIONS.CATEGORIES_TOGGLE_AVAILABILITY)) return { ok: false, reason: "forbidden" };
+  const stored = readCategoriesForWrite(restaurantSlug);
+  if (!stored) return { ok: false, reason: "storage_unavailable" };
+  const matches = stored.filter((c) => c.id === categoryId).length;
+  if (matches === 0) return { ok: false, reason: "not_found" };
+  if (matches > 1) return { ok: false, reason: "duplicate_stored_ids" };
+  const idx = stored.findIndex((c) => c.id === categoryId);
+  const current = stored[idx];
+
+  const plan = planCategoryAvailabilityToggle(normalizeCategory(current), {
+    timeZone,
+    now,
+    canReactivate: can(session, PERMISSIONS.CATEGORIES_EDIT),
+  });
+  if (expect && (expect.kind !== plan.kind || expect.target !== plan.target)) {
+    return { ok: false, reason: "stale", kind: plan.kind, target: plan.target };
+  }
+  if (plan.kind === "blocked") {
+    return { ok: false, reason: plan.reason === "inactive" ? "forbidden_inactive" : "blocked" };
+  }
+
+  const actor = actorFromSession(session);
+  const at = now.toISOString();
+  let updated;
+  if (plan.kind === "set") {
+    updated = { ...current, ...plan.patch };
+  } else if (plan.kind === "override") {
+    const win = getUsableSchedule(normalizeCategory(current));
+    updated = {
+      ...current,
+      ...plan.patch,
+      availabilityOverride: {
+        state: plan.state,
+        createdAt: at,
+        expiresAt: plan.expiresAt.toISOString(),
+        schedule: { from: win.fromText, until: win.untilText },
+        timeZone: resolveTimeZone(timeZone || FALLBACK_TIME_ZONE),
+        actor,
+      },
+    };
+  } else {
+    updated = {
+      ...current,
+      availabilityOverride: { ...current.availabilityOverride, canceledAt: at, canceledBy: actor },
+    };
+  }
+
+  const list = stored.slice();
+  list[idx] = updated;
+  if (!saveCategories(restaurantSlug, list)) return { ok: false, reason: "write_failed" };
+  return { ok: true, kind: plan.kind, target: plan.target, category: normalizeCategory(updated) };
 }
 
 /**
@@ -648,7 +819,7 @@ export function deleteCategory(restaurantSlug, categoryId) {
   const refusal = categoryDeleteRefusal(restaurantSlug, categoryId, stored);
   if (refusal) return refusal;
 
-  saveCategories(restaurantSlug, stored.filter((c) => c.id !== categoryId));
+  if (!saveCategories(restaurantSlug, stored.filter((c) => c.id !== categoryId))) return { ok: false, reason: "write_failed" };
   return { ok: true };
 }
 
@@ -678,16 +849,40 @@ export function deleteCategory(restaurantSlug, categoryId) {
  * order — has exactly the result it had before.
  * @param {string} restaurantSlug
  * @param {string[]} orderedIds
- * @returns {{ok:true} | {ok:false, reason:"invalid_order"|"duplicate_ids"|"storage_unavailable"|"duplicate_stored_ids"}}
+ * @returns {{ok:true} | {ok:false, reason:"invalid_order"|"duplicate_ids"|"storage_unavailable"|"duplicate_stored_ids"|"write_failed"}}
+ *   "write_failed" (Phase 127.0) — the order was valid but storage refused it
  */
 export function reorderCategories(restaurantSlug, orderedIds) {
-  if (!Array.isArray(orderedIds)) return { ok: false, reason: "invalid_order" };
-  if (new Set(orderedIds).size !== orderedIds.length) return { ok: false, reason: "duplicate_ids" };
+  /* Phase 127.0 — the body is now three shared steps, so arrangeCategories
+     below applies exactly the same validation and the same ordering. Same
+     checks, same order, same results as Phase 126.2a. */
+  const refusal = orderRequestRefusal(orderedIds);
+  if (refusal) return refusal;
   const stored = readCategoriesForWrite(restaurantSlug);
   if (!stored) return { ok: false, reason: "storage_unavailable" };
+  if (namesSharedStoredId(stored, orderedIds)) return { ok: false, reason: "duplicate_stored_ids" };
+  const list = sequenceStored(stored, orderedIds);
+  if (sameRecords(list, stored)) return { ok: true };
+  if (!saveCategories(restaurantSlug, list)) return { ok: false, reason: "write_failed" };
+  return { ok: true };
+}
+
+/* ── Phase 127.0 — the ordering steps reorderCategories always took ──────── */
+
+/** A request that cannot be an order: not an array, or one id named twice. */
+function orderRequestRefusal(orderedIds) {
+  if (!Array.isArray(orderedIds)) return { ok: false, reason: "invalid_order" };
+  if (new Set(orderedIds).size !== orderedIds.length) return { ok: false, reason: "duplicate_ids" };
+  return null;
+}
+/** Does the request name an id that two stored records share? */
+function namesSharedStoredId(stored, ids) {
   const storedIdCount = new Map();
   for (const c of stored) storedIdCount.set(c.id, (storedIdCount.get(c.id) || 0) + 1);
-  if (orderedIds.some((id) => storedIdCount.get(id) > 1)) return { ok: false, reason: "duplicate_stored_ids" };
+  return ids.some((id) => storedIdCount.get(id) > 1);
+}
+/** sortOrder 1..N in the requested order, leftovers after, untouched records by identity. */
+function sequenceStored(stored, orderedIds) {
   const categories = inDisplayOrder(stored);
   const byId = new Map(categories.map((c) => [c.id, c]));
   const next = orderedIds
@@ -699,9 +894,59 @@ export function reorderCategories(restaurantSlug, orderedIds) {
   // append any category ids missing from orderedIds (defensive), keeping their relative order
   const includedIds = new Set(orderedIds);
   const leftovers = categories.filter((c) => !includedIds.has(c.id));
-  const list = [...next, ...leftovers];
-  if (list.length === stored.length && list.every((c, i) => c === stored[i])) return { ok: true };
-  saveCategories(restaurantSlug, list);
+  return [...next, ...leftovers];
+}
+function sameRecords(list, stored) {
+  return list.length === stored.length && list.every((c, i) => c === stored[i]);
+}
+
+/**
+ * Phase 127.0 — the Categories grid's Special slot: an order and the Special
+ * designation, changed TOGETHER in one write, or not at all.
+ *
+ * Dragging the Special category out of its slot into the ordinary grid is two
+ * changes — the designation goes, and the category takes the position it was
+ * dropped on. Doing them as two writes would leave a moment (or, after a
+ * failure, a permanent state) in which only one had happened. Here both are
+ * computed from the same stored list and saved once.
+ *
+ *   orderedIds — optional; the full display order, exactly as
+ *                reorderCategories takes it and validated the same way
+ *   specialId  — optional; a category id to hold the designation, or null to
+ *                clear it. Left out, whoever holds it keeps it.
+ *   session    — required: changing the order needs categories.reorder and
+ *                changing the designation needs categories.edit (Admin
+ *                only — a Cashier holds neither)
+ *
+ * The one-Special invariant is the same withSingleSpecial every other path
+ * uses, so a transfer writes the old holder and the new one and nothing else.
+ * Records whose sortOrder and designation do not change are written back by
+ * identity; when nothing changes at all, nothing is written.
+ *
+ * @returns {{ok: true} | {ok: false, reason: "forbidden"|"invalid_order"|"duplicate_ids"|"invalid_special"|"storage_unavailable"|"duplicate_stored_ids"|"not_found"|"write_failed"}}
+ */
+export function arrangeCategories(restaurantSlug, { orderedIds, specialId, session } = {}) {
+  const reorder = orderedIds !== undefined;
+  const designate = specialId !== undefined;
+  if (reorder && !can(session, PERMISSIONS.CATEGORIES_REORDER)) return { ok: false, reason: "forbidden" };
+  if (designate && !can(session, PERMISSIONS.CATEGORIES_EDIT)) return { ok: false, reason: "forbidden" };
+  if (reorder) {
+    const refusal = orderRequestRefusal(orderedIds);
+    if (refusal) return refusal;
+  }
+  if (designate && specialId !== null && typeof specialId !== "string") return { ok: false, reason: "invalid_special" };
+  if (!reorder && !designate) return { ok: true };
+
+  const stored = readCategoriesForWrite(restaurantSlug);
+  if (!stored) return { ok: false, reason: "storage_unavailable" };
+  const named = [...(reorder ? orderedIds : []), ...(designate && specialId !== null ? [specialId] : [])];
+  if (namesSharedStoredId(stored, named)) return { ok: false, reason: "duplicate_stored_ids" };
+  if (designate && specialId !== null && !stored.some((c) => c.id === specialId)) return { ok: false, reason: "not_found" };
+
+  let list = reorder ? sequenceStored(stored, orderedIds) : stored;
+  if (designate) list = withSingleSpecial(list, specialId);
+  if (sameRecords(list, stored)) return { ok: true };
+  if (!saveCategories(restaurantSlug, list)) return { ok: false, reason: "write_failed" };
   return { ok: true };
 }
 

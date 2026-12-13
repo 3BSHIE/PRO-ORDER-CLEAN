@@ -23,6 +23,7 @@ import { resolvePromoBadge, resolveAttributes } from "../../../lib/productLabels
 const ingredientKey = (entry) => getLocalizedText(entry, BASE_CONTENT_LANGUAGE);
 import { useBodyScrollLock } from "../../../lib/useBodyScrollLock.js";
 import { useImageAssetSrc } from "../../../lib/imageAssets.js";
+import { productMonogram } from "./ProductCard.jsx";
 import { fmtPrice } from "../../../lib/format.js";
 import { CUSTOMER_ITEM_NOTES_MAX_LENGTH } from "../../../lib/customerCart.js";
 import {
@@ -67,7 +68,9 @@ import {
  *
  * Props:
  *   item              — menu item object (mockMenu.js shape) or null
- *   category          — the item's category object (for emoji fallback), or null
+ *   category          — the item's category object, or null (Phase 127.0:
+ *                       no longer used for an emoji fallback; the picture
+ *                       falls back to the product's monogram)
  *   open              — boolean, controls visibility
  *   onClose           — () => void
  *   onSubmit          — (item, quantity, notes, selections) => void — primary button.
@@ -395,7 +398,6 @@ export default function ItemDetailsModal({
      has since Phase 80. */
   const hasUnsatisfiableGroup = getUnsatisfiableGroups(item, choiceSelections).length > 0;
   const useImg    = !!imageSrc && !imgErr;
-  const emoji     = category?.emoji || "🍽️";
 
   /* ── Handlers ──────────────────────────────────────────────────────────── */
   function toggleRemoved(ingredient) {
@@ -860,8 +862,10 @@ export default function ItemDetailsModal({
               onError={() => setImgErr(true)}
             />
           ) : (
-            <div className="item-modal__emoji-wrap">
-              <span className="item-modal__emoji">{emoji}</span>
+            /* Phase 127.0 — category emoji is discontinued; the product's
+               own monogram, as on the menu card it was opened from. */
+            <div className="item-card__mono-wrap item-modal__mono-wrap" aria-hidden="true">
+              <span className="item-card__mono item-modal__mono">{productMonogram(itemName)}</span>
             </div>
           )}
           {!available && (
