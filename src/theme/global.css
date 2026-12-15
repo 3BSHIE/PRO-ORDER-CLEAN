@@ -16177,14 +16177,17 @@ html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !importan
 .menu-cats__item--cover.menu-cats__item--active::before{
   background:color-mix(in srgb,var(--surface-1) 76%,transparent)}
 /* The Special tab's veil is the plain Special tab's own paint — accent-soft
-   over the page surface — with an eighth of the picture left showing, so the
-   ink theme.js chose for that surface stays readable on it. (At a fifth, the
-   ink measured 4.15:1 on the lightest part of a bright picture; 88% keeps it
-   above 4.5:1 for the 11px label.) */
+   over the page surface — with only a faint trace of the picture left, so
+   the accent ink theme.js chose for that surface stays readable on it. The
+   accent ink is light in the dark appearance, so a bright photo erodes it
+   quickly: measured against the lightest pixel under the label of a real
+   near-white photo, 88% gave 4.05:1 and 92% 4.54:1; 94% gives 4.86:1, which
+   holds for any picture. The plain tabs' neutral veil (66%) is not under the
+   same pressure: their ink measured 5.3:1 or better on the same photos. */
 .customer-theme .menu-cats__item--cover.menu-cats__item--special::before{
   background:
     linear-gradient(var(--restaurant-accent-soft,var(--gold-soft)),var(--restaurant-accent-soft,var(--gold-soft))),
-    color-mix(in srgb,var(--surface-1) 88%,transparent)}
+    color-mix(in srgb,var(--surface-1) 94%,transparent)}
 .customer-theme .menu-cats__item--cover.menu-cats__item--special::after{
   content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;
   box-shadow:inset 0 0 0 1px var(--restaurant-accent-line,var(--gold-line))}
