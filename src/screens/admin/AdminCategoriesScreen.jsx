@@ -39,6 +39,7 @@ import { productMonogram } from "../customer/components/ProductCard.jsx";
 import CategoryEditorModal from "./categories/CategoryEditorModal.jsx";
 import { useDialogFocus } from "./categories/dialogFocus.js";
 import { useGridDrag } from "./categories/useGridDrag.js";
+import { describeCategoryDelete } from "./categories/deletePresentation.js";
 
 /* ═══════════════════════════════════════════════════════════════════════════
    AdminCategoriesScreen — Phase 21, redesigned in Phase 127.0
@@ -307,7 +308,10 @@ export default function AdminCategoriesScreen({ restaurant, session, onSignOut, 
     );
   }
 
-  const deleteCheck = pendingDelete ? checkCategoryDelete(restaurant.slug, pendingDelete.id) : null;
+  /* Phase 127.1 — the dialog offers Delete only when deleting is possible
+     right now (deletePresentation.js); deleteCategory() still re-checks at
+     the moment it runs. */
+  const deleteView = pendingDelete ? describeCategoryDelete(checkCategoryDelete(restaurant.slug, pendingDelete.id)) : null;
   const hintId = "cg-dnd-hint";
   const showSlot = canManage || Boolean(special);
   const dragging = dnd.drag;
@@ -322,6 +326,7 @@ export default function AdminCategoriesScreen({ restaurant, session, onSignOut, 
     canToggle,
     canManage,
     canDelete,
+    showOrder: canReorder,
     canDrag: canReorder && (place.kind === "grid" || canManage),
     dragging: dragging?.id === cat.id,
     keyboardDrag: dragging?.id === cat.id && dragging.keyboard,
@@ -378,10 +383,12 @@ export default function AdminCategoriesScreen({ restaurant, session, onSignOut, 
                   <CategoryCard {...cardProps(special, { kind: "special" })} />
                 ) : (
                   <div className="cg-slot__empty">
-                    <span className="cg-slot__medal" aria-hidden="true"><Star size={18} strokeWidth={1.8} /></span>
-                    <span className="cg-slot__title">{t("admin.specialCategory", "Special Category")}</span>
-                    <span className="cg-slot__sub">{t("admin.catSpecialSlotDrop", "Drag a category here")}</span>
-                    <span className="sr-only">{t("admin.catSpecialSlotKeyboard", "Or open a category and turn on Special Category.")}</span>
+                    <span className="cg-slot__medal" aria-hidden="true"><Star size={16} strokeWidth={1.9} /></span>
+                    <span className="cg-slot__copy">
+                      <span className="cg-slot__title">{t("admin.specialCategory", "Special Category")}</span>
+                      <span className="cg-slot__sub">{t("admin.catSpecialSlotDrop", "Drag a category here")}</span>
+                      <span className="sr-only">{t("admin.catSpecialSlotKeyboard", "Or open a category and turn on Special Category.")}</span>
+                    </span>
                   </div>
                 )}
               </div>
@@ -406,21 +413,10 @@ export default function AdminCategoriesScreen({ restaurant, session, onSignOut, 
         />
       )}
 
-      {pendingDelete && (
-        <ConfirmDialog
-          title={t("admin.deleteCategory", "Delete Category")}
-          message={
-            deleteCheck?.ok
-              ? t("admin.deleteCategoryConfirmMsg", "This category will be permanently removed.")
-              : deleteCheck?.reason === "has_items"
-                ? t("admin.deleteCategoryHasItemsMsg", "This category still has items. Move or delete them first.")
-                : deleteCheck?.reason === "not_found"
-                  ? t("admin.catNotFound", "This category no longer exists.")
-                  : t("common.somethingWentWrong", "Something went wrong.")
-          }
-          confirmLabel={t("admin.deleteCategory", "Delete Category")}
-          confirmVariant="danger"
-          autofocusCancel
+      {pendingDelete && deleteView && (
+        <DeleteCategoryDialog
+          view={deleteView}
+          name={nameOf(pendingDelete)}
           onCancel={() => setPendingDelete(null)}
           onConfirm={handleConfirmDelete}
           fallbackFocus={() => document.querySelector(".cg-head .btn, .cg-card__handle, .cg-avail")}
@@ -473,7 +469,7 @@ export default function AdminCategoriesScreen({ restaurant, session, onSignOut, 
    are quiet until needed. */
 function CategoryCard({
   cat, place, name, count, now, timeZone,
-  canToggle, canManage, canDelete, canDrag, dragging, keyboardDrag, hintId,
+  canToggle, canManage, canDelete, showOrder, canDrag, dragging, keyboardDrag, hintId,
   cardRef, handleProps, onAvailability, onEdit, onDelete, onCount,
 }) {
   const { t, language } = useLanguage();
@@ -500,6 +496,7 @@ function CategoryCard({
 
   const classes = [
     "cg-card",
+    showOrder ? "" : "cg-card--view",
     isSpecial ? "cg-card--special" : "",
     state.visible ? "" : "cg-card--off",
     dragging ? "is-dragging" : "",
@@ -509,35 +506,42 @@ function CategoryCard({
   return (
     <article ref={cardRef} className={classes}>
       <div className="cg-card__main">
-        <div className="cg-card__order">
-          {canDrag ? (
-            <button
-              type="button"
-              className="cg-card__handle"
-              aria-label={t("admin.catReorderHandle", "Reorder {name}").replace("{name}", name)}
-              aria-describedby={hintId}
-              aria-pressed={keyboardDrag || undefined}
-              data-focus-key={`handle:${cat.id}`}
-              {...handleProps}
-            >
-              <GripVertical size={18} strokeWidth={2} aria-hidden="true" />
-            </button>
-          ) : (
-            <span className="cg-card__handle-space" aria-hidden="true" />
-          )}
-          {isSpecial ? (
-            <span className="cg-card__num cg-card__num--star" aria-hidden="true"><Star size={12} strokeWidth={2.2} /></span>
-          ) : (
-            <span className="cg-card__num" title={t("admin.catPosition", "Position {n}").replace("{n}", String(place.index + 1))}>
-              {place.index + 1}
-            </span>
-          )}
-        </div>
+        {/* Phase 127.1 — the order column exists only for a session that
+            can reorder; Cashier's card starts at its picture. */}
+        {showOrder && (
+          <div className="cg-card__order">
+            {canDrag ? (
+              <button
+                type="button"
+                className="cg-card__handle"
+                aria-label={t("admin.catReorderHandle", "Reorder {name}").replace("{name}", name)}
+                aria-describedby={hintId}
+                aria-pressed={keyboardDrag || undefined}
+                data-focus-key={`handle:${cat.id}`}
+                {...handleProps}
+              >
+                <GripVertical size={17} strokeWidth={2} aria-hidden="true" />
+              </button>
+            ) : (
+              <span className="cg-card__handle-space" aria-hidden="true" />
+            )}
+            {!isSpecial && (
+              <span className="cg-card__num" title={t("admin.catPosition", "Position {n}").replace("{n}", String(place.index + 1))}>
+                {place.index + 1}
+              </span>
+            )}
+          </div>
+        )}
 
         <CategoryThumb imageUrl={cat.imageUrl} name={name} />
 
         <div className="cg-card__text">
-          {isSpecial && <span className="cg-card__eyebrow">{t("admin.specialCategory", "Special Category")}</span>}
+          {isSpecial && (
+            <span className="cg-card__eyebrow">
+              <Star size={11} strokeWidth={2.2} aria-hidden="true" />
+              {t("admin.specialCategory", "Special Category")}
+            </span>
+          )}
           <h3 className="cg-card__name" dir="auto">{name}</h3>
           <button
             type="button"
@@ -554,12 +558,12 @@ function CategoryCard({
           <div className="cg-card__tools">
             {canManage && (
               <button type="button" className="mm-icon-btn cg-card__tool" onClick={onEdit} aria-label={t("admin.editCategory", "Edit Category")} title={t("admin.editCategory", "Edit Category")}>
-                <Pencil size={15} strokeWidth={2.2} />
+                <Pencil size={14} strokeWidth={2.2} />
               </button>
             )}
             {canDelete && (
               <button type="button" className="mm-icon-btn mm-icon-btn--danger cg-card__tool" onClick={onDelete} aria-label={t("admin.deleteCategory", "Delete Category")} title={t("admin.deleteCategory", "Delete Category")}>
-                <Trash2 size={15} strokeWidth={2.2} />
+                <Trash2 size={14} strokeWidth={2.2} />
               </button>
             )}
           </div>
@@ -639,12 +643,58 @@ function OverrideDialog({ ask, now, timeZone, onCancel, onConfirm }) {
   );
 }
 
+/* Delete Category — Phase 127.1. Delete is offered only when deleting is
+   possible (see deletePresentation.js). Otherwise the dialog explains why
+   and offers only a way out: no button that would be refused. */
+function DeleteCategoryDialog({ view, name, onCancel, onConfirm, fallbackFocus }) {
+  const { t } = useLanguage();
+  if (view.canDelete) {
+    return (
+      <ConfirmDialog
+        title={t("admin.deleteCategory", "Delete Category")}
+        message={t("admin.deleteCategoryConfirmMsg", "This category will be permanently removed.")}
+        confirmLabel={t("admin.deleteCategory", "Delete Category")}
+        confirmVariant="danger"
+        autofocusCancel
+        onCancel={onCancel}
+        onConfirm={onConfirm}
+        fallbackFocus={fallbackFocus}
+      />
+    );
+  }
+  let title = t("admin.catDeleteUnavailableTitle", "Can't delete right now");
+  let message = t("admin.catDeleteUnavailableMsg", "The menu could not be read on this device, so nothing was deleted. Reload the page and try again.");
+  if (view.kind === "blocked") {
+    title = t("admin.catDeleteBlockedTitle", "This category can't be deleted");
+    /* The name is isolated (FSI … PDI) so a Latin name inside an Arabic
+       sentence, or the reverse, cannot reorder the words around it. */
+    message = t("admin.catDeleteBlockedMsg", "{name} still has {count}. Move them to another category or delete them first.")
+      .replace("{name}", `\u2068${name}\u2069`)
+      .replace("{count}", formatItemCount(t, view.itemCount))
+      .replace("{n}", String(view.itemCount));
+  } else if (view.kind === "missing") {
+    title = t("admin.deleteCategory", "Delete Category");
+    message = t("admin.catNotFound", "This category no longer exists.");
+  }
+  return (
+    <ConfirmDialog
+      title={title}
+      message={message}
+      dismissLabel={t("common.close", "Close")}
+      onCancel={onCancel}
+      fallbackFocus={fallbackFocus}
+    />
+  );
+}
+
 /* Every Categories confirmation: layered (Escape reaches only the top
-   dialog), focus moved in on open and returned on close. */
-function ConfirmDialog({ title, message, detail, confirmLabel, confirmVariant = "primary", autofocusCancel = false, onCancel, onConfirm, fallbackFocus }) {
+   dialog), focus moved in on open and returned on close. Without onConfirm
+   it is an explanation with a single way out (dismissLabel). */
+function ConfirmDialog({ title, message, detail, confirmLabel, confirmVariant = "primary", autofocusCancel = false, dismissLabel, onCancel, onConfirm, fallbackFocus }) {
   const { t } = useLanguage();
   useDialogFocus(true, { fallback: fallbackFocus });
   const busy = useRef(false);
+  const informational = typeof onConfirm !== "function";
   return (
     <Modal
       open
@@ -652,7 +702,11 @@ function ConfirmDialog({ title, message, detail, confirmLabel, confirmVariant = 
       onClose={onCancel}
       title={title}
       className="modal--cat-dialog"
-      footer={
+      footer={informational ? (
+        <Button variant="outline" onClick={onCancel} data-autofocus="">
+          {dismissLabel || t("common.close", "Close")}
+        </Button>
+      ) : (
         <>
           <Button variant="ghost" onClick={onCancel} data-autofocus={autofocusCancel ? "" : undefined}>
             {t("common.cancel", "Cancel")}
@@ -665,7 +719,7 @@ function ConfirmDialog({ title, message, detail, confirmLabel, confirmVariant = 
             {confirmLabel}
           </Button>
         </>
-      }
+      )}
     >
       <p className="ad-cancel-modal__msg">{message}</p>
       {detail && <p className="cg-dialog__detail">{detail}</p>}

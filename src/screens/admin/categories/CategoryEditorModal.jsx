@@ -1,7 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Star } from "lucide-react";
 import Button from "../../../components/ui/Button.jsx";
-import Input from "../../../components/ui/Input.jsx";
 import Modal from "../../../components/ui/Modal.jsx";
 import LocalizedField, { findLocalizedInput } from "../../../components/ui/LocalizedField.jsx";
 import ImageAssetField from "../../../components/admin/ImageAssetField.jsx";
@@ -29,9 +28,25 @@ import { useDialogFocus } from "./dialogFocus.js";
                          category on or off as a side effect
      • no sort order   — ordering is drag-and-drop on the grid
 
-   Composition: picture on the inline-start side, fields on the other, which
-   Arabic mirrors because it is a grid in document direction. Below 720px the
-   two stack — picture, name, availability, Special, Save — in DOM order.
+   Composition (Phase 127.1 — compact, two regions):
+
+     identity      picture + its three tools │ "Category name"   ☆ Special
+                   (148x88 preview, icon     │ [EN][English name        ]
+                   tools like the Product    │ [        Arabic name][ ع ]
+                   editor's)                 │
+     availability  [ Always available | Scheduled ]  ← full width
+                   [ Always | Scheduled ][From 07:00][Until 12:00]  ← Scheduled
+
+   The Special Category control is a compact star switch in the name
+   group's own heading row — part of what the category IS, beside its name —
+   not a panel at the bottom and not in the title bar. The picture column is
+   on the inline-start side, which Arabic mirrors because it is a grid in
+   document direction; the two name rows keep English on the physical left
+   and Arabic on the physical right in both interface languages (126.1h).
+   On a narrow editor the identity region stacks and the times drop below
+   the selector instead of beside it (container queries on the dialog's own
+   width, in global.css).
+
    The title bar and the Save bar sit outside the scrolling body (see
    .modal--cat-editor in global.css), so the header never scrolls away and
    the footer can never cover a field. The bottom Cancel is gone: the X, the
@@ -224,50 +239,62 @@ export default function CategoryEditorModal({ category, currentSpecial, onCommit
         }
       >
         <div className="cg-ed">
-          <div className="cg-ed__img">
-            <ImageAssetField
-              label={t("admin.catImage", "Category image")}
-              value={imageUrl}
-              onChange={setImageUrl}
-              onAssetCreated={(ref) => createdImageRefs.current.push(ref)}
-              restaurantSlug={restaurantSlug}
-              maxEdge={MAX_CATEGORY_IMAGE_EDGE}
-              maxBytes={MAX_CATEGORY_IMAGE_BYTES}
-              idPrefix="catimg"
-              errorCopy={IMAGE_ERROR_COPY}
-              urlLabel={t("admin.categoryImageUrl", "Image URL")}
-              previewAlt=""
-              actionsLayout="icons"
-            />
+          <div className="cg-ed__identity">
+            <div className="cg-ed__img">
+              <ImageAssetField
+                label={t("admin.catImage", "Category image")}
+                value={imageUrl}
+                onChange={setImageUrl}
+                onAssetCreated={(ref) => createdImageRefs.current.push(ref)}
+                restaurantSlug={restaurantSlug}
+                maxEdge={MAX_CATEGORY_IMAGE_EDGE}
+                maxBytes={MAX_CATEGORY_IMAGE_BYTES}
+                idPrefix="catimg"
+                errorCopy={IMAGE_ERROR_COPY}
+                urlLabel={t("admin.categoryImageUrl", "Image URL")}
+                previewAlt=""
+                actionsLayout="icons"
+              />
+            </div>
+
+            <div className="cg-ed__names">
+              {/* The visible heading of the name group, with the Special switch
+                  at its end. LocalizedField keeps its own label for the two
+                  boxes' accessible names ("Category name — English"); only
+                  its visible copy is hidden in this dialog, in favour of this
+                  row. */}
+              <div className="cg-ed__namehead">
+                <span className="field__label">
+                  {t("admin.categoryName", "Category name")}
+                  <span aria-hidden="true"> *</span>
+                </span>
+                <SpecialToggle
+                  checked={isSpecial}
+                  onChange={setIsSpecial}
+                  otherName={otherSpecialName}
+                />
+              </div>
+              <LocalizedField
+                id={nameId}
+                label={t("admin.categoryName", "Category name")}
+                value={name}
+                error={nameError}
+                required
+                placeholder={NAME_PLACEHOLDER}
+                onChange={(next) => { setName(next); if (nameError) setNameError(null); }}
+              />
+            </div>
           </div>
 
-          <div className="cg-ed__fields">
-            <LocalizedField
-              id={nameId}
-              label={t("admin.categoryName", "Category name")}
-              value={name}
-              error={nameError}
-              required
-              placeholder={NAME_PLACEHOLDER}
-              onChange={(next) => { setName(next); if (nameError) setNameError(null); }}
-            />
-
-            <AvailabilityModeField
-              mode={visibilityMode}
-              onMode={(m) => { setVisibilityMode(m); setScheduleError(null); }}
-              from={visibleFrom}
-              until={visibleUntil}
-              onFrom={(v) => { setVisibleFrom(v); setScheduleError(null); }}
-              onUntil={(v) => { setVisibleUntil(v); setScheduleError(null); }}
-              error={scheduleError}
-            />
-
-            <SpecialSwitch
-              checked={isSpecial}
-              onChange={setIsSpecial}
-              otherName={otherSpecialName}
-            />
-          </div>
+          <AvailabilityModeField
+            mode={visibilityMode}
+            onMode={(m) => { setVisibilityMode(m); setScheduleError(null); }}
+            from={visibleFrom}
+            until={visibleUntil}
+            onFrom={(v) => { setVisibleFrom(v); setScheduleError(null); }}
+            onUntil={(v) => { setVisibleUntil(v); setScheduleError(null); }}
+            error={scheduleError}
+          />
         </div>
       </Modal>
 
@@ -292,9 +319,18 @@ export default function CategoryEditorModal({ category, currentSpecial, onCommit
    the visual order is mirrored). The thumb behind the selected option slides
    with inset-inline-start, so it follows the reading direction on its own.
 
-   The times are revealed by animating the row's grid track from 0fr to 1fr,
-   so Always Available reserves no space at all; `visibility` follows the
-   track with a delay, so the collapsed inputs cannot be tabbed into. */
+   Phase 127.1 — one horizontal band, the full width of the editor. Always
+   Available: the selector alone, and nothing reserved for the times.
+   Scheduled: the selector gives up part of its width and the Start and End
+   times open beside it, in the same band, so the editor does not grow. The
+   band is a two-track grid whose second track animates from 0fr to 1fr
+   (global.css .cg-av); on a narrow editor the same thing happens on a row
+   track instead, and the times open underneath. `visibility` follows the
+   track with a delay, so the collapsed inputs cannot be tabbed into.
+
+   One hint line sits under the band in both modes — what Always Available
+   means, or the time-zone note for Scheduled — so switching does not change
+   the dialog's height either; a validation message takes its place. */
 function AvailabilityModeField({ mode, onMode, from, until, onFrom, onUntil, error }) {
   const { t, language } = useLanguage();
   const labelId = useId();
@@ -317,95 +353,120 @@ function AvailabilityModeField({ mode, onMode, from, until, onFrom, onUntil, err
   }
 
   return (
-    <div className="cg-ed__group">
+    <div className="cg-ed__avail">
       <span id={labelId} className="field__label">{t("admin.visibilityMode", "Availability")}</span>
-      <div
-        className="cg-seg"
-        role="radiogroup"
-        aria-labelledby={labelId}
-        style={{ "--cg-seg-i": scheduled ? 1 : 0 }}
-        onKeyDown={onKeyDown}
-      >
-        <span className="cg-seg__thumb" aria-hidden="true" />
-        {options.map(([value, label]) => (
-          <button
-            key={value}
-            ref={refs[value]}
-            type="button"
-            role="radio"
-            aria-checked={mode === value}
-            tabIndex={mode === value ? 0 : -1}
-            className={`cg-seg__opt ${mode === value ? "cg-seg__opt--on" : ""}`}
-            onClick={() => onMode(value)}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      <div className={`cg-av ${scheduled ? "cg-av--sched" : ""}`}>
+        <div
+          className="cg-seg"
+          role="radiogroup"
+          aria-labelledby={labelId}
+          style={{ "--cg-seg-i": scheduled ? 1 : 0 }}
+          onKeyDown={onKeyDown}
+        >
+          <span className="cg-seg__thumb" aria-hidden="true" />
+          {options.map(([value, label]) => (
+            <button
+              key={value}
+              ref={refs[value]}
+              type="button"
+              role="radio"
+              aria-checked={mode === value}
+              tabIndex={mode === value ? 0 : -1}
+              className={`cg-seg__opt ${mode === value ? "cg-seg__opt--on" : ""}`}
+              onClick={() => onMode(value)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
 
-      <div className={`cg-times ${scheduled ? "cg-times--open" : ""}`}>
-        <div className="cg-times__inner">
-          <div className="cg-times__row">
-            <Input
-              label={t("admin.startTime", "Start time")}
-              type="time"
+        <div className="cg-av__times">
+          <div className="cg-av__inner">
+            <TimeField
+              label={t("admin.catTimeFrom", "From")}
+              name={t("admin.startTime", "Start time")}
               value={from}
-              onChange={(e) => onFrom(e.target.value)}
+              onChange={onFrom}
+              invalid={Boolean(error) && !from}
             />
-            <Input
-              label={t("admin.endTime", "End time")}
-              type="time"
+            <TimeField
+              label={t("admin.catTimeUntil", "Until")}
+              name={t("admin.endTime", "End time")}
               value={until}
-              onChange={(e) => onUntil(e.target.value)}
+              onChange={onUntil}
+              invalid={Boolean(error) && !until}
             />
           </div>
-          {error ? (
-            <p className="field__hint field__hint--error cg-times__msg" role="alert">{error}</p>
-          ) : (
-            <p className="field__hint cg-times__msg">
-              {t("admin.scheduleHint", "Uses the restaurant time zone from Settings. Overnight ranges are supported (e.g. 20:00 → 02:00).")}
-            </p>
-          )}
         </div>
       </div>
+      {error ? (
+        <p className="field__hint field__hint--error cg-av__msg" role="alert">{error}</p>
+      ) : (
+        <p className="field__hint cg-av__msg">
+          {scheduled
+            ? t("admin.scheduleHint", "Uses the restaurant time zone from Settings. Overnight ranges are supported (e.g. 20:00 → 02:00).")
+            : t("admin.catAlwaysHint", "Shown whenever it is switched on, with no set hours.")}
+        </p>
+      )}
     </div>
   );
 }
 
-/* ── Special Category: a featured switch, not a checkbox ─────────────────
-   One button with role="switch": the whole panel is the target, the star
-   medallion and the track state the value twice over (shape and position,
-   not colour alone), and the hint says what the designation does. When
-   another category holds it, the panel names that category, so the
-   replacement confirmation that follows is never a surprise. */
-function SpecialSwitch({ checked, onChange, otherName }) {
+/* One time, with a short visible word inside the box ("From", "Until")
+   rather than a label row above it, so a time is exactly as tall as the
+   selector beside it and keeps room for a 12-hour "07:00 AM". The input's
+   accessible name begins with that visible word and then says which time it
+   is ("From — Start time"), so speech users can say what they see (WCAG
+   2.5.3) and screen-reader users still hear the full meaning; the visible
+   word itself is hidden from assistive technology so it is not read twice. */
+function TimeField({ label, name, value, onChange, invalid }) {
+  return (
+    <label className={`cg-time ${invalid ? "cg-time--error" : ""}`}>
+      <span className="cg-time__label" aria-hidden="true">{label}</span>
+      <input
+        className="cg-time__input"
+        type="time"
+        aria-label={`${label} — ${name}`}
+        value={value}
+        aria-invalid={invalid || undefined}
+        onChange={(e) => onChange(e.target.value)}
+      />
+    </label>
+  );
+}
+
+/* ── Special Category: a compact star switch ─────────────────────────────
+   Phase 127.1 — replaces 127.0's full-width panel. One button with
+   role="switch" in the name group's heading row: an outlined star and the
+   words "Special Category" when off; a filled star on the accent tint when
+   on — shape and fill, not colour alone. Its description says what the
+   designation does and, when another category holds it, which one, so the
+   replacement confirmation that follows on Save is never a surprise. The
+   value is a draft like every other field here: nothing is written until
+   Save. */
+function SpecialToggle({ checked, onChange, otherName }) {
   const { t } = useLanguage();
   const hintId = useId();
+  const hint = [
+    t("admin.specialCategoryHint", "Shows this category first on the customer menu, with a highlighted chip. Only one category can be special."),
+    otherName && !checked ? t("admin.catSpecialCurrently", "Currently: {name}").replace("{name}", otherName) : "",
+  ].filter(Boolean).join(" ");
   return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      aria-describedby={hintId}
-      className={`cg-special ${checked ? "cg-special--on" : ""}`}
-      onClick={() => onChange(!checked)}
-    >
-      <span className="cg-special__medal" aria-hidden="true">
-        <Star size={16} strokeWidth={2} />
-      </span>
-      <span className="cg-special__text">
-        <span className="cg-special__title">{t("admin.specialCategory", "Special Category")}</span>
-        <span id={hintId} className="cg-special__hint">
-          {t("admin.specialCategoryHint", "Shows this category first on the customer menu, with a highlighted chip. Only one category can be special.")}
-          {otherName && !checked && (
-            <span className="cg-special__current">
-              {t("admin.catSpecialCurrently", "Currently: {name}").replace("{name}", otherName)}
-            </span>
-          )}
-        </span>
-      </span>
-      <span className="cg-special__track" aria-hidden="true"><span className="cg-special__knob" /></span>
-    </button>
+    <>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        aria-describedby={hintId}
+        title={hint}
+        className={`cg-star ${checked ? "cg-star--on" : ""}`}
+        onClick={() => onChange(!checked)}
+      >
+        <Star size={15} strokeWidth={2} aria-hidden="true" className="cg-star__icon" />
+        <span>{t("admin.specialCategory", "Special Category")}</span>
+      </button>
+      <span id={hintId} className="sr-only">{hint}</span>
+    </>
   );
 }
 

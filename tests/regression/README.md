@@ -11,7 +11,7 @@ Categories grid's drag-and-drop and Special slot payloads.
 | Suite | File | Protects |
 |---|---|---|
 | Product write isolation (Phase 126.1e) | `product-write-isolation.harness.mjs` | `createMenuItem`, `updateMenuItem`, `deleteMenuItem` and the availability toggles |
-| Category write isolation (Phase 126.2, 126.2a) | `category-write-isolation.harness.mjs` | `createCategory`, `updateCategory`, `deleteCategory`, `checkCategoryDelete`, `reorderCategories`, `moveCategory`, `setCategoryVisible`, Special Category rules |
+| Category write isolation (Phase 126.2, 126.2a, 127.1) | `category-write-isolation.harness.mjs` | `createCategory`, `updateCategory`, `deleteCategory`, `checkCategoryDelete`, `reorderCategories`, `moveCategory`, `setCategoryVisible`, Special Category rules, and (127.1) `describeCategoryDelete`: the Delete Category dialog offers Delete only when deleting is possible |
 | Category availability and arrangement (Phase 127.0) | `category-availability.harness.mjs` | the shared evaluator in `categoryVisibility.js` (catalog → manual → override → schedule, boundaries, overnight, timezones, DST, expiry), `changeCategoryAvailability` (Scenarios A, B, C; Admin vs Cashier), schedule edits ending an override, `arrangeCategories`, the grid payload builders in `categoryArrangement.js`, and the Phase 127.0 Category Editor payload |
 
 ## Running
@@ -83,7 +83,7 @@ Expected baseline:
 | Suite | Scenarios | Checks |
 |---|---|---|
 | Product write isolation | 11 | 149 / 149 |
-| Category write isolation | 49 | 346 / 346 |
+| Category write isolation | 52 | 386 / 386 |
 | Category availability and arrangement | 39 | 356 / 356 |
 
 Phase 127.0 changed one category check, transparently: `C2` asserted that a
@@ -91,6 +91,15 @@ blank emoji defaulted to "🍽️". The owner discontinued category emoji, so
 `createCategory` no longer invents one; `C2` now asserts that none is
 invented, and a new `C1` check asserts that an emoji passed explicitly by a
 legacy caller is still stored as given. The comment at `C2` records this.
+
+Phase 127.1 added three category scenarios and changed none: `DP1`–`DP3`
+check that the Delete Category dialog's view, built from the real
+`checkCategoryDelete()` answer, offers Delete only for a deletable category
+(not for one with products, a missing one, unreadable or inaccessible
+storage, or any answer it does not recognise), that opening the dialog
+writes nothing, and that a category which gains a product while the dialog
+is open is still refused by `deleteCategory()` with nothing written.
+(49 / 346 → 52 / 386.)
 
 ## How the comparisons work
 

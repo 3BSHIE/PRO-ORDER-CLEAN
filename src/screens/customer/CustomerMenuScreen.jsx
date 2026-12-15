@@ -272,6 +272,14 @@ function MenuShell({ restaurant, table, session, onBackToAccess, onViewCart, onV
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [allCategories, settings.timeZone, visibilityTick]
   );
+  /* Phase 127.1 — the strip turns into tiles as soon as one category in it
+     has a picture, so a tile with a photo and a tile without one are the
+     same object; with no pictures at all the plain strip stays. Read from
+     the stored value, not from whether the picture loaded, so a broken
+     picture cannot flip the whole strip. */
+  const stripHasCovers = categories.some(
+    (c) => typeof c.imageUrl === "string" && c.imageUrl.trim() !== ""
+  );
 
   /* Item details modal state */
   const [selectedItem,  setSelectedItem]  = useState(null);
@@ -1125,14 +1133,17 @@ function MenuShell({ restaurant, table, session, onBackToAccess, onViewCart, onV
 
             Phase 127.0 (experimental, pending the owner's visual approval) —
             category emoji is discontinued, so the glyph above each name is
-            gone. A category with a picture shows it as a quiet cover behind
-            its name instead (CategoryNavChip); one without keeps the plain
-            themed tab. Same buttons, same classes for selected and Special,
-            same jump behaviour. */}
+            gone. Phase 127.1 — once any category has a picture, every tab of
+            the strip becomes the same themed tile (menu-cats--covers), and a
+            tile whose category has a usable picture shows it at its
+            inline-end edge, fading into the tile (CategoryNavChip). A
+            restaurant with no category pictures keeps the plain strip. Same
+            buttons, same classes for selected and Special, same jump
+            behaviour. */}
         {!isSearching && categories.length > 0 && (
           <nav
             ref={catNavRef}
-            className="menu-cats"
+            className={`menu-cats ${stripHasCovers ? "menu-cats--covers" : ""}`}
             aria-label={t("customer.menuWord", "Menu")}
           >
             <div className="menu-cats__track">
@@ -1225,16 +1236,17 @@ function MenuShell({ restaurant, table, session, onBackToAccess, onViewCart, onV
  * motion — the global CSS rule collapses durations but cannot reach a
  * scroll behaviour passed in JS.
  */
-/* Phase 127.0 — one tab of the category strip (experimental cover
+/* Phase 127.0 / 127.1 — one tab of the category strip (experimental cover
    treatment, pending the owner's visual approval).
 
-   With a usable picture the tab carries it as a cover: the image fills the
-   tab, a theme-coloured veil sits over it, and the name is centred on top in
-   the theme's own ink, so the label reads the same on any photograph in
-   light and dark. The image is decoration — the button's name is the
-   category name — so it is empty-alt and hidden. A picture that fails to
-   load (or an uploaded one not on this device) simply leaves the plain
-   themed tab: no broken-image glyph, no emoji.
+   With a usable picture the tile shows it as a window at its inline-end
+   edge: the photograph is at full strength at the edge and fades into the
+   tile's own surface before it reaches the name, so the name always sits on
+   the plain themed surface (no veil over the whole picture). Arabic mirrors
+   the window, not the photograph. The image is decoration — the button's
+   name is the category name — so it is empty-alt and hidden. A picture that
+   fails to load (or an uploaded one not on this device) leaves the same
+   tile without the window: no broken-image glyph, no emoji, no placeholder.
 
    Phase 113.0 §11 — "special" and "selected" stay two independent classes,
    so a Special tab reads as Special while another is selected and as

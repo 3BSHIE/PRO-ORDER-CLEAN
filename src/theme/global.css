@@ -15828,20 +15828,25 @@ button{font-family:var(--font-body)}
   .modal--editor .mm-editor > .mm-sec:first-child{margin-top:0}
 }
 
-/* ══ Phase 127.0 — Categories Management: grid, availability, Special slot ══
+/* ══ Phase 127.0 → 127.1 — Categories Management: grid, availability, Special slot ══
 
    The Categories page as a grid of WIDE cards (a horizontal composition, so
    it never reads as the Menu page's product tiles). Columns follow the width
    the content actually has, not the window — the container below is the
-   content column, so the 228px sidebar is already accounted for:
+   content column, so the 228px sidebar is already accounted for.
 
-     < 700px of content   1 column   (phones, and tablets in portrait at the
-                                      narrow end)
-     700–1239px           2 columns  (tablet landscape, 1024–1440 desktops)
-     ≥ 1240px             3 columns  (large desktops; never more)
+   127.1 — denser. 127.0 held three columns back until 1240px of content,
+   which only a 1920 desktop reached; a 1280 or 1440 laptop got two. The
+   card is now compact enough (≈300px is its working minimum) for three
+   wherever the content column allows it:
+
+     < 600px of content   1 column   (phones; 390 → 350px of content)
+     600–939px            2 columns  (1024 landscape → 725px; tablets)
+     ≥ 940px              3 columns  (1280×800 → 981px, 1440 → 1141px,
+                                      1920 → 1600px; never more)
 
    AdminLayout gives this page the wide shell (1880px) for the same reason
-   Menu has it: at 1920 the 1320px cap is what held the grid at two. */
+   Menu has it. */
 .cg-head{
   display:flex;align-items:flex-end;justify-content:space-between;
   flex-wrap:wrap;gap:14px 24px}
@@ -15850,21 +15855,23 @@ button{font-family:var(--font-body)}
 
 .cg-wrap{container:cg / inline-size;padding-bottom:28px}
 .cg-grid{
-  position:relative;display:grid;gap:14px;
+  position:relative;display:grid;gap:12px;
   grid-template-columns:minmax(0,1fr)}
-@container cg (min-width:700px){
+@container cg (min-width:600px){
   .cg-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
-@container cg (min-width:1240px){
+@container cg (min-width:940px){
   .cg-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
 
 /* ── The card ──────────────────────────────────────────────────────────
-   Two bands. The main band has a fixed minimum that already fits a
-   two-line name beside the 72px picture, and the foot band always has one
-   line, so every card in a row is the same height whatever it holds —
-   including whether a schedule line is there or not. position+z-index keep
-   cards above the drop indicator, which sits in the grid at z 0. */
+   Two bands. The main band's minimum already fits a two-line name and its
+   count beside the 64px picture, and the foot band always has one line, so
+   every card in a row is the same height whatever it holds — including
+   whether a schedule line is there or not. 127.1: 158px → ≈133px, from a
+   smaller picture (72 → 64), a tighter type rhythm and a 32px availability
+   control; nothing was removed. position+z-index keep cards above the drop
+   indicator, which sits in the grid at z 0. */
 .cg-card{
   position:relative;z-index:1;
   display:flex;flex-direction:column;min-width:0;
@@ -15873,81 +15880,87 @@ button{font-family:var(--font-body)}
   border:1px solid var(--border);border-radius:var(--r-lg);
   transition:border-color .18s var(--ease),box-shadow .18s var(--ease)}
 .cg-card__main{
-  flex:1 1 auto;display:flex;align-items:center;gap:12px;
-  min-height:100px;padding-block:12px;padding-inline:6px 12px}
+  flex:1 1 auto;display:flex;align-items:center;gap:10px;
+  min-height:86px;padding-block:10px;padding-inline:4px 10px}
+/* A session that cannot reorder (Cashier) has no handle column, and no
+   space is kept for one: the picture starts at the card's own inset. */
+.cg-card--view .cg-card__main{padding-inline:12px}
 
 /* Handle and order number share one quiet column at the start edge. */
 .cg-card__order{
-  flex:none;align-self:stretch;width:34px;
-  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+  flex:none;align-self:stretch;width:30px;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0}
 .cg-card__handle{
-  width:34px;height:44px;display:grid;place-items:center;
-  border:none;border-radius:10px;background:transparent;color:var(--text-3);
+  width:30px;height:40px;display:grid;place-items:center;
+  border:none;border-radius:9px;background:transparent;color:var(--text-3);
   cursor:grab;touch-action:none;-webkit-user-select:none;user-select:none;
   transition:color .15s var(--ease),background-color .15s var(--ease)}
 .cg-card__handle:focus-visible{outline:2px solid var(--gold);outline-offset:-2px}
 .cg-card__handle:active{cursor:grabbing}
-.cg-card__handle-space{width:34px;height:10px}
+.cg-card__handle-space{width:30px;height:10px}
 .cg-card__num{
   font-size:11px;font-weight:600;line-height:1;color:var(--text-3);
   font-variant-numeric:tabular-nums;min-height:12px}
-.cg-card__num--star{color:var(--gold-ink);display:grid;place-items:center}
-.cg-card__num--star svg{fill:currentColor}
 
 .cg-thumb{
-  flex:none;width:72px;height:72px;border-radius:var(--r-md);overflow:hidden;
+  flex:none;width:64px;height:64px;border-radius:12px;overflow:hidden;
   display:grid;place-items:center;
   background:linear-gradient(135deg,rgba(255,255,255,.04),transparent 55%),var(--surface-2);
   border:1px solid var(--border)}
 .cg-thumb__img{width:100%;height:100%;object-fit:cover;display:block}
 .cg-thumb__mono{
-  font-family:var(--font-display);font-size:20px;font-weight:700;
+  font-family:var(--font-display);font-size:18px;font-weight:700;
   letter-spacing:.06em;line-height:1;color:var(--text-3)}
 
 .cg-card__text{
   flex:1 1 auto;min-width:0;
-  display:flex;flex-direction:column;align-items:flex-start;gap:3px}
+  display:flex;flex-direction:column;align-items:flex-start;gap:1px}
+/* The Special card's one marker: a filled star and the words, together.
+   (127.0 also put a star in the order column; one statement is enough.) */
 .cg-card__eyebrow{
-  font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;
+  display:inline-flex;align-items:center;gap:4px;
+  font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;
   color:var(--gold-ink);line-height:1.3}
+.cg-card__eyebrow svg{flex:none;fill:currentColor}
 /* The strongest thing on the card. */
 .cg-card__name{
   margin:0;max-width:100%;
-  font-family:var(--font-display);font-size:17px;font-weight:600;line-height:1.28;
+  font-family:var(--font-display);font-size:16px;font-weight:600;line-height:1.25;
   color:var(--text-1);overflow-wrap:anywhere;
   display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 /* The count is a link to Menu Management, so it looks like one only as
-   much as it needs to: an arrow, and a tint on hover. Padded to a 32px
+   much as it needs to: an arrow, and a tint on hover. Padded to a 26px
    target and pulled back by the same amount so the text stays aligned
    with the name above it. */
 .cg-card__count{
   display:inline-flex;align-items:center;gap:4px;
-  min-height:32px;padding-inline:8px;margin-inline-start:-8px;
-  border:none;border-radius:8px;background:none;cursor:pointer;
-  color:var(--text-2);font:500 12.5px/1.2 var(--font-body);
+  min-height:26px;padding-inline:6px;margin-inline-start:-6px;
+  border:none;border-radius:7px;background:none;cursor:pointer;
+  color:var(--text-2);font:500 12px/1.2 var(--font-body);
   transition:color .15s var(--ease),background-color .15s var(--ease)}
 .cg-card__count:focus-visible{outline:2px solid var(--gold);outline-offset:0}
 .cg-card__count-icon{flex:none;color:var(--text-3);transition:color .15s var(--ease)}
 [dir="rtl"] .cg-card__count-icon{transform:scaleX(-1)}
 
+/* Edit above Delete, 6px apart so the destructive one is not a slip away. */
 .cg-card__tools{flex:none;display:flex;flex-direction:column;gap:6px}
-.cg-card__tool{width:36px;height:36px}
+.cg-card__tool{width:30px;height:30px;border-radius:9px}
 
 /* ── Availability: one control, and the schedule line beside it ─────── */
 .cg-card__foot{
   display:flex;align-items:center;gap:10px;min-width:0;
-  min-height:54px;padding:8px 12px;
+  min-height:44px;padding-block:6px;padding-inline:10px 12px;
   border-top:1px solid var(--border)}
 .cg-avail{
   position:relative;flex:none;
-  display:inline-flex;align-items:center;gap:8px;
-  min-height:36px;padding-inline:12px 14px;
+  display:inline-flex;align-items:center;gap:7px;
+  min-height:32px;padding-inline:10px 12px;
   border:1px solid;border-radius:999px;cursor:pointer;white-space:nowrap;
-  font:600 12.5px/1 var(--font-body);
+  font:600 12px/1 var(--font-body);
   transition:color .15s var(--ease),background-color .15s var(--ease),
     border-color .15s var(--ease),transform .12s var(--ease)}
 /* A 44px-tall hit area without a 44px-tall pill. */
-.cg-avail::after{content:"";position:absolute;inset:-4px -2px}
+.cg-avail::after{content:"";position:absolute;inset:-6px -2px}
 .cg-avail__dot{flex:none;width:8px;height:8px;border-radius:50%;background:currentColor}
 .cg-avail--on{
   color:var(--ready);background:var(--ready-soft);
@@ -15979,37 +15992,39 @@ button.cg-avail:active{transform:scale(.97)}
   .cg-avail--off:hover{color:var(--text-1);border-color:var(--gold-line)}
 }
 
-/* Narrow cards (a phone, or two columns on a small tablet): the picture
-   and the name give up a little so the name keeps its width. */
-@container (max-width:360px){
-  .cg-thumb{width:60px;height:60px}
-  .cg-card__main{gap:10px}
-  .cg-card__name{font-size:16px}
+/* The narrowest cards (a 320px phone): the picture and the name give up a
+   little so the name keeps its width. */
+@container (max-width:300px){
+  .cg-thumb{width:54px;height:54px}
+  .cg-card__main{gap:8px}
+  .cg-card__name{font-size:15px}
 }
 
 /* ── The Special slot: always the first cell ──────────────────────────
    Filled, it holds the Special card, set apart by a warmer surface and a
    gold hairline — the theme's own accent, no glow, no gradient sweep.
-   Empty, it is a dashed drop target of the same proportions. */
+   Empty, it is a dashed drop target with the card's own height and a
+   one-line instruction beside a small star: deliberate, not a second hero.
+   (Keyboard users are told, off-screen, to use the editor's switch.) */
 .cg-slot{display:flex;min-width:0;border-radius:var(--r-lg)}
 .cg-slot > .cg-card{flex:1 1 auto}
 .cg-card--special{
   border-color:var(--gold-line);
   background:color-mix(in srgb,var(--gold) 6%,var(--surface-1))}
 .cg-slot--empty{
-  min-height:156px;
+  min-height:133px;
   border:1.5px dashed var(--gold-line);
   background:color-mix(in srgb,var(--gold) 3%,transparent);
   transition:border-color .15s var(--ease),background-color .15s var(--ease)}
 .cg-slot__empty{
-  flex:1 1 auto;display:flex;flex-direction:column;align-items:center;justify-content:center;
-  gap:6px;padding:18px;text-align:center}
+  flex:1 1 auto;display:flex;align-items:center;justify-content:center;
+  gap:12px;padding:14px 18px;text-align:start}
 .cg-slot__medal{
-  width:38px;height:38px;border-radius:50%;display:grid;place-items:center;
-  color:var(--gold-ink);background:var(--gold-soft);border:1px solid var(--gold-line);
-  margin-bottom:2px}
-.cg-slot__title{font-family:var(--font-display);font-size:16px;font-weight:600;color:var(--text-1)}
-.cg-slot__sub{font-size:12.5px;color:var(--text-3)}
+  flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;
+  color:var(--gold-ink);background:var(--gold-soft);border:1px solid var(--gold-line)}
+.cg-slot__copy{display:flex;flex-direction:column;gap:2px;min-width:0}
+.cg-slot__title{font-family:var(--font-display);font-size:15px;font-weight:600;line-height:1.25;color:var(--text-1)}
+.cg-slot__sub{font-size:12.5px;line-height:1.35;color:var(--text-3)}
 .cg-slot--over.cg-slot--empty{border-style:solid;border-color:var(--gold);background:var(--gold-soft)}
 .cg-slot--over.cg-slot--filled > .cg-card{border-color:var(--gold);box-shadow:0 0 0 3px var(--gold-soft)}
 /* The Special card lifted out of its slot leaves the slot's outline behind. */
@@ -16047,17 +16062,24 @@ html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !importan
    The dialog is a column: title bar, the body (the only thing that
    scrolls), the Save bar. Neither bar is sticky over the content — both
    are outside the scroller — so the title can never scroll away and Save
-   can never sit on top of the Special control or a validation message.
-   Scoped to this dialog; every other modal keeps the shared rules. */
+   can never sit on top of a field or a validation message. Scoped to this
+   dialog; every other modal keeps the shared rules.
+
+   127.1 — 760 → 680px wide (the Product editor is far wider, 1368px max),
+   and compact enough that Always Available and Scheduled are the same
+   height and neither scrolls on a 1280×720 laptop. The body is the
+   container the layout below answers to, so the editor recomposes by its
+   own width, not the window's. */
 .modal--cat-editor{
-  max-width:760px;display:flex;flex-direction:column;overflow:hidden;
+  max-width:680px;display:flex;flex-direction:column;overflow:hidden;
   padding-bottom:0}
 .modal--cat-editor .modal__handle{flex:none}
 .modal--cat-editor .modal__head{
   flex:none;margin:0 -22px;padding:0 22px 12px;border-bottom:1px solid var(--border)}
 .modal--cat-editor .modal__body{
   flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;
-  margin-inline:-22px;padding:18px 22px 20px}
+  margin-inline:-22px;padding:18px 22px 20px;
+  container:cged / inline-size}
 .modal--cat-editor .modal__foot{
   position:static;flex:none;margin:0 -22px;padding:12px 22px 16px;
   border-top:1px solid var(--border);background:var(--surface-1);
@@ -16068,22 +16090,54 @@ html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !importan
   .modal--cat-editor .modal__foot .btn{flex:1 1 auto}
 }
 
-.cg-ed{display:grid;gap:20px 26px;grid-template-columns:minmax(0,1fr)}
-.cg-ed__fields{display:flex;flex-direction:column;gap:20px;min-width:0}
-.cg-ed__img .img-field__preview{width:min(100%,240px);height:auto;aspect-ratio:16/10}
+.cg-ed{display:flex;flex-direction:column;gap:18px}
+
+/* Identity: the picture with its tools, and the name group. Stacked on a
+   narrow editor; side by side from 480px of editor, where the picture
+   column is a 148x88 preview with the Product editor's three icon tools
+   spanning exactly its width, so it is about as tall as the name group. */
+.cg-ed__identity{display:grid;gap:16px 20px;grid-template-columns:minmax(0,1fr)}
+/* The picture's label takes the name heading's 30px row, so the two
+   headings sit on one line and the picture lines up with the name boxes. */
+.cg-ed__img > .img-field > .field__label{display:flex;align-items:center;min-height:30px}
+.cg-ed__img .img-field__preview{width:148px;height:88px}
 .cg-ed__img .img-field__img{max-width:calc(100% - 8px);max-height:calc(100% - 8px)}
-.cg-ed__img .img-field__tools{width:min(100%,240px);justify-content:space-between}
-@media (min-width:720px){
-  .cg-ed{grid-template-columns:208px minmax(0,1fr)}
-  .cg-ed__img .img-field__preview{width:100%;aspect-ratio:4/3}
-  .cg-ed__img .img-field__tools{width:100%}
+.cg-ed__img .img-field__tools{width:148px;justify-content:space-between}
+@container cged (min-width:480px){
+  .cg-ed__identity{grid-template-columns:148px minmax(0,1fr);align-items:start}
+}
+.cg-ed__names{display:flex;flex-direction:column;gap:6px;min-width:0}
+/* LocalizedField's own label still names the two boxes for assistive
+   technology (each box's aria-label carries it); the visible heading is the
+   row below, which also holds the Special switch. */
+.cg-ed__names .lfield__label{display:none}
+.cg-ed__namehead{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  min-height:30px}
+
+/* The Special Category switch: outlined star off, filled accent star on. */
+.cg-star{
+  position:relative;flex:none;
+  display:inline-flex;align-items:center;gap:6px;
+  min-height:30px;padding-inline:9px 12px;
+  border:1px solid var(--border-strong);border-radius:999px;
+  background:transparent;color:var(--text-2);cursor:pointer;
+  font:600 12px/1 var(--font-body);white-space:nowrap;
+  transition:color .15s var(--ease),background-color .15s var(--ease),border-color .15s var(--ease)}
+.cg-star::after{content:"";position:absolute;inset:-7px -2px}
+.cg-star__icon{flex:none;transition:fill .15s var(--ease),color .15s var(--ease)}
+.cg-star--on{color:var(--gold-ink);background:var(--gold-soft);border-color:var(--gold-line)}
+.cg-star--on .cg-star__icon{fill:currentColor}
+.cg-star:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+@media (hover:hover) and (pointer:fine){
+  .cg-star:not(.cg-star--on):hover{color:var(--text-1);border-color:var(--gold-line)}
 }
 
-/* Availability — a two-option segmented radiogroup. */
-.cg-ed__group{display:flex;flex-direction:column;min-width:0}
-.cg-ed__group > .field__label{margin-bottom:8px}
+/* Availability — the full width of the editor, under the identity. */
+.cg-ed__avail{display:flex;flex-direction:column;min-width:0}
+.cg-ed__avail > .field__label{margin-bottom:8px}
 .cg-seg{
-  position:relative;isolation:isolate;
+  position:relative;isolation:isolate;min-width:0;
   display:grid;grid-template-columns:1fr 1fr;padding:3px;
   border-radius:12px;background:var(--surface-2);border:1px solid var(--border)}
 .cg-seg__thumb{
@@ -16092,10 +16146,11 @@ html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !importan
   width:calc(50% - 3px);border-radius:9px;
   background:var(--surface-1);border:1px solid var(--gold-line);
   box-shadow:0 1px 2px rgba(0,0,0,.16);
-  transition:inset-inline-start .2s cubic-bezier(.23,1,.32,1)}
+  transition:inset-inline-start .22s cubic-bezier(.23,1,.32,1)}
 .cg-seg__opt{
-  min-height:40px;padding:0 10px;border:none;border-radius:9px;background:none;
+  min-width:0;min-height:36px;padding:0 8px;border:none;border-radius:9px;background:none;
   color:var(--text-3);font:600 13px/1.2 var(--font-body);cursor:pointer;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
   transition:color .15s var(--ease)}
 .cg-seg__opt--on{color:var(--text-1)}
 .cg-seg__opt:focus-visible{outline:2px solid var(--gold);outline-offset:-2px}
@@ -16103,93 +16158,122 @@ html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !importan
   .cg-seg__opt:not(.cg-seg__opt--on):hover{color:var(--text-2)}
 }
 
-/* The times open on a 0fr → 1fr track, so Always Available reserves no
-   height. visibility follows the track (delayed on the way out), so the
-   collapsed inputs cannot be reached with Tab. */
-.cg-times{
-  display:grid;grid-template-rows:0fr;visibility:hidden;
-  transition:grid-template-rows .22s cubic-bezier(.23,1,.32,1),visibility 0s linear .22s}
-.cg-times--open{
-  grid-template-rows:1fr;visibility:visible;
-  transition:grid-template-rows .22s cubic-bezier(.23,1,.32,1),visibility 0s}
-/* 3px of slack on every side so focus rings are not clipped by the
-   overflow that does the collapsing. */
-.cg-times__inner{min-height:0;overflow:hidden;padding:0 3px 3px;margin:0 -3px -3px}
-.cg-times__row{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding-top:12px}
-.cg-times__msg{margin:8px 0 0}
-
-/* Special Category — a featured switch: medallion, words, track. */
-.cg-special{
-  display:flex;align-items:center;gap:12px;width:100%;
-  padding:12px 14px;text-align:start;cursor:pointer;font:inherit;
-  border:1px solid var(--border);border-radius:var(--r-md);
-  background:var(--surface-2);color:var(--text-2);
-  transition:border-color .18s var(--ease),background-color .18s var(--ease)}
-.cg-special:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
-.cg-special__medal{
-  flex:none;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;
-  background:var(--surface-3);color:var(--text-3);border:1px solid var(--border);
-  transition:color .18s var(--ease),background-color .18s var(--ease),border-color .18s var(--ease)}
-.cg-special__text{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:3px}
-.cg-special__title{font-size:14px;font-weight:600;color:var(--text-1)}
-.cg-special__hint{font-size:12px;line-height:1.45;color:var(--text-3)}
-.cg-special__current{display:block;margin-top:3px;color:var(--text-2);font-weight:500}
-.cg-special__track{
-  flex:none;position:relative;width:38px;height:22px;border-radius:999px;
-  background:var(--surface-3);border:1px solid var(--border-strong);
-  transition:background-color .18s var(--ease),border-color .18s var(--ease)}
-.cg-special__knob{
-  position:absolute;top:2px;inset-inline-start:2px;width:16px;height:16px;border-radius:50%;
-  background:var(--text-3);
-  transition:inset-inline-start .2s cubic-bezier(.23,1,.32,1),background-color .18s var(--ease)}
-.cg-special--on{
-  border-color:var(--gold-line);
-  background:color-mix(in srgb,var(--gold) 9%,var(--surface-2))}
-.cg-special--on .cg-special__medal{background:var(--gold-soft);border-color:var(--gold-line);color:var(--gold-ink)}
-.cg-special--on .cg-special__medal svg{fill:currentColor}
-.cg-special--on .cg-special__track{background:var(--gold);border-color:var(--gold)}
-.cg-special--on .cg-special__knob{inset-inline-start:18px;background:var(--on-primary)}
-@media (hover:hover) and (pointer:fine){
-  .cg-special:not(.cg-special--on):hover{border-color:var(--border-strong)}
+/* The adaptive band. Narrow editor: the times open UNDER the selector on a
+   0fr → 1fr row track. From 520px of editor: they open BESIDE it on a
+   0fr → 1fr column track (1.15fr open, room for a 12-hour "07:00 AM"),
+   and the selector gives up just over half its width — the band keeps its
+   height. Either way 220ms on the strong ease-out the rest
+   of this page uses, no overshoot; the inner content keeps its own size
+   and is uncovered by the growing track rather than squeezed, so nothing
+   reflows mid-way. visibility follows the track (delayed on the way out),
+   so collapsed inputs cannot be reached with Tab. */
+.cg-av{
+  display:grid;min-width:0;
+  grid-template-columns:minmax(0,1fr);
+  grid-template-rows:auto minmax(0,0fr);row-gap:0;
+  transition:grid-template-rows .22s cubic-bezier(.23,1,.32,1),row-gap .22s cubic-bezier(.23,1,.32,1)}
+.cg-av--sched{grid-template-rows:auto minmax(0,1fr);row-gap:10px}
+.cg-av__times{
+  min-width:0;min-height:0;overflow:hidden;visibility:hidden;
+  /* room for the focus ring inside the clipping box */
+  padding:3px;margin:-3px;
+  transition:visibility 0s linear .22s}
+.cg-av--sched .cg-av__times{visibility:visible;transition-delay:0s}
+.cg-av__inner{
+  display:grid;grid-template-columns:1fr 1fr;gap:8px;
+  opacity:0;transition:opacity .16s var(--ease)}
+.cg-av--sched .cg-av__inner{opacity:1;transition-delay:.06s}
+@container cged (min-width:520px){
+  .cg-av{
+    grid-template-rows:auto;row-gap:0;
+    grid-template-columns:minmax(0,1fr) minmax(0,0fr);column-gap:0;
+    transition:grid-template-columns .22s cubic-bezier(.23,1,.32,1),column-gap .22s cubic-bezier(.23,1,.32,1)}
+  .cg-av--sched{grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);column-gap:10px}
+  .cg-av__inner{min-width:320px}
 }
 
-/* ══ Phase 127.0 — Customer category tabs with picture covers ═══════════
-   EXPERIMENTAL, pending the owner's visual approval. A category with a
-   usable picture shows it behind its name: the image fills the tab, a veil
-   in the theme's own surface colour keeps the name legible on any photo in
-   either appearance, and the name sits centred on top. The tab keeps its
-   geometry (height, padding, the 2px selected rule), and a tab without a
-   picture is the plain themed tab it was. Selected and Special keep their
-   own statements: the rule underneath for selected; for Special, the
-   accent hairline (re-drawn above the picture) and an accent-tinted veil,
-   which becomes the full accent when the Special tab is also selected. */
-.menu-cats__item--cover{
+/* One time: its name inside the box, at the start, so the field is the
+   selector's height (44px) and needs no label row above it. */
+.cg-time{
+  display:flex;align-items:center;gap:8px;min-width:0;
+  min-height:44px;padding-inline:12px 8px;
+  background:var(--surface-2);border:1px solid var(--border-strong);border-radius:12px;
+  cursor:text;transition:border-color .2s,box-shadow .2s}
+.cg-time:focus-within{border-color:var(--gold);box-shadow:0 0 0 3px var(--gold-soft)}
+.cg-time--error{border-color:var(--canceled)}
+.cg-time__label{flex:none;font-size:12px;font-weight:600;color:var(--text-3);white-space:nowrap}
+.cg-time__input{
+  flex:1 1 auto;min-width:0;width:100%;
+  border:none;outline:none;background:none;color:var(--text-1);
+  font:500 14px var(--font-body);font-variant-numeric:tabular-nums;padding:0}
+.cg-av__msg{margin:8px 0 0;min-height:1.35em;line-height:1.35}
+
+@media (prefers-reduced-motion:reduce){
+  .cg-av,.cg-av__times,.cg-av__inner,.cg-seg__thumb{transition:none}
+}
+
+/* ══ Phase 127.0 → 127.1 — Customer category tabs: tiles with a photo window
+   EXPERIMENTAL, pending the owner's visual approval.
+
+   127.0 laid a veil of the theme surface over the whole photograph so the
+   name stayed legible on any picture; to hold 4.5:1 on a bright photo the
+   Special veil had to reach 94%, which left almost nothing of the picture.
+   127.1 keeps the contrast LOCAL instead of global:
+
+     • once any category has a picture, every tab of the strip is the same
+       themed tile (.menu-cats--covers, set in CustomerMenuScreen): same
+       height, inset, corners, hairline and selected rule, photo or not
+     • a tile with a usable picture shows it as a window at its inline-end
+       edge — full strength at the edge, faded to nothing (a mask, not a
+       veil) before the name begins — and gives that window its own room
+       (padding-inline-end), so the name always sits on the tile's plain
+       surface and keeps the plain tab's contrast on every photograph
+     • Arabic mirrors the window (padding and mask are logical / flipped
+       below); the photograph itself is never mirrored
+     • a tile without a picture, or whose picture fails, is the same tile
+       without the window — no placeholder, no icon, no emoji
+     • selected keeps the 2px rule underneath plus a slightly raised
+       surface; Special keeps its accent tint and hairline; selected
+       Special is the full accent, with the photo fading into it
+
+   A restaurant without category pictures keeps the plain strip above,
+   byte-for-byte. Tab height is unchanged (48px), so the sticky header and
+   everything measured against it stay where they were. */
+.menu-cats--covers .menu-cats__track{gap:4px}
+.menu-cats--covers .menu-cats__item{
   position:relative;isolation:isolate;overflow:hidden;
-  min-width:64px;border-radius:var(--r-sm) var(--r-sm) 0 0;
-  color:var(--text-1)}
+  align-items:flex-start;padding-inline:12px;
+  border-radius:var(--r-sm) var(--r-sm) 0 0;
+  background:var(--surface-1);
+  box-shadow:inset 0 0 0 1px var(--border);
+  color:var(--text-2);
+  transition:color .16s var(--ease),border-color .16s var(--ease),background-color .16s var(--ease)}
+.menu-cats--covers .menu-cats__item--active{
+  background:var(--surface-2);color:var(--gold-ink)}
+.menu-cats--covers .menu-cats__item--cover{padding-inline-end:50px}
 .menu-cats__cover{
-  position:absolute;inset:0;z-index:-2;width:100%;height:100%;
-  object-fit:cover;pointer-events:none;-webkit-user-drag:none}
-.menu-cats__item--cover::before{
-  content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
-  background:color-mix(in srgb,var(--surface-1) 66%,transparent);
-  transition:background-color .16s var(--ease)}
-.menu-cats__item--cover.menu-cats__item--active::before{
-  background:color-mix(in srgb,var(--surface-1) 76%,transparent)}
-/* The Special tab's veil is the plain Special tab's own paint — accent-soft
-   over the page surface — with only a faint trace of the picture left, so
-   the accent ink theme.js chose for that surface stays readable on it. The
-   accent ink is light in the dark appearance, so a bright photo erodes it
-   quickly: measured against the lightest pixel under the label of a real
-   near-white photo, 88% gave 4.05:1 and 92% 4.54:1; 94% gives 4.86:1, which
-   holds for any picture. The plain tabs' neutral veil (66%) is not under the
-   same pressure: their ink measured 5.3:1 or better on the same photos. */
-.customer-theme .menu-cats__item--cover.menu-cats__item--special::before{
+  position:absolute;inset-block:0;inset-inline-end:0;z-index:-1;
+  width:52px;height:100%;object-fit:cover;
+  pointer-events:none;-webkit-user-drag:none;
+  -webkit-mask-image:linear-gradient(to left,#000 52%,transparent 90%);
+          mask-image:linear-gradient(to left,#000 52%,transparent 90%)}
+[dir="rtl"] .menu-cats__cover{
+  -webkit-mask-image:linear-gradient(to right,#000 52%,transparent 90%);
+          mask-image:linear-gradient(to right,#000 52%,transparent 90%)}
+/* Special, restated for the tile: the accent tint over the tile surface,
+   the accent hairline, the ink theme.js chose for that tint; selected
+   Special is the full accent with its own foreground. */
+.customer-theme .menu-cats--covers .menu-cats__item--special{
   background:
     linear-gradient(var(--restaurant-accent-soft,var(--gold-soft)),var(--restaurant-accent-soft,var(--gold-soft))),
-    color-mix(in srgb,var(--surface-1) 94%,transparent)}
-.customer-theme .menu-cats__item--cover.menu-cats__item--special::after{
-  content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;
-  box-shadow:inset 0 0 0 1px var(--restaurant-accent-line,var(--gold-line))}
-.customer-theme .menu-cats__item--cover.menu-cats__item--special.menu-cats__item--active::before{
-  background:color-mix(in srgb,var(--restaurant-accent,var(--gold)) 86%,transparent)}
+    var(--surface-1);
+  box-shadow:inset 0 0 0 1px var(--restaurant-accent-line,var(--gold-line));
+  color:var(--secondary-ink,var(--gold-ink))}
+.customer-theme .menu-cats--covers .menu-cats__item--special.menu-cats__item--active{
+  background:var(--restaurant-accent,var(--gold));
+  color:var(--restaurant-accent-foreground,var(--on-primary));
+  box-shadow:inset 0 0 0 1px transparent}
+@media (hover:hover) and (pointer:fine){
+  .menu-cats--covers .menu-cats__item:not(.menu-cats__item--active):not(.menu-cats__item--special):hover{
+    color:var(--text-1);background:var(--surface-2)}
+}

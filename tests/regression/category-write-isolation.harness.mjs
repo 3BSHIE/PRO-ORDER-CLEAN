@@ -1,5 +1,5 @@
 // Phase 126.2 — CATEGORY write-isolation regression suite (126.2a: reorder
-// input validation added).
+// input validation added; 127.1: the Delete Category dialog's view, DP1–DP3).
 //
 // Imports the real src/lib/menuData.js (and its real dependencies) into plain
 // Node with an in-memory localStorage shim and fixed fixtures, so no browser
@@ -610,6 +610,74 @@ reset();
   check("DL5: refused with not_found", r?.ok === false && r.reason === "not_found", r);
   check("DL5: check agrees", JSON.stringify(c) === JSON.stringify(r), c);
   assertNoWrite("DL5", d0);
+}
+
+/* ── Phase 127.1 — the Delete Category dialog offers Delete only when
+   deleting is actually possible ─────────────────────────────────────────
+   describeCategoryDelete() (src/screens/admin/categories/deletePresentation.js)
+   turns checkCategoryDelete()'s answer into what the dialog may show. A
+   category with products, a missing one and an unreadable menu get no Delete
+   button; an unknown answer is never read as permission. The dialog is still
+   only a presentation: deleteCategory() re-checks at the moment it runs. */
+let describeDelete = null;
+try {
+  ({ describeCategoryDelete: describeDelete } = await mod("src/screens/admin/categories/deletePresentation.js"));
+} catch { /* an older tree without the module: the checks below report it */ }
+const describe = (c) => (typeof describeDelete === "function" ? describeDelete(c) : { missing: "deletePresentation.js not found" });
+
+section("DP1. Dialog view from the real check: Delete offered only for an empty category");
+for (const [tag, setup, id, kind, canDelete, itemCount] of [
+  ["empty", () => reset(), "cat_empty", "confirm", true, 0],
+  ["has products", () => reset(), "cat_legacy", "blocked", false, 1],
+  ["missing", () => reset(), "cat_nope", "missing", false, 0],
+  ["product storage unreadable", () => { reset(); ls.m.set(ITEM_KEY(A), "{broken"); }, "cat_empty", "unavailable", false, 0],
+  ["category storage unreadable", () => { reset(); ls.m.set(CAT_KEY(A), "{broken"); }, "cat_empty", "unavailable", false, 0],
+]) {
+  setup();
+  const d0 = dump();
+  const v = describe(checkDelete(A, id));
+  outcomes[`deleteView.${tag}`] = v;
+  check(`DP1 (${tag}): kind ${kind}`, v.kind === kind, v);
+  check(`DP1 (${tag}): Delete ${canDelete ? "offered" : "NOT offered"}`, v.canDelete === canDelete, v);
+  check(`DP1 (${tag}): item count ${itemCount}`, v.itemCount === itemCount, v);
+  assertNoWrite(`DP1 (${tag}): opening the dialog`, d0);
+}
+
+section("DP2. Dialog view: storage inaccessible, and answers it does not recognise");
+{
+  reset();
+  ls.throwing = true;
+  let v, threw = null;
+  try { v = describe(checkDelete(A, "cat_empty")); } catch (e) { threw = String(e); }
+  ls.throwing = false;
+  check("DP2 (inaccessible): no throw", threw === null, threw);
+  check("DP2 (inaccessible): unavailable, Delete NOT offered", v?.kind === "unavailable" && v.canDelete === false, v);
+  for (const [tag, answer] of [
+    ["null", null], ["undefined", undefined], ["empty object", {}],
+    ["ok as a string", { ok: "true" }], ["ok as 1", { ok: 1 }],
+    ["write_failed", { ok: false, reason: "write_failed" }], ["unknown reason", { ok: false, reason: "mystery" }],
+    ["has_items without a count", { ok: false, reason: "has_items" }],
+  ]) {
+    const w = describe(answer);
+    check(`DP2 (${tag}): Delete NOT offered`, w.canDelete === false, w);
+  }
+  check("DP2 (has_items without a count): still blocked, count 0", describe({ ok: false, reason: "has_items" }).kind === "blocked" && describe({ ok: false, reason: "has_items" }).itemCount === 0);
+}
+
+section("DP3. Dialog opened as deletable, products added before Delete: the data layer still refuses");
+{
+  reset();
+  const v = describe(checkDelete(A, "cat_empty"));
+  check("DP3: the dialog offered Delete when it opened", v.canDelete === true, v);
+  // Another tab adds a product to the category while the dialog is open.
+  const items = JSON.parse(ls.m.get(ITEM_KEY(A)));
+  items.push({ id: "it_late", categoryId: "cat_empty", name: "Late addition", price: 2, sortOrder: 1, choices: [], paidAddOns: [] });
+  ls.m.set(ITEM_KEY(A), JSON.stringify(items));
+  events.length = 0;
+  const d0 = dump();
+  const r = M.deleteCategory(A, "cat_empty");
+  check("DP3: deleteCategory refused with has_items", r?.ok === false && r.reason === "has_items" && r.itemCount === 1, r);
+  assertNoWrite("DP3: the refused delete", d0);
 }
 
 section("V. Rejected updates never write");
