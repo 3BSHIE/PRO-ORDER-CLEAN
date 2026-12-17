@@ -3,7 +3,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import {
-  Search, SearchX, ShoppingBag, ShoppingCart, Clock, X, UtensilsCrossed,
+  SearchX, ShoppingBag, ShoppingCart, Clock, UtensilsCrossed,
 } from "lucide-react";
 import Topbar  from "../../components/layout/Topbar.jsx";
 import Logo    from "../../components/brand/Logo.jsx";
@@ -46,8 +46,8 @@ import { useSettingsData } from "../../lib/useSettingsData.js";
 import { usePrepTime } from "../../lib/usePrepTime.js";
 import { useAcceptingOrders } from "../../lib/useAcceptingOrders.js";
 import { isCategoryVisibleNow } from "../../lib/categoryVisibility.js";
-import { useImageAssetSrc } from "../../lib/imageAssets.js";
-import { isSafeImageSrc } from "../../lib/safeImage.js";
+import MenuSearchField from "../../components/menu/MenuSearchField.jsx";
+import CategoryTab from "../../components/menu/CategoryTab.jsx";
 import { fmtPrice } from "../../lib/format.js";
 import { buildCartLine } from "../../lib/cartLine.js";
 import { restaurantDisplayName } from "../../lib/restaurantName.js";
@@ -272,15 +272,6 @@ function MenuShell({ restaurant, table, session, onBackToAccess, onViewCart, onV
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [allCategories, settings.timeZone, visibilityTick]
   );
-  /* Phase 127.1 — the strip turns into tiles as soon as one category in it
-     has a picture, so a tile with a photo and a tile without one are the
-     same object; with no pictures at all the plain strip stays. Read from
-     the stored value, not from whether the picture loaded, so a broken
-     picture cannot flip the whole strip. */
-  const stripHasCovers = categories.some(
-    (c) => typeof c.imageUrl === "string" && c.imageUrl.trim() !== ""
-  );
-
   /* Item details modal state */
   const [selectedItem,  setSelectedItem]  = useState(null);
 
@@ -875,29 +866,17 @@ function MenuShell({ restaurant, table, session, onBackToAccess, onViewCart, onV
           {/* Middle: the same search control, shorter. It writes to the same
               searchQuery state as the expanded field, so there is one query,
               one set of results and nothing to keep in sync. */}
-          <div className="menu-search menu-idbar__search">
-            <Search className="menu-search__icon" size={14} strokeWidth={2} />
-            <input
-              ref={compactSearchRef}
-              className="menu-search__input"
-              type="search"
-              placeholder={t("customer.searchMenuPlaceholder", "Search menu…")}
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              autoComplete="off"
-              aria-label={t("customer.searchMenuPlaceholder", "Search menu…")}
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                className="menu-search__clear"
-                onClick={() => setSearchQuery("")}
-                aria-label={t("customer.clearSearch", "Clear search")}
-              >
-                <X size={14} strokeWidth={2.4} />
-              </button>
-            )}
-          </div>
+          <MenuSearchField
+            className="menu-idbar__search"
+            inputRef={compactSearchRef}
+            value={searchQuery}
+            onChange={setSearchQuery}
+            placeholder={t("customer.searchMenuPlaceholder", "Search menu…")}
+            ariaLabel={t("customer.searchMenuPlaceholder", "Search menu…")}
+            clearLabel={t("customer.clearSearch", "Clear search")}
+            iconSize={14}
+            clearIconSize={14}
+          />
 
           {/* ── Region 3: the mascot's seat ───────────────────────────────
               Phase 113.2 §6/§7 — a REAL reservation now, not just an
@@ -1090,37 +1069,24 @@ function MenuShell({ restaurant, table, session, onBackToAccess, onViewCart, onV
         ) : (
         <>
         {/* ── Search ──────────────────────────────────────────────────── */}
-        <div className="menu-search anim-rise" style={{ animationDelay: "80ms" }}>
-          <Search className="menu-search__icon" size={16} strokeWidth={2} />
-          <input
-            ref={expandedSearchRef}
-            className="menu-search__input"
-            type="search"
-            /* §3.2 — exactly one reachable search field at a time. The
-               compact twin is visibility:hidden while expanded, which
-               already removes it from the tab order; this is the other
-               half, for the expanded field once it has scrolled away and
-               the compact one has taken over. */
-            tabIndex={headerCompact ? -1 : 0}
-            placeholder={t("customer.searchMenuPlaceholder", "Search menu…")}
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            autoComplete="off"
-          />
-          {searchQuery && (
-            /* Phase 73 §13 — the bare "✕" glyph rendered at a different weight
-               and baseline than every other icon on the screen. Lucide X keeps
-               the clear action in the same icon family as the search mark. */
-            <button
-              type="button"
-              className="menu-search__clear"
-              onClick={() => setSearchQuery("")}
-              aria-label={t("customer.clearSearch", "Clear search")}
-            >
-              <X size={15} strokeWidth={2.4} />
-            </button>
-          )}
-        </div>
+        {/* Phase 127.2 — the shared MenuSearchField (also Menu Management's
+            search). Same markup and classes as before: the underline field,
+            the icon, the Lucide clear action (Phase 73 §13). */}
+        <MenuSearchField
+          className="anim-rise"
+          style={{ animationDelay: "80ms" }}
+          inputRef={expandedSearchRef}
+          /* §3.2 — exactly one reachable search field at a time. The
+             compact twin is visibility:hidden while expanded, which
+             already removes it from the tab order; this is the other
+             half, for the expanded field once it has scrolled away and
+             the compact one has taken over. */
+          tabIndex={headerCompact ? -1 : 0}
+          value={searchQuery}
+          onChange={setSearchQuery}
+          placeholder={t("customer.searchMenuPlaceholder", "Search menu…")}
+          clearLabel={t("customer.clearSearch", "Clear search")}
+        />
 
         {/* Phase 113.0 §20 — the collapse trigger. Zero height, no paint, no
             semantics: it exists only so an IntersectionObserver has a precise
@@ -1131,29 +1097,30 @@ function MenuShell({ restaurant, table, session, onBackToAccess, onViewCart, onV
             Hidden while searching because there are no sections to navigate
             to — the results list has replaced them.
 
-            Phase 127.0 (experimental, pending the owner's visual approval) —
-            category emoji is discontinued, so the glyph above each name is
-            gone. Phase 127.1 — once any category has a picture, every tab of
-            the strip becomes the same themed tile (menu-cats--covers), and a
-            tile whose category has a usable picture shows it at its
-            inline-end edge, fading into the tile (CategoryNavChip). A
-            restaurant with no category pictures keeps the plain strip. Same
-            buttons, same classes for selected and Special, same jump
-            behaviour. */}
+            Phase 127.0 — category emoji is discontinued, so the glyph above
+            each name is gone. Phase 127.1 — tiles, with a category's picture
+            at the inline-end edge. Phase 127.2 — every tab is the shared
+            CategoryTab tile (the same one Menu Management filters with),
+            whether or not any category has a picture, and the picture
+            blends into the tile instead of sitting in its own reserved
+            room. Same order, same aria-current, same jump behaviour; the
+            wrapper below keeps the sticky strip exactly where it was. */}
         {!isSearching && categories.length > 0 && (
           <nav
             ref={catNavRef}
-            className={`menu-cats ${stripHasCovers ? "menu-cats--covers" : ""}`}
+            className="menu-cats"
             aria-label={t("customer.menuWord", "Menu")}
           >
-            <div className="menu-cats__track">
+            <div className="cat-tabs">
               {categories.map((cat) => (
-                <CategoryNavChip
+                <CategoryTab
                   key={cat.id}
-                  cat={cat}
-                  isActive={activeCategory === cat.id}
                   label={getLocalizedText(cat.name, language)}
-                  onJump={handleCategoryJump}
+                  imageUrl={cat.imageUrl}
+                  active={activeCategory === cat.id}
+                  special={Boolean(cat.isSpecial)}
+                  selection="current"
+                  onClick={(e) => handleCategoryJump(cat.id, e.currentTarget)}
                 />
               ))}
             </div>
@@ -1236,55 +1203,6 @@ function MenuShell({ restaurant, table, session, onBackToAccess, onViewCart, onV
  * motion — the global CSS rule collapses durations but cannot reach a
  * scroll behaviour passed in JS.
  */
-/* Phase 127.0 / 127.1 — one tab of the category strip (experimental cover
-   treatment, pending the owner's visual approval).
-
-   With a usable picture the tile shows it as a window at its inline-end
-   edge: the photograph is at full strength at the edge and fades into the
-   tile's own surface before it reaches the name, so the name always sits on
-   the plain themed surface (no veil over the whole picture). Arabic mirrors
-   the window, not the photograph. The image is decoration — the button's
-   name is the category name — so it is empty-alt and hidden. A picture that
-   fails to load (or an uploaded one not on this device) leaves the same
-   tile without the window: no broken-image glyph, no emoji, no placeholder.
-
-   Phase 113.0 §11 — "special" and "selected" stay two independent classes,
-   so a Special tab reads as Special while another is selected and as
-   selected when it is the active one. */
-function CategoryNavChip({ cat, isActive, label, onJump }) {
-  const resolved = useImageAssetSrc(cat.imageUrl || null);
-  const src = isSafeImageSrc(resolved) ? resolved : null;
-  const [failedSrc, setFailedSrc] = useState(null);
-  const cover = Boolean(src) && failedSrc !== src;
-  return (
-    <button
-      type="button"
-      className={[
-        "menu-cats__item",
-        isActive ? "menu-cats__item--active" : "",
-        cat.isSpecial ? "menu-cats__item--special" : "",
-        cover ? "menu-cats__item--cover" : "",
-      ].filter(Boolean).join(" ")}
-      aria-current={isActive ? "true" : undefined}
-      onClick={(e) => onJump(cat.id, e.currentTarget)}
-    >
-      {cover && (
-        <img
-          className="menu-cats__cover"
-          src={src}
-          alt=""
-          aria-hidden="true"
-          loading="lazy"
-          decoding="async"
-          draggable="false"
-          onError={() => setFailedSrc(src)}
-        />
-      )}
-      <span className="menu-cats__label">{label}</span>
-    </button>
-  );
-}
-
 function revealChip(el) {
   if (!el?.scrollIntoView) return;
   let smooth = true;

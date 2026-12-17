@@ -19,6 +19,8 @@ import {
   useImageAssetSrc,
 } from "../../lib/imageAssets.js";
 import { productMonogram } from "../customer/CustomerMenuScreen.jsx";
+import MenuSearchField from "../../components/menu/MenuSearchField.jsx";
+import CategoryTab from "../../components/menu/CategoryTab.jsx";
 import { PromoBadge, AttributeRow } from "../../components/ProductLabels.jsx";
 import {
   PROMO_BADGES,
@@ -355,9 +357,48 @@ export default function AdminMenuItemsScreen({ restaurant, session, onSignOut, o
   const catStripRef = useRef(null);
   useEffect(() => {
     if (!initialCategoryFilter) return;
-    const chip = catStripRef.current?.querySelector(".mmg-cat--active");
+    const chip = catStripRef.current?.querySelector(".cat-tab--active");
     chip?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
   }, [initialCategoryFilter]);
+
+  /* Phase 127.2 — search and the category filter stay pinned under the
+     topbar (.mm-nav) while the products scroll. When the list underneath
+     changes while the bar is pinned — a new category chosen, the search
+     narrowed — the page is put back at the top of the list, just under the
+     bar, so the first result is what you see rather than wherever the old
+     list's scroll position happens to land in the new one. Instant, not
+     smooth: it is the content being replaced, not a journey. When the bar is
+     not pinned (top of the page, or the short-viewport fallback where it
+     does not stick) nothing moves. */
+  const navRef = useRef(null);
+  const navMarkRef = useRef(null);
+  const resetToListTop = useRef(false);
+  const navIsPinned = () => {
+    const nav = navRef.current;
+    const mark = navMarkRef.current;
+    if (!nav || !mark) return false;
+    const style = getComputedStyle(nav);
+    if (style.position !== "sticky") return false;
+    return mark.getBoundingClientRect().top < (parseFloat(style.top) || 0) - 1;
+  };
+  const chooseCategory = (id) => {
+    if (id === categoryFilter) return;
+    resetToListTop.current = navIsPinned();
+    setCategoryFilter(id);
+  };
+  const changeSearch = (value) => {
+    if (value !== searchQuery) resetToListTop.current = navIsPinned();
+    setSearchQuery(value);
+  };
+  useLayoutEffect(() => {
+    if (!resetToListTop.current) return;
+    resetToListTop.current = false;
+    const nav = navRef.current;
+    const mark = navMarkRef.current;
+    if (!nav || !mark) return;
+    const top = parseFloat(getComputedStyle(nav).top) || 0;
+    window.scrollTo({ top: window.scrollY + mark.getBoundingClientRect().top - top, behavior: "auto" });
+  }, [categoryFilter, searchQuery]);
   const [editingItem, setEditingItem] = useState(null); // item object, or {} for "new"
   const [pendingDelete, setPendingDelete] = useState(null);
   const [toastVisible, setToastVisible] = useState(false);
@@ -517,23 +558,31 @@ export default function AdminMenuItemsScreen({ restaurant, session, onSignOut, o
         </p>
       </header>
 
-      <div className="mm-toolbar anim-rise">
-        <div className="mm-search">
-          <Search size={15} strokeWidth={2} />
-          <input
-            type="search"
-            placeholder={t("admin.searchProducts", "Search items…")}
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-          />
-        </div>
+      {/* Phase 127.2 — search and the category filter are one pinned bar.
+          The zero-height mark before it is where the bar sits in the flow;
+          comparing the two is how the screen knows the bar is pinned. */}
+      <div ref={navMarkRef} className="mm-nav__mark" aria-hidden="true" />
+      <div ref={navRef} className="mm-nav">
+      <div className="mm-toolbar mm-nav__bar anim-rise">
+        {/* The Customer menu's search field — the shared MenuSearchField —
+            searching what it always searched here (searchedItems below). */}
+        <MenuSearchField
+          className="mm-nav__search"
+          value={searchQuery}
+          onChange={changeSearch}
+          placeholder={t("admin.searchProducts", "Search items…")}
+          ariaLabel={t("admin.searchProducts", "Search items…")}
+          clearLabel={t("admin.clearSearch", "Clear search")}
+        />
         {canCreateProducts && (
           <Button
             icon={Plus}
             disabled={categories.length === 0}
             onClick={() => setEditingItem({ categoryId: categories[0]?.id })}
           >
-            {t("admin.addProduct", "Add Item")}
+            {/* Wrapped only so the narrowest phones can show the icon alone
+                while the words stay the button's accessible name. */}
+            <span className="mm-nav__add-label">{t("admin.addProduct", "Add Item")}</span>
           </Button>
         )}
       </div>
@@ -552,37 +601,41 @@ export default function AdminMenuItemsScreen({ restaurant, session, onSignOut, o
 
           Overflow is a horizontal scroller, like the Admin nav strip above
           it — not a wrap, because a three-line block of chips pushes the
-          products themselves off a phone screen. */}
+          products themselves off a phone screen.
+
+          Phase 127.2 — the tabs are the Customer menu's own tiles (the shared
+          CategoryTab), with the count this strip has always carried. Same
+          buttons, same aria-pressed, same group, same order (the stored
+          one), same filter. All items has no picture and is never Special. */}
       {categories.length > 0 && (
         <div
           ref={catStripRef}
-          className="mmg-cats anim-rise"
+          className="cat-tabs mm-nav__tabs anim-rise"
           role="group"
           aria-label={t("admin.filterByCategory", "Filter by category")}
         >
-          <button
-            type="button"
-            className={`mmg-cat ${categoryFilter === "all" ? "mmg-cat--active" : ""}`}
-            aria-pressed={categoryFilter === "all"}
-            onClick={() => setCategoryFilter("all")}
-          >
-            <span className="mmg-cat__label">{t("admin.allItems", "All items")}</span>
-            <span className="mmg-cat__count">{searchedItems.length}</span>
-          </button>
+          <CategoryTab
+            label={t("admin.allItems", "All items")}
+            count={searchedItems.length}
+            active={categoryFilter === "all"}
+            selection="pressed"
+            onClick={() => chooseCategory("all")}
+          />
           {categories.map((c) => (
-            <button
+            <CategoryTab
               key={c.id}
-              type="button"
-              className={`mmg-cat ${categoryFilter === c.id ? "mmg-cat--active" : ""}`}
-              aria-pressed={categoryFilter === c.id}
-              onClick={() => setCategoryFilter(c.id)}
-            >
-              <span className="mmg-cat__label">{getLocalizedText(c.name, language)}</span>
-              <span className="mmg-cat__count">{categoryCounts.get(c.id) || 0}</span>
-            </button>
+              label={getLocalizedText(c.name, language)}
+              imageUrl={c.imageUrl}
+              count={categoryCounts.get(c.id) || 0}
+              active={categoryFilter === c.id}
+              special={Boolean(c.isSpecial)}
+              selection="pressed"
+              onClick={() => chooseCategory(c.id)}
+            />
           ))}
         </div>
       )}
+      </div>
 
       {filteredItems.length === 0 ? (
         /* Phase 92 §43 — "you have no items" and "your search matched
@@ -626,7 +679,7 @@ export default function AdminMenuItemsScreen({ restaurant, session, onSignOut, o
             ) : (
               <Button
                 variant="outline"
-                onClick={() => { setSearchQuery(""); setCategoryFilter("all"); }}
+                onClick={() => { changeSearch(""); chooseCategory("all"); }}
               >
                 {t("admin.clearFilters", "Clear search and filters")}
               </Button>

@@ -25,6 +25,12 @@
  *     ms), interruptible because it is a transition and not a keyframe.
  *     Under prefers-reduced-motion nothing animates; the card still follows
  *     the pointer, which is direct manipulation, not decoration.
+ *   • Phase 127.2 — cards are no longer one fixed height (a schedule line
+ *     makes a card taller than its neighbours), so a card that makes room by
+ *     moving into a shorter row would hang over the row below it. While it
+ *     stands in for that shorter cell its overflow is clipped (clip-path,
+ *     which neither moves nor resizes anything, so the measured geometry
+ *     stays true); the clip is removed when the drag ends.
  *   • Whatever happened — a write, a refusal, a cancel — every card settles
  *     with FLIP from where it was drawn to where the data now puts it. On a
  *     refused write that is "back where it started", so the grid can never
@@ -111,6 +117,7 @@ export function useGridDrag({ enabled, specialEnabled, ordinaryIds, specialId, r
     for (const el of cards.current.values()) {
       el.style.transition = "none";
       el.style.transform = "";
+      el.style.clipPath = "";
     }
     const cells = [slotRef.current ? docRect(slotRef.current) : null];
     for (const id of ids) {
@@ -200,8 +207,12 @@ export function useGridDrag({ enabled, specialEnabled, ordinaryIds, specialId, r
       if (!el) return;
       const from = geo.cell(k + 1);
       const to = geo.cell(p + 1);
-      el.style.transition = animate ? `transform ${SHIFT_MS}ms ${EASE}` : "none";
+      el.style.transition = animate ? `transform ${SHIFT_MS}ms ${EASE}, clip-path ${SHIFT_MS}ms ${EASE}` : "none";
       el.style.transform = p === k ? "" : `translate(${to.left - from.left}px, ${to.top - from.top}px)`;
+      /* Taller than the cell it now stands in: clip the overflow (rule in
+         the header). Always an inset() while dragging, so it can animate. */
+      const overflow = p === k ? 0 : Math.max(0, from.height - to.height);
+      el.style.clipPath = `inset(0 0 ${overflow}px 0 round var(--r-lg))`;
     });
 
     const slotEl = slotRef.current;
@@ -253,6 +264,7 @@ export function useGridDrag({ enabled, specialEnabled, ordinaryIds, specialId, r
 
   function teardown(s) {
     cancelAnimationFrame(s.scrollFrame);
+    for (const el of cards.current.values()) el.style.clipPath = "";
     document.documentElement.classList.remove("cg-dragging", "cg-kbdrag");
     window.removeEventListener("resize", cancelFromOutside);
     document.removeEventListener("visibilitychange", cancelFromOutside);

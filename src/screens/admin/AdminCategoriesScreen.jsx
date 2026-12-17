@@ -459,14 +459,24 @@ export default function AdminCategoriesScreen({ restaurant, session, onSignOut, 
 }
 
 /* ── One category card ──────────────────────────────────────────────────
-   Two bands, so every card in a row has the same height whatever it holds:
+   Phase 127.2 — one composition, no footer band. The 127.1 card spent a
+   full-width bottom band on the availability control alone; now that
+   control sits in the card's action column, beside the identity:
 
-     main   handle + order number │ picture │ name, count │ edit, delete
-     foot   availability control │ next schedule change (or nothing)
+     Admin    handle │ picture │ name, count          │ availability
+              + no.  │         │                      │ edit · delete
+                     │         │ next schedule change (only when there is one)
 
-   The name is the strongest thing on the card; the picture, the count and
-   the availability are secondary; the tools, the handle and the order number
-   are quiet until needed. */
+     Cashier  picture │ name, count │ availability      (the card's main action)
+                      │ next schedule change
+
+   Cashier's card is not the Admin card minus buttons: with nothing to
+   reorder, edit or delete, the availability control is the action, set
+   larger and centred against the identity so the row reads "this category,
+   this state". The schedule line spans the width beside the picture, so a
+   long localized state wraps instead of being cut off.
+
+   DOM order is reading order: handle, count, availability, edit, delete. */
 function CategoryCard({
   cat, place, name, count, now, timeZone,
   canToggle, canManage, canDelete, showOrder, canDrag, dragging, keyboardDrag, hintId,
@@ -480,7 +490,9 @@ function CategoryCard({
   const stateText = state.visible ? t("admin.availableNow", "Available Now") : t("admin.unavailable", "Unavailable");
   let when = "";
   if (transition) {
-    const time = formatWallClock(transition.minutes, language);
+    /* 127.2 — the schedule line may now wrap; a time never splits from its
+       AM/PM (or ص/م) across the break. */
+    const time = formatWallClock(transition.minutes, language).replace(/ /g, "\u00A0");
     const key = transition.kind === "opens"
       ? (transition.dayOffset ? ["admin.catOpensTomorrowAt", "Opens tomorrow at {time}"] : ["admin.catOpensAt", "Opens at {time}"])
       : (transition.dayOffset ? ["admin.catClosesTomorrowAt", "Closes tomorrow at {time}"] : ["admin.catClosesAt", "Closes at {time}"]);
@@ -494,9 +506,11 @@ function CategoryCard({
   }
   const detail = [temp, when].filter(Boolean).join(" · ");
 
+  const hasTools = canManage || canDelete;
   const classes = [
     "cg-card",
-    showOrder ? "" : "cg-card--view",
+    showOrder ? "cg-card--order" : "cg-card--view",
+    hasTools ? "cg-card--tools" : "",
     isSpecial ? "cg-card--special" : "",
     state.visible ? "" : "cg-card--off",
     dragging ? "is-dragging" : "",
@@ -535,13 +549,16 @@ function CategoryCard({
 
         <CategoryThumb imageUrl={cat.imageUrl} name={name} />
 
+        {/* Its own row above the name and the availability control, so the
+            label never has to share the name's width. */}
+        {isSpecial && (
+          <span className="cg-card__eyebrow">
+            <Star size={11} strokeWidth={2.2} aria-hidden="true" />
+            {t("admin.specialCategory", "Special Category")}
+          </span>
+        )}
+
         <div className="cg-card__text">
-          {isSpecial && (
-            <span className="cg-card__eyebrow">
-              <Star size={11} strokeWidth={2.2} aria-hidden="true" />
-              {t("admin.specialCategory", "Special Category")}
-            </span>
-          )}
           <h3 className="cg-card__name" dir="auto">{name}</h3>
           <button
             type="button"
@@ -554,23 +571,6 @@ function CategoryCard({
           </button>
         </div>
 
-        {(canManage || canDelete) && (
-          <div className="cg-card__tools">
-            {canManage && (
-              <button type="button" className="mm-icon-btn cg-card__tool" onClick={onEdit} aria-label={t("admin.editCategory", "Edit Category")} title={t("admin.editCategory", "Edit Category")}>
-                <Pencil size={14} strokeWidth={2.2} />
-              </button>
-            )}
-            {canDelete && (
-              <button type="button" className="mm-icon-btn mm-icon-btn--danger cg-card__tool" onClick={onDelete} aria-label={t("admin.deleteCategory", "Delete Category")} title={t("admin.deleteCategory", "Delete Category")}>
-                <Trash2 size={14} strokeWidth={2.2} />
-              </button>
-            )}
-          </div>
-        )}
-      </div>
-
-      <div className="cg-card__foot">
         {canToggle ? (
           <button
             type="button"
@@ -588,7 +588,23 @@ function CategoryCard({
             <span>{stateText}</span>
           </span>
         )}
-        {detail && <span className={`cg-card__when ${temp ? "cg-card__when--temp" : ""}`} title={detail}>{detail}</span>}
+
+        {hasTools && (
+          <div className="cg-card__tools">
+            {canManage && (
+              <button type="button" className="mm-icon-btn cg-card__tool" onClick={onEdit} aria-label={t("admin.editCategory", "Edit Category")} title={t("admin.editCategory", "Edit Category")}>
+                <Pencil size={14} strokeWidth={2.2} />
+              </button>
+            )}
+            {canDelete && (
+              <button type="button" className="mm-icon-btn mm-icon-btn--danger cg-card__tool" onClick={onDelete} aria-label={t("admin.deleteCategory", "Delete Category")} title={t("admin.deleteCategory", "Delete Category")}>
+                <Trash2 size={14} strokeWidth={2.2} />
+              </button>
+            )}
+          </div>
+        )}
+
+        {detail && <p className={`cg-card__when ${temp ? "cg-card__when--temp" : ""}`}>{detail}</p>}
       </div>
     </article>
   );

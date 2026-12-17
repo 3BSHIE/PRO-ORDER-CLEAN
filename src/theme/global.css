@@ -717,64 +717,13 @@ button{font-family:var(--font-body)}
   .menu-idbar__row{gap:6px}
 }
 
-/* ── Phase 113.0 §8–§12 — the Special Category chip ──────────────────────
-   SAME CHIP. Every dimension that decides the strip's height and density is
-   untouched: no padding, no font-size, no icon size, no min-height, no extra
-   width, no second row. What changes is paint only — a tinted surface, a
-   hairline and the label's ink — so the designation cannot cost the vertical
-   space §8 rules out.
-
-   THEME-DERIVED, NOT A PROMOTIONAL COLOUR. The tokens come from the
-   restaurant's own Secondary via buildCustomerThemeVars: --restaurant-accent
-   and its soft/line derivatives, plus --secondary-ink, which theme.js already
-   computes against the surface it will sit on (readableInkOn). Reusing that
-   machinery is what makes a pale theme and a near-black theme both readable
-   without this file doing any colour maths of its own.
-
-   NOT HUE ALONE (§10): the chip also carries an inset hairline and a filled
-   surface, so it stays identifiable when a restaurant's Primary and Secondary
-   are close together or when the accent is nearly the page colour. */
-.customer-theme .menu-cats__item--special{
-  background:var(--restaurant-accent-soft,var(--gold-soft));
-  box-shadow:inset 0 0 0 1px var(--restaurant-accent-line,var(--gold-line));
-  border-radius:var(--r-sm) var(--r-sm) 0 0;
-  color:var(--secondary-ink,var(--gold-ink))}
-.customer-theme .menu-cats__item--special .menu-cats__label{color:inherit}
-/* §11 — selected is a STRONGER statement of the same colour, so the chip
-   never reads as two unrelated treatments. The foreground is the one theme.js
-   flips by luminance, so the label stays legible on any accent. */
-.customer-theme .menu-cats__item--special.menu-cats__item--active{
-  background:var(--restaurant-accent,var(--gold));
-  color:var(--restaurant-accent-foreground,var(--on-primary));
-  box-shadow:inset 0 0 0 1px transparent}
-.customer-theme .menu-cats__item--special:focus-visible{
-  outline:2px solid var(--restaurant-accent,var(--gold));outline-offset:-2px}
-.menu-cats__track{
-  display:flex;gap:2px;overflow-x:auto;scrollbar-width:none;
-  padding:4px 0 0;-webkit-overflow-scrolling:touch}
-.menu-cats__track::-webkit-scrollbar{display:none}
-.menu-cats__item{
-  display:inline-flex;flex-direction:column;align-items:center;gap:2px;
-  /* Phase 127.0 — the 18px glyph row above the name is gone (category emoji
-     discontinued). The tab keeps the height it had — 18px glyph + 2px gap +
-     one 1.25 line + 12px padding + the 2px indicator — so the sticky strip
-     and everything measured against it stay exactly where they were. */
-  justify-content:center;min-height:calc(34px + 1.25em);
-  flex:none;padding:5px 10px 7px;
-  background:none;border:none;border-bottom:2px solid transparent;
-  color:var(--text-3);cursor:pointer;
-  font-family:var(--font-body);font-size:11px;font-weight:600;
-  letter-spacing:.01em;white-space:nowrap;line-height:1.25;
-  transition:color .16s var(--ease),border-color .16s var(--ease)}
-/* A merchant can write a very long category name. Unclamped it produced a
-   361px entry that swallowed the strip, so the label truncates here while the
-   section heading below still shows the name in full. */
-.menu-cats__label{
-  max-width:104px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.menu-cats__item:hover{color:var(--text-2)}
-.menu-cats__item--active{color:var(--gold-ink);border-bottom-color:var(--gold)}
-.menu-cats__item:focus-visible{
-  outline:2px solid var(--gold);outline-offset:-2px;border-radius:8px}
+/* ── The tabs themselves ─────────────────────────────────────────────────
+   Phase 127.2 — the strip's tabs are the shared category tile (.cat-tabs /
+   .cat-tab, the CategoryTab component), which Menu Management's filter uses
+   too. Its rules — selected, Special (Phase 113.0 §8–§12: the restaurant's
+   own Secondary, a tinted surface plus a hairline, never hue alone) and the
+   picture blend — live in the Phase 127.2 block at the end of this file.
+   .menu-cats above still owns the sticky strip itself. */
 
 /* category chips (legacy pill row — retained for any non-menu usage) */
 .chips-row{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;
@@ -2720,8 +2669,10 @@ button{font-family:var(--font-body)}
    unaffected. Each flips a physically-positioned (left/right) element to the
    correct side for right-to-left reading, without touching the base rule. */
 
-[dir="rtl"] .menu-search__icon{left:auto;right:14px}
-[dir="rtl"] .menu-search__clear{right:auto;left:14px}
+/* Phase 127.2 — the .menu-search pair that stood here (right:14px /
+   left:14px) belonged to the pill field Phase 99.0 replaced, and silently
+   overrode 99.0's own mirror (4px / 2px), so in Arabic the icon touched the
+   text and sat 10px further in than in English. 99.0's rules now apply. */
 [dir="rtl"] .item-card__oos-badge{left:auto;right:8px}
 [dir="rtl"] .item-modal__x{right:auto;left:14px}
 [dir="rtl"] .item-modal__oos-badge{left:auto;right:14px}
@@ -3975,7 +3926,8 @@ button{font-family:var(--font-body)}
    taps meant to place the cursor. 40x44 is still ~5x the old 19x18 area.
    Width is symmetric in the input, so this holds when RTL flips the button
    to the left. */
-.customer-theme .menu-search__clear::after{
+.customer-theme .menu-search__clear::after,
+.mm-nav__search .menu-search__clear::after{
   content:"";position:absolute;top:50%;left:50%;
   transform:translate(-50%,-50%);
   width:40px;height:44px}
@@ -14382,81 +14334,12 @@ button{font-family:var(--font-body)}
    phase's job. ───────────────────────────────────────────────────────── */
 
 /* ── The category strip ──────────────────────────────────────────────────
-
-   Phase 126.0a. 126.0 built this as filled pills: eight of them in a row,
-   each with its own fill, its own hairline and a second filled pill inside
-   it for the count. Three rounded shapes deep, above a grid of rounded
-   cards, on a surface whose stated commitment is being fast to read.
-
-   The product already had the answer. The Customer menu's category strip is
-   underline tabs — no fill, no border, no pill: a fixed glyph slot, an
-   11px/600 label at --text-3, and a 2px gold rule under the one you are on,
-   with the label going to --gold-ink. That is the approved language for
-   "which slice of the menu am I looking at", and this is the same question
-   asked by the person who owns the menu rather than the person reading it.
-   So it is the same paint.
-
-   What is NOT borrowed is the behaviour. The Customer strip is a scroll-spy
-   that jumps to a section; this one filters, and the filter, the counts and
-   the search that feeds them are untouched. The markup is untouched too —
-   the same <button aria-pressed> inside the same role="group", so nothing
-   about how this is announced changes. Only the paint does.
-
-   Two things the Customer strip does not have to carry:
-
-     • a count, so the row is glyph · label · count on ONE line rather than
-       the Customer's stacked glyph-over-label. That is where the height
-       comes back — 38px against 42, and far less ink;
-     • a baseline the tabs sit on. The hairline is an inset box-shadow on
-       the scroller rather than a border, so the active tab's 2px rule draws
-       over it at the same y instead of stacking into a 3px line.
-
-   overflow-x:auto clips on BOTH axes — Phase 97.9 §14 measured this on the
-   nav strip — so the focus ring is inset, which cannot clip at all.
-
-   Nothing here is written with left/right: Arabic mirrors the whole strip,
-   including the scroll direction, with no override of its own. */
-.mmg-cats{
-  display:flex;gap:2px;margin:0 0 16px;
-  overflow-x:auto;overscroll-behavior-x:contain;
-  box-shadow:inset 0 -1px 0 var(--border);
-  scrollbar-width:none;
-  scroll-snap-type:x proximity}
-.mmg-cats::-webkit-scrollbar{display:none}
-
-.mmg-cat{
-  flex:none;scroll-snap-align:start;
-  display:inline-flex;align-items:center;gap:6px;
-  min-height:38px;padding:0 10px;
-  background:none;border:none;border-bottom:2px solid transparent;
-  cursor:pointer;color:var(--text-3);
-  font-family:var(--font-body);font-size:12px;font-weight:600;
-  letter-spacing:.01em;white-space:nowrap;
-  transition:color .16s var(--ease),border-color .16s var(--ease)}
-.mmg-cat:hover{color:var(--text-2)}
-.mmg-cat:focus-visible{
-  outline:2px solid var(--gold);outline-offset:-2px;border-radius:8px}
-/* The Customer strip's active tab, with one deliberate departure: its rule
-   is --gold, and measured on the light appearance --gold reads 1.91:1
-   against --surface-0 — under the 3:1 that a state indicator wants, on the
-   one appearance where the label's own colour shift is also subtlest.
-   --gold-ink is the same token in the dark appearance (so dark is
-   pixel-identical to the Customer strip at 9.03:1) and a deep gold in the
-   light one, where it measures 6.96:1. It also puts the rule and the label
-   on the same colour, which is the tidier of the two anyway. */
-.mmg-cat--active{color:var(--gold-ink);border-bottom-color:var(--gold-ink)}
-.mmg-cat__label{
-  min-width:0;max-width:132px;
-  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-/* The count is no longer a pill inside a pill. It is a tabular numeral in
-   the tab's OWN colour, so it takes gold-ink with the label on the active
-   tab and needs no second rule. Its own hierarchy comes from size and
-   weight rather than from opacity: an 11px count dimmed to .72 of --text-3
-   is a contrast question nobody needs to have, and this way the pairing is
-   the label's, which is already measured. */
-.mmg-cat__count{
-  flex:none;font-size:11px;font-weight:500;
-  font-variant-numeric:tabular-nums}
+   Phase 126.0a gave this strip the Customer menu's underline tabs; Phase
+   127.2 gives it the Customer menu's tiles — the shared .cat-tab, with the
+   count this strip has always carried — and pins it, with the search, under
+   the topbar (.mm-nav). Both live in the Phase 127.2 block at the end of
+   this file. The behaviour is unchanged: <button aria-pressed> in a
+   role="group", filtering by category with live counts. */
 
 /* ── The grid ────────────────────────────────────────────────────────────
 
@@ -14755,9 +14638,7 @@ button{font-family:var(--font-body)}
 }
 
 @media(prefers-reduced-motion:reduce){
-  .mmg-cat,
   .mmg-card{transition:none}
-  .mmg-cats{scroll-snap-type:none}
 }
 
 
@@ -15865,13 +15746,29 @@ button{font-family:var(--font-body)}
 }
 
 /* ── The card ──────────────────────────────────────────────────────────
-   Two bands. The main band's minimum already fits a two-line name and its
-   count beside the 64px picture, and the foot band always has one line, so
-   every card in a row is the same height whatever it holds — including
-   whether a schedule line is there or not. 127.1: 158px → ≈133px, from a
-   smaller picture (72 → 64), a tighter type rhythm and a 32px availability
-   control; nothing was removed. position+z-index keep cards above the drop
-   indicator, which sits in the grid at z 0. */
+   Phase 127.2 — one band. 127.1 gave the availability control a full-width
+   bottom band of its own (and a divider above it), which cost 44px of height
+   and left most of that band empty. The control now sits in the card's
+   action column beside the identity, so a card is one composition:
+
+     Admin (can reorder + edit/delete)
+       order │ picture │ name, count │ availability
+             │         │             │ edit · delete
+             │         │ schedule line (spans; only when there is one)
+
+     Cashier (availability only)
+       picture │ name, count │ availability (larger: the card's action)
+               │ schedule line
+
+   .cg-card__main is the grid; the card itself is the size container, so the
+   composition answers to the card's own width (a 319px card in the 1280
+   three-column grid, a 288px one on a 320 phone), not to the window. Every
+   card in a row still gets the row's height — the grid stretches the cell —
+   and the composition is centred in it, so a card without a schedule line
+   beside one with two is balanced rather than top-heavy. 127.1:
+   133px; 127.2: ≈92px for Admin and ≈80px for Cashier without a schedule
+   line. position+z-index keep cards above the drop indicator, which sits
+   in the grid at z 0. */
 .cg-card{
   position:relative;z-index:1;
   display:flex;flex-direction:column;min-width:0;
@@ -15880,54 +15777,92 @@ button{font-family:var(--font-body)}
   border:1px solid var(--border);border-radius:var(--r-lg);
   transition:border-color .18s var(--ease),box-shadow .18s var(--ease)}
 .cg-card__main{
-  flex:1 1 auto;display:flex;align-items:center;gap:10px;
-  min-height:86px;padding-block:10px;padding-inline:4px 10px}
-/* A session that cannot reorder (Cashier) has no handle column, and no
-   space is kept for one: the picture starts at the card's own inset. */
-.cg-card--view .cg-card__main{padding-inline:12px}
+  flex:1 1 auto;min-width:0;
+  display:grid;align-content:center;align-items:start;
+  column-gap:10px;row-gap:0;
+  padding-block:12px;padding-inline:4px 12px}
+/* Admin: an order column, then the picture, then text and the action column. */
+.cg-card--order .cg-card__main{
+  grid-template-columns:26px 52px minmax(0,1fr) auto;
+  grid-template-areas:
+    "order thumb eye eye"
+    "order thumb text avail"
+    "order thumb text tools"
+    "order thumb when when"}
+/* Can reorder but has no edit/delete tools: the same card without that row. */
+.cg-card--order:not(.cg-card--tools) .cg-card__main{
+  grid-template-areas:
+    "order thumb eye eye"
+    "order thumb text avail"
+    "order thumb when when"}
+/* Cashier. No order column and no space kept for one; the picture starts at
+   the card's own inset and the availability control is centred against the
+   name and count. */
+.cg-card--view .cg-card__main{
+  grid-template-columns:52px minmax(0,1fr) auto;
+  grid-template-areas:
+    "thumb eye eye"
+    "thumb text avail"
+    "thumb when when";
+  padding:14px}
+.cg-card--view.cg-card--tools .cg-card__main{
+  grid-template-areas:
+    "thumb eye eye"
+    "thumb text avail"
+    "thumb text tools"
+    "thumb when when"}
 
 /* Handle and order number share one quiet column at the start edge. */
 .cg-card__order{
-  flex:none;align-self:stretch;width:30px;
+  grid-area:order;align-self:stretch;width:26px;
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0}
 .cg-card__handle{
-  width:30px;height:40px;display:grid;place-items:center;
-  border:none;border-radius:9px;background:transparent;color:var(--text-3);
+  width:26px;height:40px;display:grid;place-items:center;
+  border:none;border-radius:8px;background:transparent;color:var(--text-3);
   cursor:grab;touch-action:none;-webkit-user-select:none;user-select:none;
   transition:color .15s var(--ease),background-color .15s var(--ease)}
 .cg-card__handle:focus-visible{outline:2px solid var(--gold);outline-offset:-2px}
 .cg-card__handle:active{cursor:grabbing}
-.cg-card__handle-space{width:30px;height:10px}
+.cg-card__handle-space{width:26px;height:10px}
 .cg-card__num{
   font-size:11px;font-weight:600;line-height:1;color:var(--text-3);
   font-variant-numeric:tabular-nums;min-height:12px}
 
 .cg-thumb{
-  flex:none;width:64px;height:64px;border-radius:12px;overflow:hidden;
+  grid-area:thumb;
+  flex:none;width:52px;height:52px;border-radius:12px;overflow:hidden;
   display:grid;place-items:center;
   background:linear-gradient(135deg,rgba(255,255,255,.04),transparent 55%),var(--surface-2);
   border:1px solid var(--border)}
 .cg-thumb__img{width:100%;height:100%;object-fit:cover;display:block}
 .cg-thumb__mono{
-  font-family:var(--font-display);font-size:18px;font-weight:700;
+  font-family:var(--font-display);font-size:17px;font-weight:700;
   letter-spacing:.06em;line-height:1;color:var(--text-3)}
+/* Two Arabic letters are joined script: no tracking (bilingual skill). */
+[dir="rtl"] .cg-thumb__mono{letter-spacing:0}
 
 .cg-card__text{
-  flex:1 1 auto;min-width:0;
+  grid-area:text;min-width:0;
   display:flex;flex-direction:column;align-items:flex-start;gap:1px}
-/* The Special card's one marker: a filled star and the words, together.
-   (127.0 also put a star in the order column; one statement is enough.) */
+/* The Special card's one marker: a filled star and the words, together,
+   on a row of their own above the name. 127.2 — sentence case and untracked: an all-caps tracked label read as
+   template chrome, and tracking breaks joined Arabic. */
 .cg-card__eyebrow{
-  display:inline-flex;align-items:center;gap:4px;
-  font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;
-  color:var(--gold-ink);line-height:1.3}
+  grid-area:eye;justify-self:start;
+  display:inline-flex;align-items:center;gap:5px;
+  font-size:11.5px;font-weight:700;line-height:1.3;
+  color:var(--gold-ink);margin-bottom:2px}
 .cg-card__eyebrow svg{flex:none;fill:currentColor}
-/* The strongest thing on the card. */
+/* The strongest thing on the card. Its first line is centred on the
+   availability pill beside it (6px = half the pill's 32px less half the
+   20px line). */
 .cg-card__name{
   margin:0;max-width:100%;
   font-family:var(--font-display);font-size:16px;font-weight:600;line-height:1.25;
   color:var(--text-1);overflow-wrap:anywhere;
   display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.cg-card:not(.cg-card--view) .cg-card__name,
+.cg-card--view.cg-card--tools .cg-card__name{margin-top:6px}
 /* The count is a link to Menu Management, so it looks like one only as
    much as it needs to: an arrow, and a tint on hover. Padded to a 26px
    target and pulled back by the same amount so the text stays aligned
@@ -15942,16 +15877,20 @@ button{font-family:var(--font-body)}
 .cg-card__count-icon{flex:none;color:var(--text-3);transition:color .15s var(--ease)}
 [dir="rtl"] .cg-card__count-icon{transform:scaleX(-1)}
 
-/* Edit above Delete, 6px apart so the destructive one is not a slip away. */
-.cg-card__tools{flex:none;display:flex;flex-direction:column;gap:6px}
+/* Edit and Delete: one row under the availability control, end-aligned,
+   6px apart so the destructive one is not a slip away. */
+.cg-card__tools{
+  grid-area:tools;justify-self:end;
+  display:flex;gap:6px;margin-top:6px}
 .cg-card__tool{width:30px;height:30px;border-radius:9px}
 
-/* ── Availability: one control, and the schedule line beside it ─────── */
-.cg-card__foot{
-  display:flex;align-items:center;gap:10px;min-width:0;
-  min-height:44px;padding-block:6px;padding-inline:10px 12px;
-  border-top:1px solid var(--border)}
+/* ── Availability: the card's operational control ─────────────────────
+   A labelled pill, never a bare icon: it states the category's state in
+   words and changes it. It is the largest control on the card and the only
+   coloured one, so it reads as distinct from the quiet Edit/Delete squares
+   below it. */
 .cg-avail{
+  grid-area:avail;justify-self:end;
   position:relative;flex:none;
   display:inline-flex;align-items:center;gap:7px;
   min-height:32px;padding-inline:10px 12px;
@@ -15959,8 +15898,9 @@ button{font-family:var(--font-body)}
   font:600 12px/1 var(--font-body);
   transition:color .15s var(--ease),background-color .15s var(--ease),
     border-color .15s var(--ease),transform .12s var(--ease)}
-/* A 44px-tall hit area without a 44px-tall pill. */
-.cg-avail::after{content:"";position:absolute;inset:-6px -2px}
+/* A taller hit area than the pill, stopping short of the Edit/Delete row
+   beneath it (6px away) so the two targets never overlap. */
+.cg-avail::after{content:"";position:absolute;inset:-6px -2px -3px}
 .cg-avail__dot{flex:none;width:8px;height:8px;border-radius:50%;background:currentColor}
 .cg-avail--on{
   color:var(--ready);background:var(--ready-soft);
@@ -15972,11 +15912,22 @@ button{font-family:var(--font-body)}
 button.cg-avail:active{transform:scale(.97)}
 .cg-avail:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
 .cg-avail--static{cursor:default}
+/* Cashier: the control IS the card's job, so it is a size up and sits on
+   the identity's centre line rather than its top. */
+.cg-card--view .cg-avail{
+  align-self:center;min-height:36px;padding-inline:12px 14px;gap:8px;
+  font-size:12.5px}
+.cg-card--view .cg-avail::after{inset:-4px -2px}
+.cg-card--view.cg-card--tools .cg-avail{align-self:start}
+
+/* The next schedule change, or the temporary state. It spans the width
+   beside the picture and may wrap to a second line: a long localized state
+   is never cut off (127.1 truncated it in the footer). */
 .cg-card__when{
-  flex:1 1 auto;min-width:0;
-  font-size:12px;line-height:1.3;color:var(--text-3);
-  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
-  font-variant-numeric:tabular-nums}
+  grid-area:when;min-width:0;margin:8px 0 0;
+  font-size:12px;line-height:1.35;color:var(--text-3);
+  font-variant-numeric:tabular-nums;
+  display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .cg-card__when--temp{color:var(--preparing)}
 
 /* Unavailable recedes, but stays readable — it is exactly the card someone
@@ -15992,12 +15943,59 @@ button.cg-avail:active{transform:scale(.97)}
   .cg-avail--off:hover{color:var(--text-1);border-color:var(--gold-line)}
 }
 
-/* The narrowest cards (a 320px phone): the picture and the name give up a
-   little so the name keeps its width. */
-@container (max-width:300px){
-  .cg-thumb{width:54px;height:54px}
-  .cg-card__main{gap:8px}
+/* Narrower cards. The action column costs ≈125px, which a 372px card (1440)
+   or a 525px one (1920) can spare but a 319px one (three columns at
+   1280) or a 350px one (a phone) cannot: the name would be left 80–110px
+   and wrap or clip. Below 360px the
+   composition reflows instead of squeezing — the name and count take the
+   whole text column, and availability with Edit/Delete become one action
+   row beneath them, still inside the card's single band (no divider, no
+   footer). Cashier's lone control does the same. */
+@container (max-width:359px){
+  .cg-card--order.cg-card--tools .cg-card__main{
+    grid-template-areas:
+      "order thumb eye eye"
+      "order thumb text text"
+      "order thumb avail tools"
+      "order thumb when when"}
+  .cg-card--order:not(.cg-card--tools) .cg-card__main{
+    grid-template-areas:
+      "order thumb eye eye"
+      "order thumb text text"
+      "order thumb avail avail"
+      "order thumb when when"}
+  .cg-card--view .cg-card__main{
+    grid-template-areas:
+      "thumb eye eye"
+      "thumb text text"
+      "thumb avail avail"
+      "thumb when when"}
+  .cg-card--view.cg-card--tools .cg-card__main{
+    grid-template-areas:
+      "thumb eye eye"
+      "thumb text text"
+      "thumb avail tools"
+      "thumb when when"}
+  .cg-card .cg-card__name{margin-top:0}
+  .cg-avail,
+  .cg-card--view .cg-avail{justify-self:start;align-self:center;margin-top:8px}
+  .cg-card__tools{align-self:center;margin-top:8px}
+  .cg-card--view .cg-avail{min-height:34px}
+}
+/* A 320px phone (≈288px card): the action row also takes the picture's
+   column, so the pill and both tools fit side by side. */
+@container (max-width:299px){
+  .cg-card--order.cg-card--tools .cg-card__main{
+    grid-template-columns:26px 48px minmax(0,1fr) auto;
+    grid-template-areas:
+      "order thumb eye eye"
+      "order thumb text text"
+      "order avail avail tools"
+      "order when when when"}
+  .cg-thumb{width:48px;height:48px}
+  .cg-card__main{column-gap:8px}
   .cg-card__name{font-size:15px}
+  .cg-card--view .cg-card__main{grid-template-columns:48px minmax(0,1fr) auto}
 }
 
 /* ── The Special slot: always the first cell ──────────────────────────
@@ -16005,20 +16003,22 @@ button.cg-avail:active{transform:scale(.97)}
    gold hairline — the theme's own accent, no glow, no gradient sweep.
    Empty, it is a dashed drop target with the card's own height and a
    one-line instruction beside a small star: deliberate, not a second hero.
-   (Keyboard users are told, off-screen, to use the editor's switch.) */
+   (Keyboard users are told, off-screen, to use the editor's switch.)
+   127.2 — follows the shorter card: 92px is the Admin card's one-band
+   height, and in a grid row the slot stretches with its neighbours. */
 .cg-slot{display:flex;min-width:0;border-radius:var(--r-lg)}
 .cg-slot > .cg-card{flex:1 1 auto}
 .cg-card--special{
   border-color:var(--gold-line);
   background:color-mix(in srgb,var(--gold) 6%,var(--surface-1))}
 .cg-slot--empty{
-  min-height:133px;
+  min-height:92px;
   border:1.5px dashed var(--gold-line);
   background:color-mix(in srgb,var(--gold) 3%,transparent);
   transition:border-color .15s var(--ease),background-color .15s var(--ease)}
 .cg-slot__empty{
   flex:1 1 auto;display:flex;align-items:center;justify-content:center;
-  gap:12px;padding:14px 18px;text-align:start}
+  gap:12px;padding:12px 18px;text-align:start}
 .cg-slot__medal{
   flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;
   color:var(--gold-ink);background:var(--gold-soft);border:1px solid var(--gold-line)}
@@ -16212,68 +16212,178 @@ html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !importan
   .cg-av,.cg-av__times,.cg-av__inner,.cg-seg__thumb{transition:none}
 }
 
-/* ══ Phase 127.0 → 127.1 — Customer category tabs: tiles with a photo window
+/* ══ Phase 127.2 — one search, one category tile, one pinned bar ═════════
    EXPERIMENTAL, pending the owner's visual approval.
 
-   127.0 laid a veil of the theme surface over the whole photograph so the
-   name stayed legible on any picture; to hold 4.5:1 on a bright photo the
-   Special veil had to reach 94%, which left almost nothing of the picture.
-   127.1 keeps the contrast LOCAL instead of global:
+   The Customer menu is the reference. Its search field and its category
+   tiles are now shared components (src/components/menu/MenuSearchField.jsx
+   and CategoryTab.jsx), used by the Customer menu and by Menu Management
+   (Admin and Cashier). Presentation is shared; behaviour is not — the
+   Customer strip jumps to a section, the Menu Management strip filters, and
+   each keeps its own order, visibility rules and ARIA (aria-current on the
+   Customer navigation, aria-pressed in the Menu Management group).
 
-     • once any category has a picture, every tab of the strip is the same
-       themed tile (.menu-cats--covers, set in CustomerMenuScreen): same
-       height, inset, corners, hairline and selected rule, photo or not
-     • a tile with a usable picture shows it as a window at its inline-end
-       edge — full strength at the edge, faded to nothing (a mask, not a
-       veil) before the name begins — and gives that window its own room
-       (padding-inline-end), so the name always sits on the tile's plain
-       surface and keeps the plain tab's contrast on every photograph
-     • Arabic mirrors the window (padding and mask are logical / flipped
-       below); the photograph itself is never mirrored
-     • a tile without a picture, or whose picture fails, is the same tile
-       without the window — no placeholder, no icon, no emoji
-     • selected keeps the 2px rule underneath plus a slightly raised
-       surface; Special keeps its accent tint and hairline; selected
-       Special is the full accent, with the photo fading into it
+   ── The tile ────────────────────────────────────────────────────────────
+   Every tab is the same themed tile, whether or not any category has a
+   picture (127.1 kept a plain strip for picture-less menus; one tile
+   everywhere is what makes the two surfaces, and a menu with and without
+   pictures, read as one object). Height is the strip's own 48px — 34px +
+   one 1.25 line, as since Phase 127.0 — so the sticky header and every
+   offset measured against it stay where they were. */
+.cat-tabs{
+  display:flex;gap:4px;padding:4px 0 0;
+  overflow-x:auto;overscroll-behavior-x:contain;
+  scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.cat-tabs::-webkit-scrollbar{display:none}
 
-   A restaurant without category pictures keeps the plain strip above,
-   byte-for-byte. Tab height is unchanged (48px), so the sticky header and
-   everything measured against it stay where they were. */
-.menu-cats--covers .menu-cats__track{gap:4px}
-.menu-cats--covers .menu-cats__item{
-  position:relative;isolation:isolate;overflow:hidden;
-  align-items:flex-start;padding-inline:12px;
-  border-radius:var(--r-sm) var(--r-sm) 0 0;
+.cat-tab{
+  position:relative;isolation:isolate;overflow:hidden;flex:none;
+  display:inline-flex;align-items:center;gap:6px;
+  min-height:calc(34px + 1.25em);padding:5px 12px 7px;
   background:var(--surface-1);
+  border:none;border-bottom:2px solid transparent;
+  border-radius:var(--r-sm) var(--r-sm) 0 0;
   box-shadow:inset 0 0 0 1px var(--border);
-  color:var(--text-2);
+  color:var(--text-2);cursor:pointer;
+  font-family:var(--font-body);font-size:11px;font-weight:600;
+  letter-spacing:.01em;white-space:nowrap;line-height:1.25;
   transition:color .16s var(--ease),border-color .16s var(--ease),background-color .16s var(--ease)}
-.menu-cats--covers .menu-cats__item--active{
-  background:var(--surface-2);color:var(--gold-ink)}
-.menu-cats--covers .menu-cats__item--cover{padding-inline-end:50px}
-.menu-cats__cover{
-  position:absolute;inset-block:0;inset-inline-end:0;z-index:-1;
-  width:52px;height:100%;object-fit:cover;
-  pointer-events:none;-webkit-user-drag:none;
-  -webkit-mask-image:linear-gradient(to left,#000 52%,transparent 90%);
-          mask-image:linear-gradient(to left,#000 52%,transparent 90%)}
-[dir="rtl"] .menu-cats__cover{
-  -webkit-mask-image:linear-gradient(to right,#000 52%,transparent 90%);
-          mask-image:linear-gradient(to right,#000 52%,transparent 90%)}
-/* Special, restated for the tile: the accent tint over the tile surface,
-   the accent hairline, the ink theme.js chose for that tint; selected
-   Special is the full accent with its own foreground. */
-.customer-theme .menu-cats--covers .menu-cats__item--special{
+/* Tracking is never applied to joined Arabic. */
+[dir="rtl"] .cat-tab{letter-spacing:0}
+/* A merchant can write a very long category name; the label truncates here
+   (the section heading, the filter results and the editor show it in full).
+   132px is the Admin filter's previous cap (the Customer strip's was 104,
+   which cut "Breakfast & Brunch"); it holds the longest seeded Arabic name,
+   "المشاوي والأطباق الرئيسية", which needs 118px at this size. */
+.cat-tab__label{
+  min-width:0;max-width:132px;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* Menu Management's live count: a tabular numeral in the tab's own ink,
+   set apart by weight rather than by a dimmer colour (Phase 126.0a), so its
+   contrast is the label's. */
+.cat-tab__count{
+  flex:none;font-weight:500;font-variant-numeric:tabular-nums}
+
+.cat-tab:focus-visible{
+  outline:2px solid var(--gold);outline-offset:-2px}
+@media (hover:hover) and (pointer:fine){
+  .cat-tab:not(.cat-tab--active):not(.cat-tab--special):hover{
+    color:var(--text-1);background:var(--surface-2)}
+}
+
+/* Selected: a raised surface, the label in gold ink, and the 2px rule
+   underneath. The rule is --gold-ink, as Menu Management's always was
+   (Phase 126.0a measured --gold at 1.91:1 on the light appearance, under
+   the 3:1 a state indicator wants); in the dark appearance the two tokens
+   are the same colour, so the Customer strip there is unchanged. */
+.cat-tab--active{
+  background:var(--surface-2);color:var(--gold-ink);
+  border-bottom-color:var(--gold-ink)}
+
+/* Special (Phase 113.0 §8–§12) — the restaurant's own Secondary: its soft
+   tint over the tile, its hairline, and the ink theme.js chose for that
+   tint. Never hue alone: the hairline and the filled surface carry it when
+   Primary and Secondary are close. Selected Special is the full accent with
+   its own foreground. Both shells (RestaurantTheme for Admin and Cashier,
+   CustomerTheme for guests) derive these variables from the same function,
+   so the Special tile is the same object on every surface. */
+.cat-tab--special{
   background:
     linear-gradient(var(--restaurant-accent-soft,var(--gold-soft)),var(--restaurant-accent-soft,var(--gold-soft))),
     var(--surface-1);
   box-shadow:inset 0 0 0 1px var(--restaurant-accent-line,var(--gold-line));
   color:var(--secondary-ink,var(--gold-ink))}
-.customer-theme .menu-cats--covers .menu-cats__item--special.menu-cats__item--active{
+.cat-tab--special.cat-tab--active{
   background:var(--restaurant-accent,var(--gold));
   color:var(--restaurant-accent-foreground,var(--on-primary));
   box-shadow:inset 0 0 0 1px transparent}
-@media (hover:hover) and (pointer:fine){
-  .menu-cats--covers .menu-cats__item:not(.menu-cats__item--active):not(.menu-cats__item--special):hover{
-    color:var(--text-1);background:var(--surface-2)}
+.cat-tab--special:focus-visible{outline-color:var(--restaurant-accent,var(--gold))}
+
+/* ── The picture ─────────────────────────────────────────────────────────
+   127.1 gave a picture its own 50px of room at the tile's end, faded to
+   nothing before the name, which made a tile with a picture 38px wider than
+   the same tile without one and left the picture as a separate panel.
+
+   127.2 blends it instead. The photograph is wider (84px) and shifted 26px
+   past the tile's end, so the middle of the picture — where the food is —
+   sits in view; the tile clips the rest. A long eased mask takes it from
+   full strength at the edge to nothing across ~45px, so it melts into the
+   tile's own surface (or the Special tint, or the selected accent — the
+   mask fades the picture, not to a fixed colour, so it is theme-aware with
+   no veil laid over it). The room it needs drops to 36px, so the width
+   difference is 24px.
+
+   Where the name ends the mask is down to 4.5% — set by measurement, not
+   taste: at 7% the Special tile's name over a pure-white picture measured
+   4.48:1 in Arabic. The contrast is measured on the rendered tile over
+   white, black, bright and dark pictures in every state
+   (design-audit/PHASE_127_2_EVIDENCE). Arabic mirrors placement and mask;
+   the photograph itself is never flipped. */
+.cat-tab--cover{padding-inline-end:36px}
+.cat-tab__cover{
+  position:absolute;inset-block:0;inset-inline-end:-26px;z-index:-1;
+  width:84px;height:100%;object-fit:cover;
+  pointer-events:none;-webkit-user-drag:none;
+  -webkit-mask-image:linear-gradient(to left,#000 0,#000 34px,rgba(0,0,0,.85) 40px,rgba(0,0,0,.62) 46px,rgba(0,0,0,.38) 52px,rgba(0,0,0,.21) 56px,rgba(0,0,0,.11) 59px,rgba(0,0,0,.045) 62px,rgba(0,0,0,.015) 67px,transparent 74px);
+          mask-image:linear-gradient(to left,#000 0,#000 34px,rgba(0,0,0,.85) 40px,rgba(0,0,0,.62) 46px,rgba(0,0,0,.38) 52px,rgba(0,0,0,.21) 56px,rgba(0,0,0,.11) 59px,rgba(0,0,0,.045) 62px,rgba(0,0,0,.015) 67px,transparent 74px)}
+[dir="rtl"] .cat-tab__cover{
+  -webkit-mask-image:linear-gradient(to right,#000 0,#000 34px,rgba(0,0,0,.85) 40px,rgba(0,0,0,.62) 46px,rgba(0,0,0,.38) 52px,rgba(0,0,0,.21) 56px,rgba(0,0,0,.11) 59px,rgba(0,0,0,.045) 62px,rgba(0,0,0,.015) 67px,transparent 74px);
+          mask-image:linear-gradient(to right,#000 0,#000 34px,rgba(0,0,0,.85) 40px,rgba(0,0,0,.62) 46px,rgba(0,0,0,.38) 52px,rgba(0,0,0,.21) 56px,rgba(0,0,0,.11) 59px,rgba(0,0,0,.045) 62px,rgba(0,0,0,.015) 67px,transparent 74px)}
+
+/* ── The search field, everywhere ────────────────────────────────────────
+   type="search" makes Chrome draw its own cancel ✕ inside the field once
+   it has text, beside the field's own Lucide clear action — two clear
+   buttons on one control (seen on the Customer menu before this phase).
+   The field's own action is the one that is labelled and themed. */
+.menu-search__input::-webkit-search-cancel-button,
+.menu-search__input::-webkit-search-decoration{-webkit-appearance:none;appearance:none;display:none}
+
+/* ── Menu Management: the pinned bar ─────────────────────────────────────
+   Search, Add Item and the category filter are one bar (.mm-nav) that pins
+   under the topbar while the products scroll. top is the topbar's own
+   height — its 60px box and 1px rule, the same value the Admin sidebar
+   (≥1024px) and the Customer strip are pinned at — so it meets the bar
+   rather than sliding under it, at every width: below 1024px the Admin
+   navigation strip is in the flow above and simply scrolls away. z-index
+   sits under the topbar's 50 and over the product cards; the opaque page
+   colour (no blur) keeps it legible in Dark and Light.
+
+   The Customer menu's own sticky strip is unchanged; this is not its offset
+   reused, it is the Admin shell's. */
+.mm-nav{
+  position:sticky;top:61px;z-index:20;
+  margin-bottom:16px;
+  background:var(--bg);
+  box-shadow:0 1px 0 var(--border)}
+.mm-nav__mark{height:0}
+/* One row at every width: the search takes what Add Item leaves. Wrapping
+   Add Item onto its own line on a phone made the pinned bar 161px tall —
+   a fifth of a 390×844 screen — for a button that fits beside the field. */
+.mm-nav__bar{flex-wrap:nowrap;margin-bottom:0;padding-top:4px}
+.mm-nav__bar > .btn{flex:none}
+/* The Customer menu's underline search, at the toolbar's width. */
+.mm-nav__search{flex:1 1 0;min-width:0;margin-bottom:0}
+.mm-nav__tabs{margin-top:8px}
+/* A 320px phone leaves the field 140px beside the full Add Item button,
+   which cut its placeholder mid-word. Below 360px the button shows its plus
+   alone (44×42) — the words stay in the button, visually hidden, so it is
+   still announced as "Add Item" — and the field gets the width back. */
+@media (max-width:359px){
+  .mm-nav__bar > .btn{padding-inline:13px}
+  .mm-nav__add-label{
+    position:absolute;width:1px;height:1px;margin:-1px;padding:0;border:0;
+    overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap}
+}
+
+/* Short viewports (a phone on its side, a small laptop window, heavy zoom):
+   a pinned bar of ~110px under a 61px topbar would leave too little of the
+   page for the products themselves, so below 560px of height the bar
+   scrolls with the page like any other header. Measured, not guessed: at
+   568px of height (320×568) the pinned bar still leaves ~400px. */
+@media (max-height:559px){
+  .mm-nav{position:static;box-shadow:none}
+}
+
+@media (prefers-reduced-motion:reduce){
+  .cat-tab{transition:none}
 }
