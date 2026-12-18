@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { X } from "lucide-react";
+import { useLanguage } from "../../i18n/useLanguage.js";
 
 /* Modal shell — bottom sheet on mobile, centered dialog ≥640px.
    Real flows (item customization, payment choice…) will reuse this. */
@@ -43,6 +44,11 @@ import { X } from "lucide-react";
 const escapeLayers = [];
 
 export default function Modal({ open, onClose, title, children, footer, className = "", stickyHead = null, aside = null, layered = false }) {
+  /* The X's accessible name follows the interface language, like every other
+     close control in the app (common.close). Called before the early return
+     below so the hook order never changes between open and closed. */
+  const { t } = useLanguage();
+
   useEffect(() => {
     if (!open || layered) return;
     const onKey = (e) => e.key === "Escape" && onClose?.();
@@ -84,7 +90,7 @@ export default function Modal({ open, onClose, title, children, footer, classNam
         type="button"
         className="modal__x"
         onClick={onClose}
-        aria-label="Close"
+        aria-label={t("common.close", "Close")}
       >
         <X size={15} />
       </button>
