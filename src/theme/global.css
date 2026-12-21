@@ -3764,52 +3764,7 @@ button{font-family:var(--font-body)}
   padding-top:10px;border-top:1px solid var(--border)}
 .order-card__rating-label{font-size:11.5px;color:var(--text-3)}
 
-/* ── Admin feedback list ──────────────────────────────────────────────────── */
-.fb-list{display:flex;flex-direction:column;gap:10px;margin-bottom:32px}
-.fb-row{padding:16px;display:flex;flex-direction:column;gap:12px}
-.fb-row__top{
-  display:flex;align-items:flex-start;justify-content:space-between;gap:14px}
-.fb-row__order{
-  font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
-  font-size:13px;font-weight:700;color:var(--gold-ink);margin:0;letter-spacing:.03em}
-.fb-row__meta{font-size:12px;color:var(--text-3);margin:3px 0 0}
-.fb-row__time{font-size:11.5px;color:var(--text-3);white-space:nowrap;flex:none}
-.fb-row__ratings{display:flex;flex-wrap:wrap;gap:10px 28px}
-.fb-row__rating{display:flex;align-items:center;gap:10px}
-.fb-row__rating-label{font-size:12px;color:var(--text-2);min-width:78px}
-/* Phase 97.5 §5 — the review a manager is trying to read.
-
-   The vertical clamp and its Show more toggle were never the problem and are
-   left alone (§5 permits them once the full comment is readable when opened).
-   The problem was horizontal: measured at 390px, the comment laid out 555px
-   inside a 314px box. Collapsed, overflow:hidden clipped those 241px; expanded,
-   overflow:visible released them and gave the page 191px of horizontal scroll.
-   Either way the end of the review was unreadable, which is the complaint.
-   With a break opportunity the clamp counts real wrapped lines and Show more
-   reveals the whole comment. */
-/* Phase 105.0 §12 — this was a filled, bordered, rounded box with inset
-   padding: a disabled textarea, which is exactly what a guest's words should
-   not look like. The box is gone entirely. What is left is body copy on the
-   card itself — a step larger, in the primary text colour, with the line
-   height a paragraph wants. The italic and the curly quotes already in the
-   markup stay, because together they read as a quotation rather than as
-   decoration.
-
-   overflow-wrap:anywhere is preserved from Phase 97.5: without it a long
-   unbroken comment laid out 555px inside a 314px box at 390px. */
-/* Phase 105.1 §9 — the review text is no longer italic. A whole paragraph
-   set in italic is harder to read than the same paragraph upright, and it is
-   the body content of the card. The curly quotes already in the markup stay
-   and now carry the "this is a quotation" job on their own. */
-.fb-row__comment{
-  margin:0;padding:0;border:none;background:none;border-radius:0;
-  font-size:14px;color:var(--text-1);line-height:1.65;font-style:normal;
-  overflow-wrap:anywhere}
-
-/* Order ids and table numbers stay LTR-readable inside an Arabic page,
-   matching the convention used for prices, timers, and schedules. */
-[dir="rtl"] .fb-row__order,
-[dir="rtl"] .fb-row__table{direction:ltr;unicode-bidi:isolate}
+/* ── Admin feedback list — moved to the Phase 128 block at the end of file. */
 
 /* ══ Phase 28 — Category visibility (manual + scheduled) ══════════════════ */
 
@@ -5500,142 +5455,8 @@ button{font-family:var(--font-body)}
   .tb-row__actions .mm-icon-btn{min-width:44px;min-height:44px}
 }
 
-/* ── Feedback (§31–§35) ───────────────────────────────────────────────── */
-
-/* ══ Phase 105.0 §5–§9 — the summary ═════════════════════════════════════
-
-   Same four figures as before — overall, review count, food, service — in a
-   third less height. Two things made it tall and empty: the split carried
-   margin-inline-start:auto, which pinned it to the far edge of a 980px card
-   and left a lake of nothing in the middle, and the lead stacked four items
-   at full spacing. The split now sits beside the lead behind a hairline and
-   the card wraps naturally when there is no room.
-
-   Nothing is charted, trended or compared (§4). */
-/* Phase 105.1 §3/§4 — the summary stops being a card.
-
-   With a surface, a border and a 20px radius it read as one more item in
-   the review list rather than as the page's own summary. Background, border
-   and radius are gone; what is left sits directly on the page.
-
-   It is also a GRID now, not a flex row. Flex sized each group to its
-   content and let the rest of an ~980px column go to waste on the right,
-   which is the dead space §4 is about. 1.3fr 1fr 1fr is the ratio closest
-   to the requested 40/30/30 (it resolves to 39.4/30.3/30.3) and it fills
-   the width by construction. */
-.fb-summary{
-  display:grid;grid-template-columns:1.3fr 1fr 1fr;
-  align-items:center;gap:0;
-  padding:4px 0 18px;margin-bottom:10px;
-  background:none;border:none;border-radius:0}
-.fb-summary__lead{
-  display:flex;flex-direction:column;align-items:flex-start;gap:3px;min-width:0}
-/* The average and its stars share one baseline-aligned row (§6). */
-.fb-summary__headline{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-.fb-summary__value{
-  font-family:var(--font-display);font-size:34px;font-weight:700;
-  color:var(--gold-ink);line-height:1;
-  font-variant-numeric:tabular-nums;
-  direction:ltr;unicode-bidi:isolate}
-.fb-summary__of{font-size:17px;color:var(--text-3);margin-inline-start:2px}
-.fb-summary__label{font-size:12px;font-weight:600;color:var(--text-2)}
-.fb-summary__count{font-size:11.5px;color:var(--text-3)}
-
-/* §4/§5 — the two supporting metrics are grid cells of the strip itself, so
-   they occupy their 30% zones instead of huddling at their content width.
-   `display:contents` is what lets the existing wrapper stay in the markup
-   while its two children become direct grid items — no JSX change needed. */
-.fb-summary__split{display:contents}
-.fb-summary__metric{
-  display:flex;flex-direction:column;gap:4px;min-width:0;
-  padding-inline-start:28px;
-  border-inline-start:1px solid var(--border)}
-.fb-summary__metric-label{
-  font-size:10.5px;font-weight:600;color:var(--text-3);letter-spacing:.04em}
-.fb-summary__metric-value{
-  font-family:var(--font-display);font-size:19px;font-weight:700;
-  color:var(--text-1);line-height:1;
-  font-variant-numeric:tabular-nums;
-  direction:ltr;unicode-bidi:isolate}
-.fb-summary__metric-of{
-  font-size:11px;font-weight:600;color:var(--text-3);margin-inline-start:2px}
-
-/* StarRating prints its own "3.6/5" beside the stars, which here would be
-   the same figure twice on one line. The numeric value is already the
-   largest thing in each group, so only the stars are kept — the component
-   is untouched and its screen-reader label still carries the real value. */
-.fb-summary .star-rating{gap:0}
-.fb-summary .star-rating__value{display:none}
-.fb-summary .star-rating__stars{gap:3px}
-.fb-summary__metric .star-rating__stars{gap:2px}
-
-/* §17 — two zones at tablet (Overall keeps its own line, Food and Service
-   share the next) rather than three columns too narrow to read. */
-@media(max-width:860px){
-  .fb-summary{grid-template-columns:1fr 1fr;gap:16px 0}
-  .fb-summary__lead{
-    grid-column:1 / -1;padding-bottom:16px;
-    border-bottom:1px solid var(--border)}
-  .fb-summary__metric:first-of-type{padding-inline-start:0;border-inline-start:none}
-}
-/* §17 — fully stacked on a phone, with horizontal rules instead of vertical
-   ones so no divider is left hanging on an axis it no longer separates. */
-@media(max-width:560px){
-  .fb-summary{grid-template-columns:1fr;gap:0;padding-bottom:14px}
-  .fb-summary__lead{padding-bottom:14px}
-  .fb-summary__metric{
-    padding-inline-start:0;border-inline-start:none;
-    padding-top:14px;border-top:1px solid var(--border)}
-}
-
-/* Card: rating first, the guest's words as the body, context last. */
-
-/* §18 — a little tighter without compressing the review itself. */
-.fb-row{padding:14px 16px;gap:0}
-/* §19 — read-only cards. The border warms a shade and nothing else moves:
-   no lift, no shadow, no scale. */
-.fb-row{transition:border-color .16s var(--ease)}
-.fb-row:hover{border-color:var(--border-strong)}
-
-/* §11 — the two ratings read as one scannable pair. The label sits above
-   its stars rather than beside them, which lets Food and Service sit
-   genuinely adjacent instead of each needing a 78px label gutter. */
-.fb-row__ratings{margin-bottom:12px;gap:10px 32px}
-.fb-row__rating{align-items:center;gap:9px}
-.fb-row__rating-label{
-  font-size:11px;font-weight:600;letter-spacing:.03em;
-  color:var(--text-3);min-width:0}
-/* §12 — the numeric score steps forward and the stars step back, so "4/5" is
-   scannable down a column of reviews instead of having to be counted off the
-   stars. Star size dropped 15px to 13px in the markup; the fills, the gold
-   and the neutral unfilled treatment are untouched. */
-.fb-row__rating .star-rating{gap:9px}
-.fb-row__rating .star-rating__stars{gap:2px}
-.fb-row__rating .star-rating__value{
-  font-size:12.5px;font-weight:700;color:var(--text-1);min-width:28px}
-
-.fb-row__comment-wrap{margin-bottom:12px}
-/* §10 — 3 lines, not 4, at every width. A genuinely long review used to
-   clamp only on a phone and left one desktop card dramatically taller than
-   its neighbours; three lines keeps the list even and Show more reveals the
-   rest. The clamp is still MEASURED from the live element, so a comment that
-   fits in three lines gets no button at all. */
-.fb-row__comment{
-  display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;
-  overflow:hidden;margin:0}
-.fb-row__comment--open{-webkit-line-clamp:unset;overflow:visible}
-.fb-row__more{
-  margin-top:6px;padding:4px 0;background:none;border:none;cursor:pointer;
-  color:var(--gold-ink);font-family:var(--font-body);
-  font-size:12px;font-weight:600}
-.fb-row__more:hover{text-decoration:underline}
-.fb-row__context{
-  display:flex;flex-wrap:wrap;align-items:center;gap:6px;
-  padding-top:10px;border-top:1px solid var(--border);
-  font-size:11.5px;color:var(--text-3)}
-.fb-row__ctx-dot{opacity:.5}
-.fb-row__order{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
-  letter-spacing:.03em}
+/* ── Feedback (§31–§35) — the summary and review cards were rebuilt in
+   Phase 128; see the Phase 128 block at the end of this file. */
 
 /* ── Settings group hierarchy (§37, §38) ──────────────────────────────── */
 
@@ -9220,18 +9041,8 @@ button{font-family:var(--font-body)}
    PHASE 94 — FEEDBACK GROUPING + SETTINGS HIERARCHY
    ═══════════════════════════════════════════════════════════════════════════ */
 
-/* ── §4 — feedback date groups ───────────────────────────────────────────
-   The date belongs to the page's structure, not to each card. Sticky so the
-   day being read stays named while scrolling through a long run of reviews;
-   z-index 1 only, so it never rides over a modal. */
-.fb-group{display:flex;flex-direction:column;gap:10px}
-.fb-group + .fb-group{margin-top:22px}
-.fb-group__heading{
-  position:sticky;top:60px;z-index:1;
-  margin:0 0 2px;padding:6px 0;
-  font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;
-  color:var(--text-3);
-  background:var(--bg)}
+/* ── §4 — feedback date groups: removed in Phase 128 (each card now carries
+   its own full date and time). */
 
 /* ── §12 — the four Settings groups ──────────────────────────────────────
    Hierarchy by typography and whitespace rather than another layer of cards
@@ -16386,4 +16197,224 @@ html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !importan
 
 @media (prefers-reduced-motion:reduce){
   .cat-tab{transition:none}
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   PHASE 128 — FEEDBACK MANAGEMENT
+   The Admin Feedback page: a summary of whatever the filters leave, one row
+   of filters, and a grid of review cards. Replaces the Phase 76–105 list,
+   summary and date-group rules (removed above, where each one used to be).
+   Every rule is scoped to .fb-* or to StarRating's opt-in fractional mode.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* ── StarRating, opt-in fractional read-only mode ────────────────────────
+   Each star is an outline with a filled copy laid over it and clipped from
+   the INLINE START, so a 3.8 fills the fourth star 80% in reading order —
+   left to right in English, right to left in Arabic. Only this modifier is
+   touched; every other StarRating renders exactly as before. */
+.star-rating--fractional .star-rating__cell{
+  position:relative;display:inline-flex;flex:none}
+.star-rating--fractional .star-rating__star{display:block}
+.star-rating--fractional .star-rating__fill{
+  position:absolute;inset-block:0;inset-inline-start:0;
+  display:flex;justify-content:flex-start;overflow:hidden;pointer-events:none}
+
+/* No data: the outlines step back so they cannot be read as "zero stars";
+   the caller's em dash is what carries the meaning. */
+.star-rating--fractional.star-rating--nodata .star-rating__stars{opacity:.4}
+
+/* The page is a size container, so the layout follows the width the page
+   really has beside the sidebar rather than the viewport. */
+.fb-page{container-type:inline-size}
+
+/* ── Summary ───────────────────────────────────────────────────────────────
+   Compact: three content-sized zones packed at the start, so on a wide page
+   the supporting figures sit beside the average instead of drifting to the
+   far edge with empty space between them. */
+.fb-summary{
+  display:grid;grid-template-columns:repeat(3,max-content);justify-content:start;
+  align-items:center;gap:0;padding:2px 0 18px;margin-bottom:16px;
+  border-bottom:1px solid var(--border)}
+.fb-summary__lead{display:flex;flex-direction:column;align-items:flex-start;gap:5px;min-width:0;padding-inline-end:36px}
+.fb-summary__label{font-size:12px;font-weight:600;color:var(--text-2)}
+.fb-summary__headline{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.fb-summary__value{
+  font-family:var(--font-display);font-size:36px;font-weight:700;line-height:1;
+  color:var(--gold-ink);font-variant-numeric:tabular-nums;
+  direction:ltr;unicode-bidi:isolate}
+.fb-summary__of{font-size:17px;font-weight:600;color:var(--text-3);margin-inline-start:2px}
+.fb-summary__headline .star-rating__stars{gap:3px}
+.fb-summary__count{
+  display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;
+  font-size:12.5px;color:var(--text-2)}
+.fb-summary__scope{
+  padding:2px 9px;border-radius:999px;
+  background:var(--gold-soft);border:1px solid var(--gold-line);
+  color:var(--gold-ink);font-size:11.5px;font-weight:600}
+.fb-summary__split{display:contents}
+.fb-summary__metric{
+  display:flex;flex-direction:column;gap:6px;min-width:0;
+  padding-inline:28px;border-inline-start:1px solid var(--border)}
+.fb-summary__metric-label{font-size:12px;font-weight:600;color:var(--text-2)}
+.fb-summary__metric-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.fb-summary__metric-value{
+  font-family:var(--font-display);font-size:20px;font-weight:700;line-height:1;
+  color:var(--text-1);font-variant-numeric:tabular-nums;
+  direction:ltr;unicode-bidi:isolate}
+.fb-summary__metric-of{font-size:11.5px;font-weight:600;color:var(--text-3);margin-inline-start:2px}
+.fb-summary__metric .star-rating__stars{gap:2px}
+
+@container (max-width:640px){
+  .fb-summary{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px 0}
+  .fb-summary__lead{grid-column:1 / -1;padding-inline-end:0}
+  .fb-summary__metric{padding-inline-end:0}
+  .fb-summary__metric:last-of-type{padding-inline-start:20px}
+  .fb-summary__metric:first-of-type{padding-inline-start:0;border-inline-start:none}
+  .fb-summary__value{font-size:32px}
+}
+
+/* ── Filters ───────────────────────────────────────────────────────────── */
+.fb-tools{margin-bottom:18px}
+.fb-toolbar{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px 12px}
+.fb-filter{display:flex;flex-direction:column;gap:5px;min-width:0}
+.fb-filter__label{font-size:12px;font-weight:600;color:var(--text-2)}
+.fb-filter__control{min-width:136px;max-width:100%}
+.fb-filter--date .fb-filter__control{min-width:150px}
+.fb-filter__control[aria-invalid="true"]{border-color:var(--canceled)}
+.fb-reset{
+  height:40px;display:inline-flex;align-items:center;gap:7px;
+  padding-inline:14px;border-radius:999px;cursor:pointer;
+  background:transparent;border:1px solid var(--border);color:var(--text-2);
+  font-family:var(--font-body);font-size:13px;font-weight:600;
+  transition:color .15s var(--ease),border-color .15s var(--ease)}
+.fb-reset:hover{color:var(--text-1);border-color:var(--border-strong)}
+.fb-tools__msg{margin:10px 0 0;font-size:12.5px;color:var(--text-2)}
+.fb-tools__msg--error{color:var(--canceled);font-weight:600}
+
+/* A phone gets a tidy two-column grid of controls instead of a ragged wrap. */
+@container (max-width:640px){
+  .fb-toolbar{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:end}
+  .fb-filter__control,.fb-filter--date .fb-filter__control{width:100%;min-width:0}
+  .fb-reset{grid-column:1 / -1;justify-content:center;height:44px}
+}
+
+/* ── No matches ────────────────────────────────────────────────────────── */
+.fb-nomatch{padding:40px 20px 44px}
+
+/* ── The grid of review cards ──────────────────────────────────────────
+   One column on a phone, two on most screens, three only when the page is
+   genuinely wide. Rows align their tops; a card is as tall as its own
+   content and no taller (no reserved comment space, no fixed heights). */
+.fb-grid{
+  list-style:none;margin:0 0 32px;padding:0;
+  display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-items:start}
+@container (min-width:600px){
+  .fb-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+}
+@container (min-width:1180px){
+  .fb-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+.fb-grid__cell{min-width:0}
+
+.fb-review{
+  display:flex;flex-direction:column;gap:12px;min-width:0;
+  padding:14px 16px 16px;
+  background:var(--surface-1);border:1px solid var(--border);border-radius:var(--r-lg);
+  transition:border-color .16s var(--ease)}
+.fb-review:hover{border-color:var(--border-strong)}
+
+/* Top context: the order (a real button) at the start, the date at the end. */
+.fb-review__head{
+  display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px}
+.fb-review__order{
+  display:inline-flex;align-items:center;gap:6px;
+  min-height:32px;margin-inline-start:-8px;padding:4px 8px;border-radius:8px;
+  background:transparent;border:1px solid transparent;cursor:pointer;
+  color:var(--gold-ink);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+  font-size:13px;font-weight:700;letter-spacing:.03em;
+  transition:background .15s var(--ease),border-color .15s var(--ease)}
+.fb-review__order:hover{background:var(--gold-soft);border-color:var(--gold-line)}
+.fb-review__order svg{flex:none;opacity:.85}
+.fb-review__date{font-size:12px;color:var(--text-2);font-variant-numeric:tabular-nums}
+
+/* Table and guest. Each part is isolated so an Arabic name on an English
+   page (or the reverse) cannot reorder its neighbours. No separator glyph:
+   weight and spacing tell the two apart, so nothing can be left dangling
+   when a long name wraps to its own line. */
+.fb-review__meta{
+  display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 14px;margin:-6px 0 0;
+  font-size:12.5px;color:var(--text-2);min-width:0}
+.fb-review__meta-part{min-width:0;max-width:100%}
+.fb-review__name{overflow-wrap:anywhere;color:var(--text-1);font-weight:600}
+.fb-review__num{font-variant-numeric:tabular-nums}
+
+/* Food and Service: label, stars, number — two aligned rows. */
+.fb-review__ratings{
+  display:grid;grid-template-columns:max-content minmax(0,1fr);
+  align-items:center;gap:6px 14px;margin:0}
+.fb-review__rating{display:contents}
+.fb-review__rating dt{font-size:12.5px;color:var(--text-2)}
+.fb-review__rating dd{margin:0;min-width:0}
+.fb-review__ratings .star-rating{gap:9px}
+.fb-review__ratings .star-rating__stars{gap:2px}
+.fb-review__ratings .star-rating__value{font-size:12.5px;font-weight:700;color:var(--text-1);min-width:0}
+
+/* The guest's words, directly under the ratings: body copy marked off by a
+   quiet rule at the inline start rather than boxed like a form field. The
+   rule belongs to the paragraph, which takes the comment's own direction
+   (dir="auto"), so an Arabic comment on an English page has its rule on the
+   right, beside its first word, and the reverse. */
+.fb-review__quote{
+  margin:0;padding-inline-start:12px;border-inline-start:2px solid var(--gold-line);font-size:14px;line-height:1.6;color:var(--text-1);
+  overflow-wrap:anywhere;white-space:pre-line;
+  display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.fb-review__quote--open{-webkit-line-clamp:unset;overflow:visible}
+.fb-review__more{
+  margin-top:4px;margin-inline-start:-6px;min-height:32px;padding:4px 6px;border-radius:6px;
+  background:none;border:none;cursor:pointer;
+  color:var(--gold-ink);font-family:var(--font-body);font-size:12.5px;font-weight:600}
+.fb-review__more:hover{text-decoration:underline}
+
+/* Touch screens get full-size targets for the two in-card controls. */
+@media (pointer:coarse){
+  .fb-review__order,.fb-review__more{min-height:44px}
+}
+
+/* ── Order details (read-only dialog) ──────────────────────────────────── */
+.fb-order-modal{max-width:540px}
+.fb-order{display:flex;flex-direction:column;gap:18px;color:var(--text-2)}
+.fb-order__ref{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-weight:700;letter-spacing:.03em;color:var(--text-1)}
+.fb-order__facts{
+  display:grid;grid-template-columns:max-content minmax(0,1fr);gap:8px 18px;margin:0;
+  padding:12px 14px;border-radius:var(--r-md);background:var(--surface-2);border:1px solid var(--border)}
+.fb-order__fact{display:contents}
+.fb-order__fact dt{font-size:12.5px;color:var(--text-2)}
+.fb-order__fact dd{margin:0;font-size:13.5px;color:var(--text-1);min-width:0;overflow-wrap:anywhere}
+.fb-order__block{display:flex;flex-direction:column;gap:10px}
+.fb-order__title{margin:0;font-size:13px;font-weight:700;color:var(--text-1)}
+.fb-order__empty{margin:0;font-size:13px;color:var(--text-2)}
+.fb-order__items{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.fb-order__item{padding:10px 0;border-top:1px solid var(--border)}
+.fb-order__item:first-child{border-top:none;padding-top:0}
+.fb-order__item-head{display:flex;align-items:baseline;gap:8px;color:var(--text-1);font-size:14px}
+.fb-order__qty{flex:none;font-weight:700;color:var(--gold-ink);font-variant-numeric:tabular-nums;direction:ltr;unicode-bidi:isolate}
+.fb-order__name{flex:1 1 auto;min-width:0;font-weight:600;overflow-wrap:anywhere}
+.fb-order__amount{flex:none;font-variant-numeric:tabular-nums;direction:ltr;unicode-bidi:isolate}
+.fb-order__unit{margin:2px 0 0;font-size:12px;color:var(--text-3);direction:ltr;unicode-bidi:isolate;text-align:start}
+.fb-order__custom{margin-top:6px;display:flex;flex-direction:column;gap:2px;font-size:12.5px;color:var(--text-2)}
+.fb-order__custom p{margin:0;overflow-wrap:anywhere}
+.fb-order__custom-label{font-weight:600;color:var(--text-1)}
+.fb-order__totals{margin:0;display:flex;flex-direction:column;gap:6px}
+.fb-order__totals > div{display:flex;justify-content:space-between;gap:12px;font-size:13.5px}
+.fb-order__totals dt{color:var(--text-2)}
+.fb-order__totals dd{margin:0;color:var(--text-1);font-variant-numeric:tabular-nums;direction:ltr;unicode-bidi:isolate}
+.fb-order__total{padding-top:8px;border-top:1px solid var(--border)}
+.fb-order__total dt,.fb-order__total dd{font-weight:700;color:var(--text-1)}
+.fb-order--missing{align-items:center;text-align:center;gap:6px;padding:12px 0 8px}
+.fb-order--missing .ad-empty__icon{margin-bottom:8px}
+.fb-order__missing-title{margin:0;font-size:16px;font-weight:700;color:var(--text-1)}
+.fb-order__missing-sub{margin:0;font-size:13.5px;color:var(--text-2)}
+
+@media (prefers-reduced-motion:reduce){
+  .fb-review,.fb-review__order,.fb-reset{transition:none}
 }

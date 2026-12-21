@@ -25,6 +25,17 @@ const STARS = [1, 2, 3, 4, 5];
  *   onChange  — (rating:number) => void; omit for read-only
  *   readOnly  — render as a static display
  *   size      — star px size (default 26 interactive, callers pass less for lists)
+ *
+ * Phase 128 — two OPT-IN props for read-only use, both off by default so
+ * every existing caller renders exactly as before:
+ *   fractional — draw the value proportionally (3.8 → three full stars and
+ *                80% of the fourth) instead of whole stars only. A null,
+ *                missing or non-numeric value means "no data": outlined stars,
+ *                no "0 out of 5" anywhere.
+ *   showValue  — with `fractional`, whether to print the "3.8/5" readout
+ *                beside the stars (false when the caller shows the number
+ *                itself). The readout is then decoration (aria-hidden): the
+ *                one announcement is the screen-reader label below.
  */
 export default function StarRating({
   name,
@@ -33,6 +44,8 @@ export default function StarRating({
   onChange,
   readOnly = false,
   size = 26,
+  fractional = false,
+  showValue = true,
 }) {
   const { t } = useLanguage();
   const rating = Number(value) || 0;
@@ -42,6 +55,42 @@ export default function StarRating({
      out "4 out of 5" in English defeats the point. {n} is interpolated so
      each language can order the number naturally. */
   const outOf = (n) => t("feedback.ratingOutOf", "{n} out of 5").replace("{n}", n);
+
+  if (readOnly && fractional) {
+    const raw = value === null || value === undefined || value === "" ? NaN : Number(value);
+    const hasData = Number.isFinite(raw);
+    /* Display only: the fill is clamped to 0..5; the number printed and
+       announced is the caller's value as given. */
+    const shown = hasData ? Math.min(5, Math.max(0, raw)) : 0;
+    const spoken = hasData ? outOf(raw) : t("feedback.noRatings", "No ratings");
+    return (
+      <div className={`star-rating star-rating--readonly star-rating--fractional${hasData ? "" : " star-rating--nodata"}`}>
+        <span className="star-rating__stars" aria-hidden="true">
+          {STARS.map((star) => {
+            const fill = Math.min(1, Math.max(0, shown - (star - 1)));
+            return (
+              <span key={star} className="star-rating__cell" style={{ width: size, height: size }}>
+                <Star size={size} strokeWidth={1.8} className="star-rating__star" fill="none" />
+                {fill > 0 && (
+                  /* Clipped from the inline start, so the fill reads in the
+                     page's own direction (right to left in Arabic). */
+                  <span className="star-rating__fill" style={{ width: `${fill * 100}%` }}>
+                    <Star size={size} strokeWidth={1.8} className="star-rating__star star-rating__star--on" fill="currentColor" />
+                  </span>
+                )}
+              </span>
+            );
+          })}
+        </span>
+        {showValue && (
+          <span className="star-rating__value" aria-hidden="true">
+            {hasData ? `${raw}/5` : "—"}
+          </span>
+        )}
+        <span className="sr-only">{label ? `${label}: ${spoken}` : spoken}</span>
+      </div>
+    );
+  }
 
   /* Read-only: a plain, non-focusable display. Deliberately not disabled
      radios — a disabled control reads as "you can't use this yet" rather

@@ -23,7 +23,19 @@ npm run test:products       # product suite only
 npm run test:categories     # category suite only
 npm run test:availability   # availability / arrangement suite only
 npm run test:integrity      # every suite; fails if any fails
+npm run test:feedback       # Phase 128 Feedback management (read-only helpers)
 ```
+
+`test:feedback` (Phase 128, `feedback-management.harness.mjs`) is separate
+from the three write-integrity suites: it protects the Admin Feedback
+screen's pure helpers — the period windows (local calendar days, inclusive,
+midnight, month/year rollover, a DST change, reversed / invalid / empty
+custom ranges), the exact rating and comment filters, both sorts, the
+summary of the visible set — and `findFeedbackOrder`, which matches an order
+by exact id AND the current restaurant (other restaurant, missing,
+ambiguous, corrupt and unreadable stores) and never exposes QR tokens,
+identity keys or session details. It runs in `Europe/London` so a DST change
+is crossed. Nothing it reads is written back.
 
 `test:integrity` runs every suite even after one fails, then prints a
 summary, so one run shows every broken check.

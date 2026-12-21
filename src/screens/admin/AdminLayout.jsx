@@ -333,8 +333,12 @@ export default function AdminLayout({
 
           Phase 127.0 — Categories became the second such page: a grid of
           wide category cards that reaches three columns only with this
-          width. Still only these two; every other page keeps 1320px. */}
-      <div className={`ad-shell ${activeKey === "menu" || activeKey === "categories" ? "ad-shell--wide" : ""}`}>
+          width. Still only these two; every other page keeps 1320px.
+
+          Phase 128 — Feedback is now a grid of review cards too (three
+          columns only on wide content). Same modifier, same reason; without
+          it the sidebar also jumped sideways moving between these pages. */}
+      <div className={`ad-shell ${activeKey === "menu" || activeKey === "categories" || activeKey === "feedback" ? "ad-shell--wide" : ""}`}>
         <aside className="ad-sidebar">
           {/* §5 — the venue being managed, from the same live settings source
               the header used to read, so a rename still lands here with no

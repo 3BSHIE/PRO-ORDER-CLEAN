@@ -10,7 +10,8 @@
     "test:products": "node tests/regression/product-write-isolation.harness.mjs",
     "test:categories": "node tests/regression/category-write-isolation.harness.mjs",
     "test:availability": "node tests/regression/category-availability.harness.mjs",
-    "test:integrity": "node tests/regression/run-integrity.mjs"
+    "test:integrity": "node tests/regression/run-integrity.mjs",
+    "test:feedback": "node tests/regression/feedback-management.harness.mjs"
   },
   "dependencies": {
     "html2canvas": "^1.4.1",
