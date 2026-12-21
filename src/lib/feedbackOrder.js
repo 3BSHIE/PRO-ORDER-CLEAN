@@ -37,6 +37,27 @@ export function findFeedbackOrder(orders, restaurantSlug, orderId) {
 }
 
 const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+
+/**
+ * Phase 128.1 — the order's own timestamp, or null when it has none.
+ *
+ * The dialog formats this with formatDateTime, and `new Date(null)` is the
+ * Unix epoch, so a legacy order with no createdAt used to show "Ordered
+ * Jan 1, 1970". Only a real date passes: a parseable non-empty string, a
+ * valid Date, or a positive finite millisecond count. Missing, null, empty,
+ * boolean, zero and unparseable values all become null, and the dialog then
+ * leaves the "Ordered" row out. Nothing is invented — never the review's
+ * time in its place.
+ *
+ * @returns {string|null} an ISO string, or null
+ */
+export function orderTimestamp(value) {
+  let ms = NaN;
+  if (typeof value === "string" && value.trim()) ms = new Date(value.trim()).getTime();
+  else if (value instanceof Date) ms = value.getTime();
+  else if (typeof value === "number" && value > 0) ms = new Date(value).getTime();
+  return Number.isFinite(ms) ? new Date(ms).toISOString() : null;
+}
 const str = (v) => (typeof v === "string" ? v : "");
 const strList = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === "string" && x.trim()) : []);
 
@@ -90,7 +111,7 @@ export function toFeedbackOrderView(order) {
     customerName: str(order.customerName).trim(),
     tableNumber,
     hasTable: Boolean(order.tableId) || tableNumber !== null,
-    createdAt: order.createdAt ?? null,
+    createdAt: orderTimestamp(order.createdAt),
     status: str(order.status),
     paymentStatus: str(order.paymentStatus),
     paymentMethod:

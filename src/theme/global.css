@@ -16200,9 +16200,10 @@ html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !importan
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   PHASE 128 — FEEDBACK MANAGEMENT
-   The Admin Feedback page: a summary of whatever the filters leave, one row
-   of filters, and a grid of review cards. Replaces the Phase 76–105 list,
+   PHASE 128 — FEEDBACK MANAGEMENT (polished in 128.1)
+   The Admin Feedback page: one top region (summary of whatever the search
+   and filters leave, beside the search, Period, Sort and Filters controls)
+   and a grid of review cards. Replaces the Phase 76–105 list,
    summary and date-group rules (removed above, where each one used to be).
    Every rule is scoped to .fb-* or to StarRating's opt-in fractional mode.
    ═══════════════════════════════════════════════════════════════════════════ */
@@ -16225,22 +16226,41 @@ html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !importan
 
 /* The page is a size container, so the layout follows the width the page
    really has beside the sidebar rather than the viewport. */
-.fb-page{container-type:inline-size}
+.fb-page{container:fbpage / inline-size}
 
-/* ── Summary ───────────────────────────────────────────────────────────────
-   Compact: three content-sized zones packed at the start, so on a wide page
-   the supporting figures sit beside the average instead of drifting to the
-   far edge with empty space between them. */
-.fb-summary{
-  display:grid;grid-template-columns:repeat(3,max-content);justify-content:start;
-  align-items:center;gap:0;padding:2px 0 18px;margin-bottom:16px;
-  border-bottom:1px solid var(--border)}
-.fb-summary__lead{display:flex;flex-direction:column;align-items:flex-start;gap:5px;min-width:0;padding-inline-end:36px}
+/* ── Phase 128.1 — the restaurant's brand, legible ─────────────────────────
+   Selected and active states take the restaurant Primary (--gold and its
+   soft/line mixes, which RestaurantTheme sets per restaurant). TEXT in that
+   colour uses --fb-ink: in Light it is the system's own --gold-ink; in Dark,
+   where --gold-ink is the raw Primary and a deep red or green Primary would
+   sit near 2.5:1 on the dark surfaces, it is the Primary lifted toward the
+   page's text colour — the same hue, readable. Scoped to this page only. */
+.fb-page{--fb-ink:color-mix(in oklab,var(--gold) 52%,var(--text-1))}
+:root[data-appearance="light"] .fb-page{--fb-ink:var(--gold-ink)}
+
+/* ── Top region: summary + controls ─────────────────────────────────────
+   One band under the title. Stacked by default; from a page 960px wide the
+   summary takes its own content width at the start and the controls fill
+   the rest, top-aligned with it. */
+.fb-top{
+  position:relative;z-index:2;
+  display:grid;grid-template-columns:minmax(0,1fr);gap:16px;
+  padding-bottom:16px;margin-bottom:16px;border-bottom:1px solid var(--border)}
+@container fbpage (min-width:960px){
+  .fb-top{grid-template-columns:max-content minmax(0,1fr);align-items:start;gap:0 40px}
+}
+
+/* ── Summary ─────────────────────────────────────────────────────────── */
+.fb-summary{display:flex;flex-wrap:wrap;align-items:center;gap:14px 26px;min-width:0}
+/* Fixed widths where the figures change, so narrowing the list never moves
+   the controls beside the summary sideways. */
+.fb-summary__lead{display:flex;flex-direction:column;align-items:flex-start;gap:6px;min-width:0;width:224px}
 .fb-summary__label{font-size:12px;font-weight:600;color:var(--text-2)}
 .fb-summary__headline{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .fb-summary__value{
+  min-width:1.95em;text-align:start;
   font-family:var(--font-display);font-size:36px;font-weight:700;line-height:1;
-  color:var(--gold-ink);font-variant-numeric:tabular-nums;
+  color:var(--fb-ink);font-variant-numeric:tabular-nums;
   direction:ltr;unicode-bidi:isolate}
 .fb-summary__of{font-size:17px;font-weight:600;color:var(--text-3);margin-inline-start:2px}
 .fb-summary__headline .star-rating__stars{gap:3px}
@@ -16250,102 +16270,262 @@ html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !importan
 .fb-summary__scope{
   padding:2px 9px;border-radius:999px;
   background:var(--gold-soft);border:1px solid var(--gold-line);
-  color:var(--gold-ink);font-size:11.5px;font-weight:600}
-.fb-summary__split{display:contents}
-.fb-summary__metric{
-  display:flex;flex-direction:column;gap:6px;min-width:0;
-  padding-inline:28px;border-inline-start:1px solid var(--border)}
-.fb-summary__metric-label{font-size:12px;font-weight:600;color:var(--text-2)}
-.fb-summary__metric-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  color:var(--fb-ink);font-size:11.5px;font-weight:600}
+/* Food and Service: two aligned rows (label, score, stars) beside the
+   average, separated from it by one hairline. */
+.fb-summary__split{
+  display:grid;grid-template-columns:max-content minmax(0,auto);align-items:center;
+  gap:12px 16px;margin:0;padding-inline-start:26px;border-inline-start:1px solid var(--border)}
+.fb-summary__metric{display:contents}
+.fb-summary__metric-label{display:flex;flex-direction:column;gap:1px;font-size:12.5px;font-weight:600;color:var(--text-2)}
+.fb-summary__metric-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0;min-width:0}
 .fb-summary__metric-value{
-  font-family:var(--font-display);font-size:20px;font-weight:700;line-height:1;
+  min-width:2.35em;text-align:start;
+  font-family:var(--font-display);font-size:21px;font-weight:700;line-height:1;
   color:var(--text-1);font-variant-numeric:tabular-nums;
   direction:ltr;unicode-bidi:isolate}
-.fb-summary__metric-of{font-size:11.5px;font-weight:600;color:var(--text-3);margin-inline-start:2px}
+.fb-summary__metric-of{font-size:12px;font-weight:600;color:var(--text-3);margin-inline-start:2px}
 .fb-summary__metric .star-rating__stars{gap:2px}
+.fb-summary__rated{font-size:11px;font-weight:500;color:var(--text-3);white-space:nowrap}
 
-@container (max-width:640px){
-  .fb-summary{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px 0}
-  .fb-summary__lead{grid-column:1 / -1;padding-inline-end:0}
-  .fb-summary__metric{padding-inline-end:0}
-  .fb-summary__metric:last-of-type{padding-inline-start:20px}
-  .fb-summary__metric:first-of-type{padding-inline-start:0;border-inline-start:none}
+@container fbpage (max-width:520px){
+  .fb-summary{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+  .fb-summary__lead{width:auto}
+  .fb-summary__split{padding-inline-start:0;border-inline-start:none;
+    padding-top:12px;border-top:1px solid var(--border)}
   .fb-summary__value{font-size:32px}
 }
 
-/* ── Filters ───────────────────────────────────────────────────────────── */
-.fb-tools{margin-bottom:18px}
-.fb-toolbar{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px 12px}
-.fb-filter{display:flex;flex-direction:column;gap:5px;min-width:0}
-.fb-filter__label{font-size:12px;font-weight:600;color:var(--text-2)}
-.fb-filter__control{min-width:136px;max-width:100%}
-.fb-filter--date .fb-filter__control{min-width:150px}
-.fb-filter__control[aria-invalid="true"]{border-color:var(--canceled)}
+/* ── Controls ────────────────────────────────────────────────────────── */
+.fb-controls{display:flex;flex-direction:column;gap:10px;min-width:0}
+.fb-controls__bar{display:flex;flex-direction:column;gap:10px;min-width:0}
+/* The shared search field, as it is; only its Menu-page bottom margin is
+   dropped here and it is given the row's room. */
+.fb-search{margin-bottom:0;min-width:0}
+.fb-controls__row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+/* When the controls have the room, the search shares one line with the
+   pills. Measured on the controls' own width, so it applies both beside the
+   summary on a very wide page and under it on a tablet. */
+.fb-controls{container:fbctl / inline-size}
+@container fbctl (min-width:640px){
+  .fb-controls__bar{flex-direction:row;flex-wrap:wrap;align-items:center;gap:10px 16px}
+  /* The search keeps at least 250px; when the pills and Reset need more of
+     the line than that leaves, they wrap under it instead of squeezing it. */
+  .fb-search{flex:1 1 250px;min-width:0}
+  .fb-controls__row{flex:0 1 auto;flex-wrap:wrap}
+}
+
+/* A labelled pill over an invisible native select. */
+.fb-pick{
+  position:relative;display:inline-flex;align-items:center;gap:7px;
+  height:40px;padding-inline:14px 34px;border-radius:999px;cursor:pointer;
+  background:var(--surface-2);border:1px solid var(--border);
+  font-family:var(--font-body);white-space:nowrap;min-width:0;
+  transition:border-color .15s var(--ease),background .15s var(--ease)}
+.fb-pick:hover{border-color:var(--border-strong)}
+.fb-pick__label{font-size:12.5px;color:var(--text-2)}
+.fb-pick__value{font-size:13.5px;font-weight:600;color:var(--text-1);
+  min-width:0;overflow:hidden;text-overflow:ellipsis}
+.fb-pick__chev{position:absolute;inset-inline-end:13px;top:50%;transform:translateY(-50%);
+  color:var(--text-3);pointer-events:none}
+.fb-pick__select{
+  position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;
+  border:none;margin:0;font-size:16px;appearance:none}
+.fb-pick:focus-within{outline:2px solid var(--gold);outline-offset:2px}
+.fb-pick.is-set{border-color:var(--gold);background:var(--gold-soft)}
+.fb-pick.is-set .fb-pick__value,.fb-pick.is-set .fb-pick__chev{color:var(--fb-ink)}
+/* Options of the native list keep the page's own colours. */
+.fb-pick__select option{background:var(--surface-1);color:var(--text-1)}
+
+.fb-filters{position:relative;display:inline-flex}
+.fb-filters__btn{
+  height:40px;display:inline-flex;align-items:center;gap:7px;
+  padding-inline:14px;border-radius:999px;cursor:pointer;white-space:nowrap;
+  background:var(--surface-2);border:1px solid var(--border);color:var(--text-1);
+  font-family:var(--font-body);font-size:13.5px;font-weight:600;
+  transition:border-color .15s var(--ease),background .15s var(--ease)}
+.fb-filters__btn:hover{border-color:var(--border-strong)}
+.fb-filters__btn svg{color:var(--text-2)}
+.fb-filters__btn.is-set,.fb-filters__btn[aria-expanded="true"]{border-color:var(--gold);background:var(--gold-soft)}
+.fb-filters__btn.is-set svg,.fb-filters__btn[aria-expanded="true"] svg{color:var(--fb-ink)}
+.fb-filters__count{
+  min-width:20px;height:20px;padding-inline:6px;border-radius:999px;
+  display:inline-grid;place-items:center;
+  background:var(--gold);color:var(--on-primary,#1a1405);
+  font-size:11.5px;font-weight:700;font-variant-numeric:tabular-nums}
+
 .fb-reset{
   height:40px;display:inline-flex;align-items:center;gap:7px;
-  padding-inline:14px;border-radius:999px;cursor:pointer;
-  background:transparent;border:1px solid var(--border);color:var(--text-2);
+  padding-inline:12px;border-radius:999px;cursor:pointer;white-space:nowrap;
+  background:transparent;border:1px solid transparent;color:var(--text-2);
   font-family:var(--font-body);font-size:13px;font-weight:600;
   transition:color .15s var(--ease),border-color .15s var(--ease)}
-.fb-reset:hover{color:var(--text-1);border-color:var(--border-strong)}
-.fb-tools__msg{margin:10px 0 0;font-size:12.5px;color:var(--text-2)}
-.fb-tools__msg--error{color:var(--canceled);font-weight:600}
+.fb-reset:hover{color:var(--text-1);border-color:var(--border)}
 
-/* A phone gets a tidy two-column grid of controls instead of a ragged wrap. */
-@container (max-width:640px){
-  .fb-toolbar{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:end}
-  .fb-filter__control,.fb-filter--date .fb-filter__control{width:100%;min-width:0}
-  .fb-reset{grid-column:1 / -1;justify-content:center;height:44px}
+/* The popover. */
+.fb-pop{
+  position:absolute;top:calc(100% + 8px);left:0;z-index:30;
+  width:min(320px,calc(100vw - 16px));
+  max-height:min(440px,calc(100dvh - 120px));overflow:auto;
+  display:flex;flex-direction:column;gap:14px;padding:14px;
+  background:var(--surface-1);border:1px solid var(--border-strong);
+  border-radius:var(--r-md);box-shadow:var(--shadow);text-align:start}
+.fb-pop__group{display:flex;flex-direction:column;gap:7px;min-width:0}
+.fb-pop__label{font-size:12px;font-weight:700;color:var(--text-1)}
+.fb-pop__hint{font-size:11.5px;color:var(--text-2)}
+.fb-pop__foot{display:flex;justify-content:flex-end;gap:8px;
+  padding-top:12px;border-top:1px solid var(--border)}
+.fb-pop__clear,.fb-pop__done{
+  height:34px;padding-inline:14px;border-radius:999px;cursor:pointer;
+  font-family:var(--font-body);font-size:13px;font-weight:600}
+.fb-pop__clear{background:transparent;border:1px solid var(--border);color:var(--text-2)}
+.fb-pop__clear:hover{color:var(--text-1);border-color:var(--border-strong)}
+.fb-pop__done{background:var(--gold-soft);border:1px solid var(--gold);color:var(--fb-ink)}
+.fb-pop__done:hover{background:color-mix(in srgb,var(--gold) 22%,transparent)}
+
+/* Star choice: All, 1–5. */
+.fb-stars{display:grid;grid-template-columns:auto repeat(5,minmax(0,1fr));gap:6px}
+.fb-stars__opt{
+  height:36px;min-width:36px;padding-inline:8px;border-radius:9px;cursor:pointer;
+  display:inline-flex;align-items:center;justify-content:center;gap:3px;
+  background:var(--surface-2);border:1px solid var(--border);color:var(--text-2);
+  font-family:var(--font-body);font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;
+  transition:border-color .12s var(--ease),background .12s var(--ease),color .12s var(--ease)}
+.fb-stars__opt--all{padding-inline:12px}
+.fb-stars__opt:hover{border-color:var(--border-strong);color:var(--text-1)}
+.fb-stars__opt svg{color:var(--text-3)}
+.fb-stars__opt[aria-checked="true"]{
+  background:var(--gold-soft);border-color:var(--gold);color:var(--fb-ink)}
+.fb-stars__opt[aria-checked="true"] svg{color:var(--fb-ink)}
+.fb-stars__n{direction:ltr;unicode-bidi:isolate}
+
+/* Comment switch. */
+.fb-switch{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  min-height:40px;padding:6px 10px;border-radius:9px;cursor:pointer;
+  background:var(--surface-2);border:1px solid var(--border);color:var(--text-1);
+  font-family:var(--font-body);font-size:13.5px;font-weight:600;text-align:start}
+.fb-switch:hover{border-color:var(--border-strong)}
+.fb-switch__track{
+  position:relative;flex:none;width:34px;height:20px;border-radius:999px;
+  background:var(--surface-3);border:1px solid var(--border-strong);
+  transition:background .15s var(--ease),border-color .15s var(--ease)}
+.fb-switch__thumb{
+  position:absolute;top:2px;inset-inline-start:2px;width:14px;height:14px;border-radius:50%;
+  background:var(--text-2);transition:inset-inline-start .15s var(--ease),background .15s var(--ease)}
+.fb-switch[aria-checked="true"]{border-color:var(--gold);background:var(--gold-soft)}
+.fb-switch[aria-checked="true"] .fb-switch__track{background:var(--gold);border-color:var(--gold)}
+.fb-switch[aria-checked="true"] .fb-switch__thumb{inset-inline-start:16px;background:var(--on-primary,#1a1405)}
+
+/* Custom range. */
+.fb-dates{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px 12px}
+.fb-date{display:flex;flex-direction:column;gap:5px;min-width:0}
+.fb-date__label{font-size:12px;font-weight:600;color:var(--text-2)}
+.fb-date__input{
+  height:40px;min-width:150px;padding-inline:12px;border-radius:999px;
+  background:var(--surface-2);border:1px solid var(--border);color:var(--text-1);
+  font-family:var(--font-body);font-size:13px;color-scheme:dark}
+:root[data-appearance="light"] .fb-date__input{color-scheme:light}
+.fb-date__input:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.fb-date__input[aria-invalid="true"]{border-color:var(--canceled)}
+.fb-dates__msg{flex:1 1 100%;margin:0;font-size:12.5px;color:var(--text-2)}
+.fb-dates__msg--error{color:var(--canceled);font-weight:600}
+
+/* Applied popover filters, as removable chips. */
+.fb-applied{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px}
+.fb-chip{
+  display:inline-flex;align-items:center;gap:6px;min-height:30px;
+  padding-inline:11px 8px;border-radius:999px;cursor:pointer;
+  background:var(--gold-soft);border:1px solid var(--gold-line);color:var(--fb-ink);
+  font-family:var(--font-body);font-size:12.5px;font-weight:600}
+.fb-chip:hover{border-color:var(--gold)}
+.fb-chip__text{color:var(--text-1)}
+.fb-chip__stars{display:inline-flex;align-items:center;gap:2px;font-variant-numeric:tabular-nums}
+.fb-chip__x{opacity:.8}
+
+/* Phones and narrow pages: the controls become an even grid with the
+   labels above the values, so nothing is cut. */
+@container fbpage (max-width:520px){
+  .fb-controls__row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+  .fb-pick{height:48px;flex-direction:column;align-items:flex-start;justify-content:center;
+    gap:1px;padding-inline:14px 30px}
+  .fb-pick__label{font-size:11.5px;line-height:1.2}
+  .fb-pick__value{max-width:100%;line-height:1.25}
+  .fb-filters{display:flex}
+  .fb-filters__btn{width:100%;height:48px;justify-content:center}
+  .fb-reset{height:48px;justify-content:center;border-color:var(--border)}
+  .fb-date{flex:1 1 140px}
+  .fb-pop{width:min(420px,calc(100vw - 40px))}
+  .fb-date__input{width:100%;min-width:0}
+}
+
+@media (pointer:coarse){
+  .fb-stars__opt{height:44px}
+  .fb-switch{min-height:48px}
+  .fb-chip{min-height:40px}
+  .fb-pop__clear,.fb-pop__done{height:44px}
+  .fb-search .menu-search__clear{min-width:40px;min-height:44px;justify-content:center}
 }
 
 /* ── No matches ────────────────────────────────────────────────────────── */
 .fb-nomatch{padding:40px 20px 44px}
 
 /* ── The grid of review cards ──────────────────────────────────────────
-   One column on a phone, two on most screens, three only when the page is
-   genuinely wide. Rows align their tops; a card is as tall as its own
-   content and no taller (no reserved comment space, no fixed heights). */
+   One column on a phone, two from 600px of page, three from 980px — the
+   width at which each card still has ~310px, enough for the order, date
+   and both rating rows on single lines. Rows align their tops; a card is
+   as tall as its own content (no reserved comment space, no fixed heights). */
 .fb-grid{
   list-style:none;margin:0 0 32px;padding:0;
   display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-items:start}
-@container (min-width:600px){
+@container fbpage (min-width:600px){
   .fb-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 }
-@container (min-width:1180px){
+@container fbpage (min-width:980px){
   .fb-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
 .fb-grid__cell{min-width:0}
 
 .fb-review{
-  display:flex;flex-direction:column;gap:12px;min-width:0;
+  display:flex;flex-direction:column;gap:11px;min-width:0;
   padding:14px 16px 16px;
   background:var(--surface-1);border:1px solid var(--border);border-radius:var(--r-lg);
   transition:border-color .16s var(--ease)}
 .fb-review:hover{border-color:var(--border-strong)}
 
-/* Top context: the order (a real button) at the start, the date at the end. */
+/* Top context: the order (a real button that looks like one) at the start,
+   the date at the end on the same baseline. */
 .fb-review__head{
-  display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px}
+  display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px}
 .fb-review__order{
   display:inline-flex;align-items:center;gap:6px;
-  min-height:32px;margin-inline-start:-8px;padding:4px 8px;border-radius:8px;
-  background:transparent;border:1px solid transparent;cursor:pointer;
-  color:var(--gold-ink);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
-  font-size:13px;font-weight:700;letter-spacing:.03em;
+  min-height:32px;padding-block:4px;padding-inline:10px 8px;border-radius:999px;
+  background:var(--gold-soft);border:1px solid var(--gold-line);cursor:pointer;
+  color:var(--fb-ink);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+  font-size:12.5px;font-weight:700;letter-spacing:.03em;
   transition:background .15s var(--ease),border-color .15s var(--ease)}
-.fb-review__order:hover{background:var(--gold-soft);border-color:var(--gold-line)}
-.fb-review__order svg{flex:none;opacity:.85}
+.fb-review__order:hover{background:color-mix(in srgb,var(--gold) 22%,transparent);border-color:var(--gold)}
+.fb-review__order svg{flex:none}
+.fb-review__go{opacity:.75;transition:transform .15s var(--ease)}
+[dir="rtl"] .fb-review__go{transform:scaleX(-1)}
+.fb-review__order:hover .fb-review__go{transform:translateX(2px)}
+[dir="rtl"] .fb-review__order:hover .fb-review__go{transform:scaleX(-1) translateX(2px)}
 .fb-review__date{font-size:12px;color:var(--text-2);font-variant-numeric:tabular-nums}
 
-/* Table and guest. Each part is isolated so an Arabic name on an English
-   page (or the reverse) cannot reorder its neighbours. No separator glyph:
-   weight and spacing tell the two apart, so nothing can be left dangling
-   when a long name wraps to its own line. */
+/* Table and guest, always one line so the rating rows below line up across
+   a row of cards. A long name is cut with an ellipsis (full name on hover);
+   each part is isolated so an Arabic name on an English page (or the
+   reverse) cannot reorder its neighbours. */
 .fb-review__meta{
-  display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 14px;margin:-6px 0 0;
-  font-size:12.5px;color:var(--text-2);min-width:0}
-.fb-review__meta-part{min-width:0;max-width:100%}
-.fb-review__name{overflow-wrap:anywhere;color:var(--text-1);font-weight:600}
+  display:flex;align-items:baseline;gap:14px;margin:-4px 0 0;
+  font-size:12.5px;color:var(--text-2);min-width:0;white-space:nowrap}
+.fb-review__meta-part{min-width:0;flex:none}
+.fb-review__meta-part:last-child{flex:0 1 auto;overflow:hidden}
+/* The ellipsis sits on the name itself, which takes the name's own direction
+   (<bdi> is dir=auto), so a Latin name on an Arabic page is cut at its END,
+   not its beginning, and the reverse. */
+.fb-review__name{display:block;overflow:hidden;text-overflow:ellipsis;color:var(--text-1);font-weight:600}
+.fb-review__anon{color:var(--text-3)}
 .fb-review__num{font-variant-numeric:tabular-nums}
 
 /* Food and Service: label, stars, number — two aligned rows. */
@@ -16359,20 +16539,19 @@ html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !importan
 .fb-review__ratings .star-rating__stars{gap:2px}
 .fb-review__ratings .star-rating__value{font-size:12.5px;font-weight:700;color:var(--text-1);min-width:0}
 
-/* The guest's words, directly under the ratings: body copy marked off by a
-   quiet rule at the inline start rather than boxed like a form field. The
-   rule belongs to the paragraph, which takes the comment's own direction
-   (dir="auto"), so an Arabic comment on an English page has its rule on the
-   right, beside its first word, and the reverse. */
+/* The guest's words, directly under the ratings, three lines before "Show
+   more". The rule belongs to the paragraph, which takes the comment's own
+   direction (dir="auto"), so an Arabic comment on an English page has its
+   rule on the right, beside its first word, and the reverse. */
 .fb-review__quote{
   margin:0;padding-inline-start:12px;border-inline-start:2px solid var(--gold-line);font-size:14px;line-height:1.6;color:var(--text-1);
   overflow-wrap:anywhere;white-space:pre-line;
-  display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+  display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .fb-review__quote--open{-webkit-line-clamp:unset;overflow:visible}
 .fb-review__more{
   margin-top:4px;margin-inline-start:-6px;min-height:32px;padding:4px 6px;border-radius:6px;
   background:none;border:none;cursor:pointer;
-  color:var(--gold-ink);font-family:var(--font-body);font-size:12.5px;font-weight:600}
+  color:var(--fb-ink);font-family:var(--font-body);font-size:12.5px;font-weight:600}
 .fb-review__more:hover{text-decoration:underline}
 
 /* Touch screens get full-size targets for the two in-card controls. */
@@ -16416,5 +16595,8 @@ html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !importan
 .fb-order__missing-sub{margin:0;font-size:13.5px;color:var(--text-2)}
 
 @media (prefers-reduced-motion:reduce){
-  .fb-review,.fb-review__order,.fb-reset{transition:none}
+  .fb-review,.fb-review__order,.fb-review__go,.fb-reset,.fb-pick,.fb-filters__btn,
+  .fb-stars__opt,.fb-switch__track,.fb-switch__thumb{transition:none}
+  .fb-review__order:hover .fb-review__go{transform:none}
+  [dir="rtl"] .fb-review__order:hover .fb-review__go{transform:scaleX(-1)}
 }

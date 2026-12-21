@@ -1,19 +1,25 @@
-import { useMemo, useState, useEffect, useRef, useId } from "react";
-import { MessageSquareHeart, Star, ReceiptText, RotateCcw, SearchX, FileQuestion } from "lucide-react";
+import { useMemo, useState, useEffect, useLayoutEffect, useRef, useId, useCallback, useDeferredValue } from "react";
+import {
+  MessageSquareHeart, Star, ReceiptText, RotateCcw, SearchX, FileQuestion,
+  SlidersHorizontal, ChevronDown, ChevronRight, X,
+} from "lucide-react";
 import Button from "../../components/ui/Button.jsx";
 import Badge  from "../../components/ui/Badge.jsx";
 import Modal  from "../../components/ui/Modal.jsx";
 import StarRating from "../../components/ui/StarRating.jsx";
+import MenuSearchField from "../../components/menu/MenuSearchField.jsx";
 import AdminLayout from "./AdminLayout.jsx";
 import { useFeedback } from "../../lib/useFeedback.js";
 import {
   DEFAULT_CRITERIA,
   RATING_VALUES,
+  activeFacetCount,
   applyFeedbackCriteria,
   entryTime,
   hasComment,
   isDefaultCriteria,
   isFiltering,
+  periodWindow,
   ratingValue,
   summarizeVisibleFeedback,
 } from "../../lib/feedbackFilters.js";
@@ -27,12 +33,12 @@ import { formatDateTime } from "../../i18n/dateFormat.js";
 import { can, PERMISSIONS } from "../../lib/permissions.js";
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   AdminFeedbackScreen — Phase 29, redesigned in Phase 128
+   AdminFeedbackScreen — Phase 29, redesigned in Phase 128, polished in 128.1
 
    Read-only review of customer feedback. There is no edit, reply, delete, or
    moderation path here by design — the screen surfaces what guests
-   submitted, lets a manager narrow and order it, and shows the historical
-   order a review is about. Nothing on this screen writes anything.
+   submitted, lets a manager search, narrow and order it, and shows the
+   historical order a review is about. Nothing on this screen writes anything.
 
    Admin-only, using the project's established three-layer pattern (same as
    Menu / Categories / Tables & QR / Settings):
@@ -45,8 +51,9 @@ import { can, PERMISSIONS } from "../../lib/permissions.js";
 
    Navigation follows the existing in-page pattern (adminPage state, URL stays
    /admin/:restaurantSlug) rather than introducing a separate /admin/feedback
-   route — every admin page since Phase 18 works this way. The filters live in
-   component state only: no URL, no storage.
+   route — every admin page since Phase 18 works this way. Search, filters
+   and sort live in component state only: no URL, no storage, so a reload
+   starts from the default view.
    ═══════════════════════════════════════════════════════════════════════ */
 
 /* Same tones Live Orders gives each status. */
@@ -59,13 +66,31 @@ const STATUS_FALLBACK = {
   delivered: "Delivered", canceled: "Canceled",
 };
 
+const PERIOD_FALLBACK = {
+  all: "All time", today: "Today", yesterday: "Yesterday", "7d": "Last 7 days",
+  "30d": "Last 30 days", month: "This month", custom: "Custom range",
+};
+const PERIOD_KEY = {
+  all: "periodAll", today: "periodToday", yesterday: "periodYesterday", "7d": "period7",
+  "30d": "period30", month: "periodMonth", custom: "periodCustom",
+};
+const SORT_FALLBACK = {
+  newest: "Newest first", oldest: "Oldest first", highest: "Highest rated", lowest: "Lowest rated",
+};
+const SORT_KEY = { newest: "sortNewest", oldest: "sortOldest", highest: "sortHighest", lowest: "sortLowest" };
+
+const periodText = (t, p) => t(`feedback.${PERIOD_KEY[p]}`, PERIOD_FALLBACK[p]);
+const sortText = (t, s) => t(`feedback.${SORT_KEY[s]}`, SORT_FALLBACK[s]);
+const starsText = (t, n) => t(`feedback.stars${n}`, Number(n) === 1 ? "1 star" : `${n} stars`);
+
 export default function AdminFeedbackScreen({ restaurant, session, onSignOut, onNavigate }) {
   const { t, language } = useLanguage();
   const { feedback } = useFeedback(restaurant.slug);
   const allowed = can(session, PERMISSIONS.FEEDBACK_VIEW);
 
   const [criteria, setCriteria] = useState(DEFAULT_CRITERIA);
-  const setCriterion = (key, value) => setCriteria((c) => ({ ...c, [key]: value }));
+  const setCriterion = useCallback((key, value) => setCriteria((c) => ({ ...c, [key]: value })), []);
+  const resetAll = useCallback(() => setCriteria(DEFAULT_CRITERIA), []);
 
   /* "Today" and the rolling windows are calendar days, so the clock that
      defines them is re-read once a minute: a screen left open past midnight
@@ -77,10 +102,13 @@ export default function AdminFeedbackScreen({ restaurant, session, onSignOut, on
   }, []);
 
   /* Every number on the page — the summary and the count — describes the
-     whole filtered set, never a visible batch. */
+     whole matched set, never a visible batch. The filtering runs on a
+     deferred copy of the criteria, so typing in the search field stays
+     immediate even over a long history; the list follows a frame later. */
+  const deferredCriteria = useDeferredValue(criteria);
   const result = useMemo(
-    () => applyFeedbackCriteria(feedback, criteria, new Date(clock)),
-    [feedback, criteria, clock]
+    () => applyFeedbackCriteria(feedback, deferredCriteria, new Date(clock)),
+    [feedback, deferredCriteria, clock]
   );
   const summary = useMemo(() => summarizeVisibleFeedback(result.items), [result.items]);
 
@@ -134,14 +162,19 @@ export default function AdminFeedbackScreen({ restaurant, session, onSignOut, on
 
   const total = feedback.length;
   const shown = result.items.length;
-  const filtering = isFiltering(criteria);
+  /* Sorting reorders; it never narrows. Only search and the filters turn the
+     count into "x of y". */
+  const filtering = isFiltering(deferredCriteria);
   const countText = filtering
     ? t("feedback.reviewCountFiltered", "{shown} of {total} reviews")
         .replace("{shown}", shown)
         .replace("{total}", total)
     : formatReviewCount(t, shown);
-  const rangeError = criteria.period === "custom" ? result.window.error : null;
-  const scopeText = scopeLabel(criteria, result.window, t, language);
+  const liveText = deferredCriteria.sort === DEFAULT_CRITERIA.sort
+    ? countText
+    : `${t("feedback.sortedBy", "Sorted: {sort}").replace("{sort}", sortText(t, deferredCriteria.sort))}. ${countText}`;
+  const rangeError = deferredCriteria.period === "custom" ? result.window.error : null;
+  const scopeText = scopeLabel(deferredCriteria, result.window, t, language);
 
   return (
     <AdminLayout
@@ -158,85 +191,73 @@ export default function AdminFeedbackScreen({ restaurant, session, onSignOut, on
         </p>
       </header>
 
-      {/* ── Summary ─────────────────────────────────────────────────────
-          The same three figures as before — overall, food, service — and
-          the same formula (summarizeFeedback; overall = mean of the two,
-          one decimal), now taken over whatever the filters leave. Each
-          figure appears once with its /5; the stars beside it are drawn
-          proportionally and carry the one spoken value. An empty set shows
-          an em dash, never 0/5. */}
-      {/* The page is a size container: the summary, toolbar and card grid
-          respond to the width this page actually has beside the sidebar,
-          not to the viewport. */}
+      {/* The page is a size container: the top region, controls and card
+          grid respond to the width this page actually has beside the
+          sidebar, not to the viewport. */}
       <div className="fb-page">
-      <section className="fb-summary anim-rise" aria-label={t("feedback.averageRating", "Average rating")}>
-        <div className="fb-summary__lead">
-          <span className="fb-summary__label">{t("feedback.averageRating", "Average rating")}</span>
-          <span className="fb-summary__headline">
-            <Score value={summary.overall} className="fb-summary__value" ofClassName="fb-summary__of" />
-            <StarRating readOnly fractional showValue={false} size={17} name="fb-summary-overall" value={summary.overall} />
-          </span>
-          <span className="fb-summary__count">
-            {scopeText && <span className="fb-summary__scope">{scopeText}</span>}
-            {countText}
-          </span>
-        </div>
-        <div className="fb-summary__split">
-          <SummaryMetric label={t("feedback.foodQuality", "Food Quality")} value={summary.averageFood} name="fb-summary-food" />
-          <SummaryMetric label={t("feedback.service", "Service")} value={summary.averageService} name="fb-summary-service" />
-        </div>
-      </section>
-
-      {total === 0 ? (
-        <div className="ad-empty anim-rise">
-          <span className="ad-empty__icon">
-            <Star size={28} strokeWidth={1.7} />
-          </span>
-          <h3 className="ad-empty__title">{t("feedback.noFeedbackYet", "No feedback yet")}</h3>
-          <p className="ad-empty__sub">
-            {t("feedback.noFeedbackSub", "Ratings appear here once guests review a delivered order.")}
-          </p>
-        </div>
-      ) : (
-        <>
-          <FeedbackToolbar
-            criteria={criteria}
-            setCriterion={setCriterion}
-            rangeError={rangeError}
-            canReset={!isDefaultCriteria(criteria)}
-            onReset={() => setCriteria(DEFAULT_CRITERIA)}
-          />
-          {/* One polite announcement of the result count as filters change. */}
-          <p className="sr-only" aria-live="polite">{countText}</p>
-
-          {shown === 0 ? (
-            <div className="ad-empty fb-nomatch">
-              <span className="ad-empty__icon">
-                <SearchX size={28} strokeWidth={1.7} />
-              </span>
-              <h3 className="ad-empty__title">{t("feedback.noMatches", "No matching feedback")}</h3>
-              <p className="ad-empty__sub">
-                {rangeError === "reversed"
-                  ? t("feedback.rangeReversed", "The From date is after the Until date.")
-                  : rangeError === "invalid"
-                    ? t("feedback.rangeInvalid", "Enter a valid date.")
-                    : t("feedback.noMatchesSub", "No review matches these filters. Try another period or rating, or reset the filters.")}
-              </p>
-              <Button variant="outline" icon={RotateCcw} onClick={() => setCriteria(DEFAULT_CRITERIA)} style={{ marginTop: 16 }}>
-                {t("feedback.resetFilters", "Reset filters")}
-              </Button>
-            </div>
-          ) : (
-            <ul className="fb-grid anim-rise" style={{ animationDelay: "120ms" }}>
-              {result.items.map((entry) => (
-                <li key={entry.id || entry.orderId} className="fb-grid__cell">
-                  <FeedbackCard entry={entry} onOpenOrder={openOrder} />
-                </li>
-              ))}
-            </ul>
+        {/* ── Summary + controls: ONE region ─────────────────────────────
+            On a wide page the summary sits at the start and the search,
+            Period, Sort and Filters fill the space beside it, so the cards
+            begin one band below the title instead of two. Narrower pages
+            stack the same pieces. */}
+        <div className={`fb-top anim-rise ${total === 0 ? "fb-top--empty" : ""}`}>
+          <FeedbackSummary summary={summary} scopeText={scopeText} countText={countText} />
+          {total > 0 && (
+            <FeedbackControls
+              criteria={criteria}
+              setCriterion={setCriterion}
+              setCriteria={setCriteria}
+              rangeError={criteria.period === "custom" ? periodWindow(criteria, new Date(clock)).error : null}
+              canReset={!isDefaultCriteria(criteria)}
+              onReset={resetAll}
+            />
           )}
-        </>
-      )}
+        </div>
+
+        {total === 0 ? (
+          <div className="ad-empty anim-rise">
+            <span className="ad-empty__icon">
+              <Star size={28} strokeWidth={1.7} />
+            </span>
+            <h3 className="ad-empty__title">{t("feedback.noFeedbackYet", "No feedback yet")}</h3>
+            <p className="ad-empty__sub">
+              {t("feedback.noFeedbackSub", "Ratings appear here once guests review a delivered order.")}
+            </p>
+          </div>
+        ) : (
+          <>
+            {/* One polite announcement of the result as search, filters or
+                sort change. */}
+            <p className="sr-only" aria-live="polite">{liveText}</p>
+
+            {shown === 0 ? (
+              <div className="ad-empty fb-nomatch">
+                <span className="ad-empty__icon">
+                  <SearchX size={28} strokeWidth={1.7} />
+                </span>
+                <h3 className="ad-empty__title">{t("feedback.noMatches", "No matching feedback")}</h3>
+                <p className="ad-empty__sub">
+                  {rangeError === "reversed"
+                    ? t("feedback.rangeReversed", "The From date is after the Until date.")
+                    : rangeError === "invalid"
+                      ? t("feedback.rangeInvalid", "Enter a valid date.")
+                      : t("feedback.noMatchesSub", "No review matches these filters. Try another period or rating, or reset the filters.")}
+                </p>
+                <Button variant="outline" icon={RotateCcw} onClick={resetAll} style={{ marginTop: 16 }}>
+                  {t("feedback.resetFilters", "Reset filters")}
+                </Button>
+              </div>
+            ) : (
+              <ul className="fb-grid anim-rise" style={{ animationDelay: "100ms" }}>
+                {result.items.map((entry) => (
+                  <li key={entry.id || entry.orderId} className="fb-grid__cell">
+                    <FeedbackCard entry={entry} onOpenOrder={openOrder} />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
+        )}
       </div>
 
       <FeedbackOrderDialog
@@ -256,19 +277,49 @@ export default function AdminFeedbackScreen({ restaurant, session, onSignOut, on
 function scopeLabel(criteria, window, t, language) {
   const day = (d) => formatDateTime(d, language, { day: "numeric", month: "short", year: "numeric" });
   switch (criteria.period) {
-    case "today": return t("feedback.periodToday", "Today");
-    case "7d": return t("feedback.period7", "Last 7 days");
-    case "30d": return t("feedback.period30", "Last 30 days");
+    case "today": case "yesterday": case "7d": case "30d": case "month":
+      return periodText(t, criteria.period);
     case "custom": {
-      if (window.error) return t("feedback.periodCustom", "Custom range");
+      if (window.error) return periodText(t, "custom");
       const until = window.end ? new Date(window.end.getFullYear(), window.end.getMonth(), window.end.getDate() - 1) : null;
       if (window.start && until) return `${day(window.start)} – ${day(until)}`;
       if (window.start) return `${t("feedback.from", "From")} ${day(window.start)}`;
       if (until) return `${t("feedback.until", "Until")} ${day(until)}`;
-      return t("feedback.periodCustom", "Custom range");
+      return periodText(t, "custom");
     }
     default: return "";
   }
+}
+
+/* ── Summary ───────────────────────────────────────────────────────────────
+   Overall, then Food and Service as two aligned rows beside it. Each figure
+   appears once with its /5; the stars beside it are drawn proportionally and
+   carry the one spoken value. A dimension with no valid score shows an em
+   dash, never 0/5. When a dimension's average rests on fewer scores than
+   there are reviews (legacy records with a missing score), it says how many. */
+function FeedbackSummary({ summary, scopeText, countText }) {
+  const { t } = useLanguage();
+  return (
+    <section className="fb-summary" aria-label={t("feedback.averageRating", "Average rating")}>
+      <div className="fb-summary__lead">
+        <span className="fb-summary__label">{t("feedback.averageRating", "Average rating")}</span>
+        <span className="fb-summary__headline">
+          <Score value={summary.overall} className="fb-summary__value" ofClassName="fb-summary__of" />
+          <StarRating readOnly fractional showValue={false} size={18} name="fb-summary-overall" value={summary.overall} />
+        </span>
+        <span className="fb-summary__count">
+          {scopeText && <span className="fb-summary__scope">{scopeText}</span>}
+          <span>{countText}</span>
+        </span>
+      </div>
+      <dl className="fb-summary__split">
+        <SummaryMetric label={t("feedback.foodQuality", "Food Quality")} value={summary.averageFood}
+          rated={summary.foodRated} count={summary.count} name="fb-summary-food" />
+        <SummaryMetric label={t("feedback.service", "Service")} value={summary.averageService}
+          rated={summary.serviceRated} count={summary.count} name="fb-summary-service" />
+      </dl>
+    </section>
+  );
 }
 
 /* "3.8/5" — or an em dash when there is nothing to average. Decorative for
@@ -282,24 +333,29 @@ function Score({ value, className, ofClassName }) {
   );
 }
 
-function SummaryMetric({ label, value, name }) {
+function SummaryMetric({ label, value, rated, count, name }) {
+  const { t } = useLanguage();
   return (
     <div className="fb-summary__metric">
-      <span className="fb-summary__metric-label">{label}</span>
-      <span className="fb-summary__metric-row">
+      <dt className="fb-summary__metric-label">
+        {label}
+        {rated > 0 && rated < count && (
+          <span className="fb-summary__rated">{t("feedback.ratedCount", "{n} rated").replace("{n}", rated)}</span>
+        )}
+      </dt>
+      <dd className="fb-summary__metric-row">
         <Score value={value} className="fb-summary__metric-value" ofClassName="fb-summary__metric-of" />
-        <StarRating readOnly fractional showValue={false} size={13} name={name} value={value} />
-      </span>
+        <StarRating readOnly fractional showValue={false} size={15} name={name} value={value} />
+      </dd>
     </div>
   );
 }
 
-/* ── Filters and sort ──────────────────────────────────────────────────── */
-function FeedbackToolbar({ criteria, setCriterion, rangeError, canReset, onReset }) {
+/* ── Search, Period, Sort, Filters ─────────────────────────────────────── */
+function FeedbackControls({ criteria, setCriterion, setCriteria, rangeError, canReset, onReset }) {
   const { t } = useLanguage();
   const uid = useId();
   const msgId = `${uid}-range`;
-  const starsLabel = (n) => t(`feedback.stars${n}`, n === 1 ? "1 star" : `${n} stars`);
   const rangeMessage =
     rangeError === "reversed" ? t("feedback.rangeReversed", "The From date is after the Until date.")
       : rangeError === "invalid" ? t("feedback.rangeInvalid", "Enter a valid date.")
@@ -307,82 +363,326 @@ function FeedbackToolbar({ criteria, setCriterion, rangeError, canReset, onReset
           : "";
   const badRange = rangeError === "reversed" || rangeError === "invalid";
 
-  const select = (key, label, options) => (
-    <label className="fb-filter">
-      <span className="fb-filter__label">{label}</span>
-      <select
-        className="mm-select fb-filter__control"
-        value={String(criteria[key])}
-        onChange={(e) => setCriterion(key, e.target.value)}
-      >
-        {options.map(([value, text]) => (
-          <option key={value} value={value}>{text}</option>
+  const periods = ["all", "today", "yesterday", "7d", "30d", "month", "custom"];
+  const sorts = ["newest", "oldest", "highest", "lowest"];
+
+  /* The popover's three facets, shown once applied as removable chips so
+     what is filtering the list is always visible without opening anything. */
+  const applied = [];
+  if (criteria.food !== "all") {
+    applied.push({ key: "food", label: t("feedback.foodQuality", "Food Quality"), stars: criteria.food });
+  }
+  if (criteria.service !== "all") {
+    applied.push({ key: "service", label: t("feedback.service", "Service"), stars: criteria.service });
+  }
+  if (criteria.comments !== "all") {
+    applied.push({ key: "comments", label: t("feedback.commentsWith", "With comment") });
+  }
+
+  return (
+    <div className="fb-controls">
+      <div className="fb-controls__bar">
+        <MenuSearchField
+          className="fb-search"
+          value={criteria.query}
+          onChange={(v) => setCriterion("query", v)}
+          placeholder={t("feedback.searchPlaceholder", "Search order, guest or comment")}
+          ariaLabel={t("feedback.searchLabel", "Search feedback")}
+          clearLabel={t("feedback.searchClear", "Clear search")}
+        />
+        <div className="fb-controls__row" role="group" aria-label={t("feedback.filtersLabel", "Filter reviews")}>
+          <Pick
+            label={t("feedback.period", "Period")}
+            value={criteria.period}
+            isSet={criteria.period !== DEFAULT_CRITERIA.period}
+            onChange={(v) => setCriterion("period", v)}
+            options={periods.map((p) => [p, periodText(t, p)])}
+          />
+          <Pick
+            label={t("feedback.sort", "Sort")}
+            value={criteria.sort}
+            isSet={criteria.sort !== DEFAULT_CRITERIA.sort}
+            onChange={(v) => setCriterion("sort", v)}
+            options={sorts.map((s) => [s, sortText(t, s)])}
+          />
+          <FilterMenu criteria={criteria} setCriteria={setCriteria} />
+          {canReset && (
+            <button type="button" className="fb-reset" onClick={onReset}>
+              <RotateCcw size={14} strokeWidth={2} aria-hidden="true" />
+              {t("feedback.resetFilters", "Reset filters")}
+            </button>
+          )}
+        </div>
+      </div>
+
+      {criteria.period === "custom" && (
+        <div className="fb-dates">
+          {["from", "until"].map((key) => (
+            <label key={key} className="fb-date">
+              <span className="fb-date__label">{t(`feedback.${key}`, key === "from" ? "From" : "Until")}</span>
+              <input
+                type="date"
+                className="fb-date__input"
+                value={criteria[key]}
+                min={key === "until" ? criteria.from || undefined : undefined}
+                max={key === "from" ? criteria.until || undefined : undefined}
+                aria-invalid={badRange || undefined}
+                aria-describedby={rangeMessage ? msgId : undefined}
+                onChange={(e) => setCriterion(key, e.target.value)}
+              />
+            </label>
+          ))}
+          {rangeMessage && (
+            <p id={msgId} className={`fb-dates__msg ${badRange ? "fb-dates__msg--error" : ""}`} role={badRange ? "alert" : undefined}>
+              {rangeMessage}
+            </p>
+          )}
+        </div>
+      )}
+
+      {applied.length > 0 && (
+        <ul className="fb-applied" aria-label={t("feedback.appliedFilters", "Applied filters")}>
+          {applied.map((f) => {
+            const value = f.stars ? `${f.label}: ${t("feedback.exactly", "Exactly {stars}").replace("{stars}", starsText(t, f.stars))}` : f.label;
+            return (
+              <li key={f.key}>
+                <button
+                  type="button"
+                  className="fb-chip"
+                  onClick={() => setCriterion(f.key, "all")}
+                  aria-label={t("feedback.removeFilter", "Remove filter: {name}").replace("{name}", value)}
+                >
+                  <span className="fb-chip__text">{f.label}</span>
+                  {f.stars && (
+                    <span className="fb-chip__stars">
+                      <bdi dir="ltr">{f.stars}</bdi>
+                      <Star size={11} strokeWidth={0} fill="currentColor" aria-hidden="true" />
+                    </span>
+                  )}
+                  <X className="fb-chip__x" size={13} strokeWidth={2.4} aria-hidden="true" />
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/* A labelled pill over a native <select>: the label and current value are
+   always on screen, the whole pill is the hit area, and the select itself —
+   keyboard, screen reader and the phone's own picker — does the choosing. */
+function Pick({ label, value, options, onChange, isSet }) {
+  const current = options.find(([v]) => v === value)?.[1] ?? "";
+  return (
+    <label className={`fb-pick ${isSet ? "is-set" : ""}`}>
+      <span className="fb-pick__label">{label}</span>
+      <span className="fb-pick__value" aria-hidden="true">{current}</span>
+      <ChevronDown className="fb-pick__chev" size={14} strokeWidth={2.2} aria-hidden="true" />
+      <select className="fb-pick__select" value={value} onChange={(e) => onChange(e.target.value)}>
+        {options.map(([v, text]) => (
+          <option key={v} value={v}>{text}</option>
         ))}
       </select>
     </label>
   );
-  const ratingOptions = [["all", t("feedback.ratingAll", "All")], ...RATING_VALUES.map((n) => [String(n), starsLabel(n)])];
+}
+
+/* ── Filters popover: Food, Service, Comments ──────────────────────────────
+   A non-modal dialog anchored to its button. Escape or a press outside
+   closes only the popover (Escape returns focus to the button); moving focus
+   out of it closes it too. Placement is clamped to the viewport and mirrors
+   in Arabic. Same dismissal contract as the Image URL popover. */
+function FilterMenu({ criteria, setCriteria }) {
+  const { t } = useLanguage();
+  const [open, setOpen] = useState(false);
+  const wrapRef = useRef(null);
+  const btnRef = useRef(null);
+  const popRef = useRef(null);
+  const uid = useId();
+  const popId = `${uid}-pop`;
+  const count = activeFacetCount(criteria);
+  const setFacet = (key, value) => setCriteria((c) => ({ ...c, [key]: value }));
+
+  const close = useCallback((giveBack) => {
+    setOpen(false);
+    if (giveBack) btnRef.current?.focus({ preventScroll: true });
+  }, []);
+
+  const place = useCallback(() => {
+    const pop = popRef.current;
+    const wrap = wrapRef.current;
+    if (!pop || !wrap) return;
+    pop.style.left = "0px";
+    const w = wrap.getBoundingClientRect();
+    const p = pop.getBoundingClientRect();
+    const rtl = getComputedStyle(wrap).direction === "rtl";
+    const gap = 8;
+    const maxX = document.documentElement.clientWidth - gap;
+    let x = rtl ? w.right - p.width : w.left;
+    x = Math.max(gap, Math.min(x, maxX - p.width));
+    pop.style.left = `${Math.round(x - w.left)}px`;
+  }, []);
+
+  useLayoutEffect(() => {
+    if (open) place();
+  });
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const first = popRef.current?.querySelector('[role="radio"][tabindex="0"]');
+    first?.focus({ preventScroll: true });
+    const inside = (node) => wrapRef.current?.contains(node);
+    const onKey = (e) => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      e.preventDefault();
+      close(true);
+    };
+    const onDown = (e) => {
+      if (inside(e.target)) return;
+      close(false);
+    };
+    const onFocus = (e) => { if (!inside(e.target)) close(false); };
+    let frame = 0;
+    const follow = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(place); };
+    window.addEventListener("keydown", onKey, true);
+    window.addEventListener("pointerdown", onDown, true);
+    window.addEventListener("focusin", onFocus, true);
+    window.addEventListener("resize", follow);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("pointerdown", onDown, true);
+      window.removeEventListener("focusin", onFocus, true);
+      window.removeEventListener("resize", follow);
+    };
+  }, [open, close, place]);
+
+  const foodId = `${uid}-food`;
+  const serviceId = `${uid}-service`;
+  const exact = (v) => (v === "all" ? "" : t("feedback.exactly", "Exactly {stars}").replace("{stars}", starsText(t, v)));
 
   return (
-    <div className="fb-tools anim-rise" style={{ animationDelay: "80ms" }}>
-      <div className="fb-toolbar" role="group" aria-label={t("feedback.filtersLabel", "Filter reviews")}>
-        {select("period", t("feedback.period", "Period"), [
-          ["all", t("feedback.periodAll", "All time")],
-          ["today", t("feedback.periodToday", "Today")],
-          ["7d", t("feedback.period7", "Last 7 days")],
-          ["30d", t("feedback.period30", "Last 30 days")],
-          ["custom", t("feedback.periodCustom", "Custom range")],
-        ])}
-        {criteria.period === "custom" && (
+    <div className="fb-filters" ref={wrapRef}>
+      <button
+        ref={btnRef}
+        type="button"
+        className={`fb-filters__btn ${count > 0 ? "is-set" : ""}`}
+        aria-expanded={open}
+        aria-controls={open ? popId : undefined}
+        aria-haspopup="dialog"
+        onClick={() => setOpen((v) => !v)}
+      >
+        <SlidersHorizontal size={15} strokeWidth={2} aria-hidden="true" />
+        <span>{t("feedback.filters", "Filters")}</span>
+        {count > 0 && (
           <>
-            <label className="fb-filter fb-filter--date">
-              <span className="fb-filter__label">{t("feedback.from", "From")}</span>
-              <input
-                type="date"
-                className="mm-select fb-filter__control"
-                value={criteria.from}
-                max={criteria.until || undefined}
-                aria-invalid={badRange || undefined}
-                aria-describedby={rangeMessage ? msgId : undefined}
-                onChange={(e) => setCriterion("from", e.target.value)}
-              />
-            </label>
-            <label className="fb-filter fb-filter--date">
-              <span className="fb-filter__label">{t("feedback.until", "Until")}</span>
-              <input
-                type="date"
-                className="mm-select fb-filter__control"
-                value={criteria.until}
-                min={criteria.from || undefined}
-                aria-invalid={badRange || undefined}
-                aria-describedby={rangeMessage ? msgId : undefined}
-                onChange={(e) => setCriterion("until", e.target.value)}
-              />
-            </label>
+            <span className="fb-filters__count" aria-hidden="true">{count}</span>
+            <span className="sr-only">{t("feedback.filtersActive", "{n} active").replace("{n}", count)}</span>
           </>
         )}
-        {select("food", t("feedback.foodQuality", "Food Quality"), ratingOptions)}
-        {select("service", t("feedback.service", "Service"), ratingOptions)}
-        {select("comments", t("feedback.comments", "Comments"), [
-          ["all", t("feedback.commentsAll", "All")],
-          ["with", t("feedback.commentsWith", "With comment")],
-        ])}
-        {select("sort", t("feedback.sort", "Sort"), [
-          ["newest", t("feedback.sortNewest", "Newest first")],
-          ["lowest", t("feedback.sortLowest", "Lowest rating first")],
-        ])}
-        {canReset && (
-          <button type="button" className="fb-reset" onClick={onReset}>
-            <RotateCcw size={14} strokeWidth={2} aria-hidden="true" />
-            {t("feedback.resetFilters", "Reset filters")}
-          </button>
-        )}
-      </div>
-      {rangeMessage && (
-        <p id={msgId} className={`fb-tools__msg ${badRange ? "fb-tools__msg--error" : ""}`} role={badRange ? "alert" : undefined}>
-          {rangeMessage}
-        </p>
+      </button>
+
+      {open && (
+        <div ref={popRef} id={popId} className="fb-pop" role="dialog" aria-label={t("feedback.filtersTitle", "Rating and comment filters")}>
+          <div className="fb-pop__group">
+            <span id={foodId} className="fb-pop__label">{t("feedback.foodQuality", "Food Quality")}</span>
+            <StarChoice value={criteria.food} onChange={(v) => setFacet("food", v)} labelledBy={foodId} />
+            {criteria.food !== "all" && <span className="fb-pop__hint" aria-hidden="true">{exact(criteria.food)}</span>}
+          </div>
+          <div className="fb-pop__group">
+            <span id={serviceId} className="fb-pop__label">{t("feedback.service", "Service")}</span>
+            <StarChoice value={criteria.service} onChange={(v) => setFacet("service", v)} labelledBy={serviceId} />
+            {criteria.service !== "all" && <span className="fb-pop__hint" aria-hidden="true">{exact(criteria.service)}</span>}
+          </div>
+          <div className="fb-pop__group fb-pop__group--switch">
+            <span className="fb-pop__label">{t("feedback.comments", "Comments")}</span>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={criteria.comments === "with"}
+              className="fb-switch"
+              onClick={() => setFacet("comments", criteria.comments === "with" ? "all" : "with")}
+            >
+              <span className="fb-switch__text">{t("feedback.commentsOnly", "With comment only")}</span>
+              <span className="fb-switch__track" aria-hidden="true"><span className="fb-switch__thumb" /></span>
+            </button>
+          </div>
+          <div className="fb-pop__foot">
+            {count > 0 && (
+              <button
+                type="button"
+                className="fb-pop__clear"
+                onClick={() => setCriteria((c) => ({ ...c, food: "all", service: "all", comments: "all" }))}
+              >
+                {t("feedback.filtersClear", "Clear")}
+              </button>
+            )}
+            <button type="button" className="fb-pop__done" onClick={() => close(true)}>
+              {t("feedback.filtersDone", "Done")}
+            </button>
+          </div>
+        </div>
       )}
+    </div>
+  );
+}
+
+/* All, then exactly 1–5: a radio group of compact buttons with a roving tab
+   stop. Arrow keys move AND select (the radio contract); Left/Right follow
+   the visual order, so they mirror in Arabic; Home/End jump to the ends. */
+function StarChoice({ value, onChange, labelledBy }) {
+  const { t } = useLanguage();
+  const opts = ["all", ...RATING_VALUES.map(String)];
+  const refs = useRef([]);
+  const current = Math.max(0, opts.indexOf(String(value)));
+  const onKey = (e, i) => {
+    const rtl = getComputedStyle(e.currentTarget).direction === "rtl";
+    let next;
+    switch (e.key) {
+      case "ArrowRight": next = i + (rtl ? -1 : 1); break;
+      case "ArrowLeft": next = i + (rtl ? 1 : -1); break;
+      case "ArrowDown": next = i + 1; break;
+      case "ArrowUp": next = i - 1; break;
+      case "Home": next = 0; break;
+      case "End": next = opts.length - 1; break;
+      default: return;
+    }
+    e.preventDefault();
+    next = (next + opts.length) % opts.length;
+    onChange(opts[next]);
+    refs.current[next]?.focus();
+  };
+  return (
+    <div role="radiogroup" aria-labelledby={labelledBy} className="fb-stars">
+      {opts.map((o, i) => {
+        const checked = i === current;
+        return (
+          <button
+            key={o}
+            ref={(el) => { refs.current[i] = el; }}
+            type="button"
+            role="radio"
+            aria-checked={checked}
+            tabIndex={checked ? 0 : -1}
+            className={`fb-stars__opt ${o === "all" ? "fb-stars__opt--all" : ""}`}
+            aria-label={o === "all" ? t("feedback.ratingAll", "All") : starsText(t, o)}
+            onClick={() => onChange(o)}
+            onKeyDown={(e) => onKey(e, i)}
+          >
+            {o === "all" ? (
+              t("feedback.ratingAll", "All")
+            ) : (
+              <>
+                <span className="fb-stars__n">{o}</span>
+                <Star size={12} strokeWidth={0} fill="currentColor" aria-hidden="true" />
+              </>
+            )}
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -435,7 +735,11 @@ function FeedbackCard({ entry, onOpenOrder }) {
       </span>
     );
   }
-  if (customerName) meta.push(<bdi key="name" className="fb-review__name">{customerName}</bdi>);
+  if (customerName) meta.push(<bdi key="name" className="fb-review__name" title={customerName}>{customerName}</bdi>);
+  /* Phase 128.1 — the context line is always present, so the two rating
+     rows start at the same height in every card of a row. A review with
+     neither a table nor a name says so in words rather than leaving a gap. */
+  if (meta.length === 0) meta.push(<span key="guest" className="fb-review__anon">{t("feedback.guest", "Guest")}</span>);
 
   const orderId = typeof entry.orderId === "string" ? entry.orderId : "";
 
@@ -452,6 +756,7 @@ function FeedbackCard({ entry, onOpenOrder }) {
           >
             <ReceiptText size={14} strokeWidth={2} aria-hidden="true" />
             <bdi dir="ltr">{orderId}</bdi>
+            <ChevronRight className="fb-review__go" size={14} strokeWidth={2.4} aria-hidden="true" />
           </button>
         ) : (
           <span />
@@ -466,13 +771,11 @@ function FeedbackCard({ entry, onOpenOrder }) {
       {/* Table and guest, told apart by weight and spacing rather than a
           middot, which was left dangling at the start of a line whenever a
           long name wrapped. */}
-      {meta.length > 0 && (
-        <p className="fb-review__meta">
-          {meta.map((part, i) => (
-            <span key={i} className="fb-review__meta-part">{part}</span>
-          ))}
-        </p>
-      )}
+      <p className="fb-review__meta">
+        {meta.map((part, i) => (
+          <span key={i} className="fb-review__meta-part">{part}</span>
+        ))}
+      </p>
 
       <dl className="fb-review__ratings">
         <div className="fb-review__rating">
@@ -575,9 +878,14 @@ function FeedbackOrderBody({ orderId, restaurantSlug, session, language }) {
     );
   }
 
-  const placed = formatDateTime(view.createdAt, language, {
-    year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
-  });
+  /* Phase 128.1 — view.createdAt is null unless the order carries a real
+     timestamp (toFeedbackOrderView validates it), and then the "Ordered"
+     row is left out. Formatting null would have printed the Unix epoch. */
+  const placed = view.createdAt
+    ? formatDateTime(view.createdAt, language, {
+        year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
+      })
+    : "";
   const paymentText =
     view.paymentStatus === "paid" ? t("payment.paid", "Paid")
       : view.paymentStatus === "pending_at_table" ? t("payment.pendingAtTable", "Pending at table")
