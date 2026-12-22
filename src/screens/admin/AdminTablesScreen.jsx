@@ -1,5 +1,5 @@
-import { useState, useEffect, useMemo, useRef, useId } from "react";
-import { Pencil, Trash2, Plus, QrCode, Copy, Check, ExternalLink, RefreshCw, Search, Printer, GripVertical, AlertTriangle, CalendarPlus, RotateCcw } from "lucide-react";
+import { useState, useEffect, useMemo, useRef, useId, useCallback } from "react";
+import { Pencil, Trash2, Plus, QrCode, Copy, Check, ExternalLink, RefreshCw, Search, Printer, GripVertical, AlertTriangle, CalendarPlus, CalendarDays, RotateCcw } from "lucide-react";
 import Button  from "../../components/ui/Button.jsx";
 import Input   from "../../components/ui/Input.jsx";
 import Modal   from "../../components/ui/Modal.jsx";
@@ -33,11 +33,12 @@ import {
   DateControl, BookingFilterPick, CardBookings, DayBookingsDialog, ReservationDetailModal, DeleteBlockedDialog,
 } from "./tables/ReservationParts.jsx";
 import { useReservationData, useNow } from "../../lib/useReservationData.js";
-import { createReservation, updateReservation, changeReservationStatus, RESERVATION_STATUS } from "../../lib/reservationData.js";
-import { liveReservationsForTable } from "../../lib/reservationStore.js";
+import { createReservation, updateReservation, statusRequest, applyStatusRequest, RESERVATION_STATUS } from "../../lib/reservationData.js";
+import { liveReservationsForTable, snapshotsOf } from "../../lib/reservationStore.js";
 import {
   DEFAULT_RESERVATION_FILTER, reservationsByTable, reservationMatchesFilter, tableMatchesReservationFilter,
   uniqueReservationCount, removedTableGroups, isMeaningful, compareReservations,
+  guestMatchesFor, showReservationControls,
 } from "../../lib/reservationFilters.js";
 import { restaurantTimeZone, todayKey, dayBounds, addDays, formatDayKey } from "../../lib/reservationTime.js";
 
@@ -131,6 +132,29 @@ export function customTableName(table) {
 
 const FILTERS = ["all", "active", "inactive"];
 
+/**
+ * Phase 129.4 — how many columns the card grid shows right now, read from
+ * the rendered grid (its container queries decide; nothing is duplicated
+ * here). Used only to keep booking rows level within one visual row.
+ */
+function useGridColumns() {
+  const [cols, setCols] = useState(1);
+  const ro = useRef(null);
+  const ref = useCallback((el) => {
+    ro.current?.disconnect();
+    ro.current = null;
+    if (!el || typeof ResizeObserver !== "function") return;
+    const read = () => {
+      const n = getComputedStyle(el).gridTemplateColumns.split(" ").filter(Boolean).length;
+      setCols(n > 0 ? n : 1);
+    };
+    ro.current = new ResizeObserver(read);
+    ro.current.observe(el);
+    read();
+  }, []);
+  return [cols, ref];
+}
+
 export default function AdminTablesScreen({ restaurant, session, onSignOut, onNavigate }) {
   const { tables, readState, refresh } = useTableData(restaurant.slug);
   const { settings } = useSettingsData(restaurant.slug);
@@ -154,10 +178,10 @@ export default function AdminTablesScreen({ restaurant, session, onSignOut, onNa
   const [pendingDeactivate, setPendingDeactivate] = useState(null);
   const [pendingDelete, setPendingDelete] = useState(null);
   const [deleteBlocked, setDeleteBlocked] = useState(null); // { table, unavailable, bookings }
-  const [rsvEditor, setRsvEditor] = useState(null); // { id: null } for new, { id } to edit
+  const [rsvEditor, setRsvEditor] = useState(null); // { id: null, tableId?, day? } new · { id, returnKey? } edit
   const [rsvDetailId, setRsvDetailId] = useState(null);
   const [rsvMore, setRsvMore] = useState(null); // { tableId, label, removed }
-  const [rsvConfirm, setRsvConfirm] = useState(null); // { id, next }
+  const [rsvConfirm, setRsvConfirm] = useState(null); // { id, next, expectedRevision } — bound when asked (129.4)
   const [toast, setToast] = useState({ visible: false, message: "" });
   const [announcement, setAnnouncement] = useState("");
   const [filterNote, setFilterNote] = useState("");
@@ -182,28 +206,52 @@ export default function AdminTablesScreen({ restaurant, session, onSignOut, onNa
   const shownFor = (list) => (list || []).filter((r) => isMeaningful(r)
     || ((effBookingFilter === "cancelled" || effBookingFilter === "noShow") && reservationMatchesFilter(r, effBookingFilter, filterCtx)));
 
-  const visibleTables = useMemo(() => {
-    const q = normalizeSearchText(searchQuery);
-    return tables.filter((tb) => tableMatchesStatus(tb, statusFilter)
-      && tableMatchesQuery(tb, q)
-      && tableMatchesReservationFilter(byTable.get(tb.id), effBookingFilter, filterCtx));
-  }, [tables, searchQuery, statusFilter, byTable, effBookingFilter, filterCtx]);
+  /* Phase 129.4 — the page search also finds a guest booked on the chosen
+     day. Only bookings the card would show under the booking filter count,
+     so a match never comes from another day, a hidden status or another
+     restaurant (byTable holds this restaurant's chosen day only). A
+     multi-table booking matches on each of its tables. */
+  const query = normalizeSearchText(searchQuery);
+  const guestHits = useMemo(() => {
+    const m = new Map();
+    if (!rsvOk || !canReserve || !query) return m;
+    for (const [id, list] of byTable) {
+      const hits = guestMatchesFor(list, query, effBookingFilter, filterCtx);
+      if (hits.length) m.set(id, hits);
+    }
+    return m;
+  }, [rsvOk, canReserve, query, byTable, effBookingFilter, filterCtx]);
+
+  const visibleTables = useMemo(() => tables.filter((tb) => tableMatchesStatus(tb, statusFilter)
+    && (tableMatchesQuery(tb, query) || guestHits.has(tb.id))
+    && tableMatchesReservationFilter(byTable.get(tb.id), effBookingFilter, filterCtx)),
+  [tables, query, guestHits, statusFilter, byTable, effBookingFilter, filterCtx]);
 
   const liveIds = useMemo(() => new Set(tables.map((tb) => tb.id)), [tables]);
+  /* Cards in a visual row that holds a custom name keep the name slot, so
+     their booking lists start on one line; other rows stay compact. */
+  const [gridCols, gridColsRef] = useGridColumns();
+  const namedRows = useMemo(() => {
+    const out = new Set();
+    for (let i = 0; i < visibleTables.length; i += gridCols) {
+      const row = visibleTables.slice(i, i + gridCols);
+      if (row.some((tb) => customTableName(tb))) row.forEach((tb) => out.add(tb.id));
+    }
+    return out;
+  }, [visibleTables, gridCols]);
   /* Deleted tables that still carry history on this day: a separate,
      read-only group, never part of the live inventory. */
   const removedGroups = useMemo(() => {
     if (!rsvOk || statusFilter !== "all" || effBookingFilter === "free") return [];
-    const q = normalizeSearchText(searchQuery);
     return removedTableGroups(byTable, liveIds).filter((g) => {
       const snap = { displayName: g.snapshot?.displayName, tableNumber: g.snapshot?.tableNumber };
-      return tableMatchesQuery(snap, q)
+      return (tableMatchesQuery(snap, query) || guestHits.has(g.tableId))
         && tableMatchesReservationFilter(g.reservations, effBookingFilter, filterCtx)
         && g.reservations.some((r) => isMeaningful(r) || reservationMatchesFilter(r, effBookingFilter, filterCtx));
     });
-  }, [rsvOk, byTable, liveIds, searchQuery, statusFilter, effBookingFilter, filterCtx]);
+  }, [rsvOk, byTable, liveIds, query, guestHits, statusFilter, effBookingFilter, filterCtx]);
 
-  const searchActive = normalizeSearchText(searchQuery) !== "";
+  const searchActive = query !== "";
   const narrowed = searchActive || statusFilter !== "all" || effBookingFilter !== "all";
   const canReorder = canManage && writable && !narrowed && tables.length > 1;
   const notDefault = narrowed || bookingFilter !== "all" || pickedDay !== null;
@@ -213,7 +261,7 @@ export default function AdminTablesScreen({ restaurant, session, onSignOut, onNa
   const snapshotLabels = useMemo(() => {
     const m = new Map();
     for (const r of rsvOk ? reservations : []) {
-      for (const s of r.tableSnapshots || []) if (s?.id && !m.has(s.id)) m.set(s.id, s);
+      for (const s of snapshotsOf(r)) if (s?.id && !m.has(s.id)) m.set(s.id, s);
     }
     return m;
   }, [rsvOk, reservations]);
@@ -224,6 +272,22 @@ export default function AdminTablesScreen({ restaurant, session, onSignOut, onNa
     return num != null ? `${tableWord} ${num}` : tableWord;
   };
   const isLiveTable = (id) => liveIds.has(id);
+  const numberForTable = (id) => {
+    const live = tables.find((tb) => tb.id === id);
+    return live ? live.tableNumber : snapshotLabels.get(id)?.tableNumber ?? null;
+  };
+
+  /* Phase 129.4 — a confirmation whose record disappeared, or whose store
+     can no longer be read, is closed with a reason instead of lingering. */
+  useEffect(() => {
+    if (!rsvConfirm) return;
+    const gone = !rsvOk || !reservations.some((r) => r.id === rsvConfirm.id);
+    if (!gone) return;
+    setRsvConfirm(null);
+    setToast({ visible: true, message: !rsvOk
+      ? t("reservations.errStorage", "Saved reservations can't be read right now, so nothing was saved.")
+      : t("reservations.errNotFound", "This reservation no longer exists.") });
+  }, [rsvConfirm, rsvOk, reservations, t]);
 
   function notify(message) { setToast({ visible: true, message }); }
   const labelOf = (table) => customTableName(table) || `${tableWord} ${table?.tableNumber ?? ""}`.trim();
@@ -238,6 +302,9 @@ export default function AdminTablesScreen({ restaurant, session, onSignOut, onNa
     onDrop: handleDrop,
     onAnnounce: handleAnnounce,
   });
+
+  const dndGridRef = dnd.gridRef;
+  const gridElRef = useCallback((el) => { dndGridRef.current = el; gridColsRef(el); }, [dndGridRef, gridColsRef]);
 
   function handleDrop({ id, source, target }) {
     if (!canManage || source !== "grid" || target?.zone !== "grid") return;
@@ -399,18 +466,21 @@ export default function AdminTablesScreen({ restaurant, session, onSignOut, onNa
     return result;
   }
 
-  function requestStatus(id, next) {
+  /* Phase 129.4 — the request is bound to the revision staff were looking
+     at when they pressed the button. A confirmation keeps that revision
+     across refreshes; if the record moved on meanwhile the write is refused
+     as stale and the newer record stays exactly as it is. */
+  function requestStatus(shown, next) {
     if (!canReserve) return;
-    if (next === RESERVATION_STATUS.ARRIVED) applyStatus(id, next);
-    else setRsvConfirm({ id, next });
+    const req = statusRequest(shown, next);
+    if (!req) { notify(t("reservations.errNotFound", "This reservation no longer exists.")); return; }
+    if (next === RESERVATION_STATUS.ARRIVED) applyStatus(req);
+    else setRsvConfirm(req);
   }
 
-  function applyStatus(id, next) {
-    const current = reservations.find((r) => r.id === id);
-    if (!current || !canReserve) { notify(t("reservations.errNotFound", "This reservation no longer exists.")); return; }
-    const r = changeReservationStatus(restaurant.slug, id, next, {
-      expectedRevision: current.revision, now: Date.now(), timeZone,
-    });
+  function applyStatus(req) {
+    if (!req || !canReserve) return;
+    const r = applyStatusRequest(restaurant.slug, req, { now: Date.now(), timeZone });
     const done = {
       [RESERVATION_STATUS.ARRIVED]: t("reservations.arrivedDone", "Arrival recorded"),
       [RESERVATION_STATUS.COMPLETED]: t("reservations.completedDone", "Reservation completed"),
@@ -425,8 +495,9 @@ export default function AdminTablesScreen({ restaurant, session, onSignOut, onNa
       transition_forbidden: t("reservations.errTransition", "This change isn't possible for the reservation's current status."),
       storage_unavailable: t("reservations.errStorage", "Saved reservations can't be read right now, so nothing was saved."),
     };
-    notify(r.ok ? done[next] : failed[r.reason] || t("reservations.statusFailed", "The change could not be saved. Nothing was changed."));
+    notify(r.ok ? done[req.next] : failed[r.reason] || t("reservations.statusFailed", "The change could not be saved. Nothing was changed."));
   }
+
 
   const accessTable = canManage && accessId ? tables.find((x) => x.id === accessId) || null : null;
   const hintId = "tb-dnd-hint";
@@ -440,7 +511,14 @@ export default function AdminTablesScreen({ restaurant, session, onSignOut, onNa
     ? t("reservations.reservePaused", "Reservations are paused because saved data can't be read.")
     : tables.length === 0 ? t("reservations.reserveNeedsTables", "Add a table before making a reservation.") : undefined;
 
-  const showToolbar = writable && (tables.length > 0 || removedGroups.length > 0);
+  /* Phase 129.4 — the controls stay while there is anything to navigate:
+     live tables, OR readable reservation history (a deleted last table
+     must not trap staff on a day with nothing to show). */
+  const showToolbar = showReservationControls({
+    writable, liveCount: tables.length, rsvState: canReserve ? rsvState : "missing", rsvCount: rsvOk ? reservations.length : 0,
+  });
+  const historyOnly = showToolbar && tables.length === 0;
+  const guestMatchCount = uniqueReservationCount([...guestHits.values()]);
   const dayLabel = formatDayKey(dayKey, language);
   const dayBookingCount = rsvOk
     ? uniqueReservationCount([...visibleTables.map((tb) => shownFor(byTable.get(tb.id))), ...removedGroups.map((g) => shownFor(g.reservations))])
@@ -511,8 +589,8 @@ export default function AdminTablesScreen({ restaurant, session, onSignOut, onNa
             className="tb-search"
             value={searchQuery}
             onChange={setSearchQuery}
-            placeholder={t("admin.searchTablesHint", "Search by number or name")}
-            ariaLabel={t("admin.searchTables", "Search tables")}
+            placeholder={canReserve ? t("reservations.searchHint", "Search table, name or guest") : t("admin.searchTablesHint", "Search by number or name")}
+            ariaLabel={canReserve ? t("reservations.searchLabel", "Search tables by number, name or guest on the chosen date") : t("admin.searchTables", "Search tables")}
             clearLabel={t("admin.clearSearch", "Clear search")}
           />
           <div className="tb-seg" role="group" aria-label={t("reservations.qrAccessFilter", "Filter by QR access")}>
@@ -573,11 +651,28 @@ export default function AdminTablesScreen({ restaurant, session, onSignOut, onNa
                 : t("admin.tbReorderPaused", "Clear the search and show All to reorder tables.")}
             </p>
           )}
+          {searchActive && guestMatchCount > 0 && (
+            <p className="tb-meta__note tb-meta__guest" role="status">
+              {formatCounted(t, "reservations.guestMatchCount", guestMatchCount, { date: dayLabel })}
+            </p>
+          )}
           {filterNote && <p className="tb-meta__note" role="status">{filterNote}</p>}
         </div>
       )}
 
-      {!writable ? null : tables.length === 0 && removedGroups.length === 0 ? (
+      {!writable ? null : historyOnly && removedGroups.length === 0 ? (
+        <div className="ad-empty anim-rise">
+          <span className="ad-empty__icon"><CalendarDays size={28} strokeWidth={1.7} /></span>
+          <h3 className="ad-empty__title">{t("reservations.historyEmptyTitle", "No tables or bookings on {date}").replace("{date}", dayLabel)}</h3>
+          <p className="ad-empty__sub">
+            {t("reservations.historyEmptySub", "There are no tables yet, but earlier reservations are kept. Choose another date to see them.")}
+          </p>
+          <div className="ad-empty__actions">
+            {notDefault && <Button variant="outline" icon={RotateCcw} onClick={resetFilters}>{t("reservations.resetFilters", "Reset")}</Button>}
+            {canManage && <Button icon={Plus} onClick={() => setEditingTable({})}>{t("admin.addTable", "Add Table")}</Button>}
+          </div>
+        </div>
+      ) : tables.length === 0 && removedGroups.length === 0 ? (
         <div className="ad-empty anim-rise">
           <span className="ad-empty__icon"><QrCode size={28} strokeWidth={1.7} /></span>
           <h3 className="ad-empty__title">{t("admin.noTablesYet", "No tables yet.")}</h3>
@@ -612,7 +707,7 @@ export default function AdminTablesScreen({ restaurant, session, onSignOut, onNa
                   {t("admin.tbDragHint", "Press Space or Enter to pick up. Use the arrow keys to move, then Space or Enter to drop, or Escape to cancel.")}
                 </p>
               )}
-              <div ref={dnd.gridRef} className={`tb-grid ${dragging ? "tb-grid--dragging" : ""}`}>
+              <div ref={gridElRef} className={`tb-grid ${dragging ? "tb-grid--dragging" : ""}`}>
                 {visibleTables.map((table) => (
                   <TableCard
                     key={table.id}
@@ -631,9 +726,16 @@ export default function AdminTablesScreen({ restaurant, session, onSignOut, onNa
                     onManage={() => setAccessId(table.id)}
                     onEdit={() => setEditingTable(table)}
                     onDelete={() => handleDeletePress(table)}
+                    rowNamed={namedRows.has(table.id)}
+                    canReserve={canReserve}
+                    reserveDisabled={reserveDisabled}
+                    reserveTitle={reserveTitle}
+                    onReserve={() => setRsvEditor({ id: null, tableId: table.id, day: dayKey })}
                   >
                     {canReserve && (
                       <CardBookings
+                        guestHits={guestHits.get(table.id)}
+                        numberForTable={numberForTable}
                         bookings={shownFor(byTable.get(table.id))}
                         tableId={table.id}
                         tableLabel={labelOf(table)}
@@ -678,6 +780,8 @@ export default function AdminTablesScreen({ restaurant, session, onSignOut, onNa
                           <span className="tb-card__name tb-card__name--none" aria-hidden="true" />
                         )}
                         <CardBookings
+                          guestHits={guestHits.get(g.tableId)}
+                          numberForTable={numberForTable}
                           bookings={shownFor(g.reservations)}
                           tableId={g.tableId}
                           tableLabel={label}
@@ -785,6 +889,7 @@ export default function AdminTablesScreen({ restaurant, session, onSignOut, onNa
           onOpen={(id) => { setDeleteBlocked(null); setRsvDetailId(id); }}
           onClose={() => setDeleteBlocked(null)}
           labelForTable={labelForTable}
+          numberForTable={numberForTable}
         />
       )}
 
@@ -800,6 +905,7 @@ export default function AdminTablesScreen({ restaurant, session, onSignOut, onNa
           onOpen={setRsvDetailId}
           onClose={() => setRsvMore(null)}
           labelForTable={labelForTable}
+          numberForTable={numberForTable}
         />
       )}
 
@@ -810,8 +916,8 @@ export default function AdminTablesScreen({ restaurant, session, onSignOut, onNa
           timeZone={timeZone}
           canAct={canReserve}
           writable={rsvOk}
-          onEdit={() => { setRsvEditor({ id: rsvDetailId }); setRsvDetailId(null); }}
-          onStatus={(next) => requestStatus(rsvDetailId, next)}
+          onEdit={() => { setRsvEditor({ id: rsvDetailId, returnKey: `booking:${rsvDetailId}:` }); setRsvDetailId(null); }}
+          onStatus={(next) => requestStatus(detailRecord, next)}
           onClose={() => setRsvDetailId(null)}
           labelForTable={labelForTable}
           isLiveTable={isLiveTable}
@@ -833,7 +939,7 @@ export default function AdminTablesScreen({ restaurant, session, onSignOut, onNa
           }[rsvConfirm.next]}
           confirmVariant={rsvConfirm.next === RESERVATION_STATUS.CANCELLED ? "danger" : rsvConfirm.next === RESERVATION_STATUS.NO_SHOW ? "warn" : "primary"}
           onCancel={() => setRsvConfirm(null)}
-          onConfirm={() => { const c = rsvConfirm; setRsvConfirm(null); applyStatus(c.id, c.next); }}
+          onConfirm={() => { const c = rsvConfirm; setRsvConfirm(null); applyStatus(c); }}
         >
           <p className="ad-cancel-modal__msg">
             <bdi className="tb-confirm-name">{confirmRecord.guestName}</bdi>{" "}
@@ -850,14 +956,17 @@ export default function AdminTablesScreen({ restaurant, session, onSignOut, onNa
         <ReservationEditor
           key={rsvEditor.id || "new"}
           reservation={editRecord}
-          defaultDay={dayKey}
+          defaultDay={rsvEditor.day ?? dayKey}
+          presetTableId={rsvEditor.tableId && isLiveTable(rsvEditor.tableId) ? rsvEditor.tableId : null}
           timeZone={timeZone}
           tables={tables}
           reservations={reservations}
+          readable={rsvOk}
           isLiveTable={isLiveTable}
           labelForTable={labelForTable}
           onSave={handleReservationSave}
           onClose={() => setRsvEditor(null)}
+          returnFocus={rsvEditor.returnKey ? () => document.querySelector(`[data-focus-key^="${rsvEditor.returnKey}"]`) : undefined}
           fallbackFocus={() => document.querySelector('[data-focus-key="reserve-table"], .tb-head .btn')}
         />
       )}
@@ -871,6 +980,7 @@ export default function AdminTablesScreen({ restaurant, session, onSignOut, onNa
 function TableCard({
   table, name, label, canManage, showHandle, canDrag, hintId, dragging, keyboardDrag,
   cardRef, handleProps, onStatus, onManage, onEdit, onDelete, children,
+  canReserve, reserveDisabled, reserveTitle, onReserve, rowNamed,
 }) {
   const { t } = useLanguage();
   const active = table.isActive !== false;
@@ -881,7 +991,9 @@ function TableCard({
     "tb-card",
     active ? "" : "tb-card--off",
     canManage ? "" : "tb-card--readonly",
+    !canManage && canReserve ? "tb-card--acts" : "",
     booked ? "tb-card--booked" : "",
+    rowNamed ? "tb-card--rowname" : "",
     dragging ? "is-dragging" : "",
     keyboardDrag ? "is-kbdrag" : "",
   ].filter(Boolean).join(" ");
@@ -948,6 +1060,25 @@ function TableCard({
 
       {children}
 
+      {/* Phase 129.4 — "Reserve this table" lives in the card's own tools:
+          an icon beside Edit / Delete for Admin, and Cashier's one labelled
+          action. Always visible (never hover-only), with a localized name. */}
+      {!canManage && canReserve && (
+        <div className="tb-card__actions">
+          <button
+            type="button"
+            className="tb-card__reserve"
+            data-focus-key={`reserve:${table.id}`}
+            disabled={reserveDisabled}
+            title={reserveTitle || t("reservations.reserveThis", "Reserve this table")}
+            aria-label={`${t("reservations.reserveThis", "Reserve this table")} — ${label}`}
+            onClick={onReserve}
+          >
+            <CalendarPlus size={15} strokeWidth={2.1} aria-hidden="true" />
+            <span>{t("reservations.reserveShort", "Reserve")}</span>
+          </button>
+        </div>
+      )}
       {canManage && (
         <div className="tb-card__actions">
           <button type="button" className="tb-card__manage" data-focus-key={`manage:${table.id}`} onClick={onManage}>
@@ -955,6 +1086,19 @@ function TableCard({
             <span>{t("admin.manageAccess", "Manage Access")}</span>
           </button>
           <div className="tb-card__tools">
+            {canReserve && (
+              <button
+                type="button"
+                className="mm-icon-btn tb-card__reserve-icon"
+                data-focus-key={`reserve:${table.id}`}
+                disabled={reserveDisabled}
+                onClick={onReserve}
+                aria-label={`${t("reservations.reserveThis", "Reserve this table")} — ${label}`}
+                title={reserveTitle || t("reservations.reserveThis", "Reserve this table")}
+              >
+                <CalendarPlus size={15} strokeWidth={2.2} aria-hidden="true" />
+              </button>
+            )}
             <button
               type="button"
               className="mm-icon-btn"

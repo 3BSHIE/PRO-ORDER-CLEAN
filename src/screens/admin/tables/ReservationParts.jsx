@@ -11,7 +11,7 @@ import { formatCounted } from "../../../i18n/counts.js";
 import {
   dayKeyOf, formatClock, formatDayKey, formatDayAndClock, compareDayKeys,
 } from "../../../lib/reservationTime.js";
-import { reservationPhase, reservationMatchesFilter } from "../../../lib/reservationFilters.js";
+import { reservationPhase, reservationMatchesFilter, linkedTables, durationMinutes } from "../../../lib/reservationFilters.js";
 import { RESERVATION_STATUS as S, STATUS_TRANSITIONS } from "../../../lib/reservationStore.js";
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -51,7 +51,20 @@ export function useReservationText(timeZone) {
     return `${spell(s)} – ${spell(e)}`;
   };
   const day = (key, opts) => formatDayKey(key, language, opts);
-  return { t, language, phaseLabel, guests, tableLabel, range, day };
+  /** "45 min" · "1 h 30 min" · "2 h" */
+  const durationText = (m) => {
+    if (!Number.isFinite(m) || m <= 0) return "—";
+    if (m < 60) return t("reservations.minutes", "{n} min").replace("{n}", m);
+    const h = Math.floor(m / 60), r = m % 60;
+    return r ? t("reservations.hoursMinutes", "{h} h {m} min").replace("{h}", h).replace("{m}", r) : t("reservations.hours", "{h} h").replace("{h}", h);
+  };
+  /** "Table 5" · "Tables 2, 5" — numbers only, the word once. */
+  const tablesPhrase = (nums) => {
+    const list = nums.map((n) => (n == null || n === "" ? "?" : String(n)));
+    if (list.length === 1) return tableLabel(list[0]);
+    return t("reservations.tablesList", "Tables {list}").replace("{list}", list.join(language === "ar" ? "، " : ", "));
+  };
+  return { t, language, phaseLabel, guests, tableLabel, range, day, durationText, tablesPhrase };
 }
 
 /* ── Toolbar: one day, with Previous / Next / Today ───────────────────── */
@@ -136,17 +149,25 @@ export function BookingFilterPick({ value, onChange, isToday, disabled }) {
 }
 
 /* ── One booking, as a compact button ──────────────────────────────────── */
-export function BookingEntry({ reservation, tableId, dayKey, now, timeZone, match, onOpen, labelForTable }) {
-  const { t, phaseLabel, guests, range } = useReservationText(timeZone);
+/* Phase 129.4 — the guest leads the second line, the whole party is spelled
+   out ("8 guests"), and the other tables of a multi-table booking are named
+   ("With Table 5", "With Tables 2, 5 +1") — the full list is in the details. */
+export const LINKED_LIMIT = 2;
+export function BookingEntry({ reservation, tableId, dayKey, now, timeZone, match, onOpen, labelForTable, numberForTable }) {
+  const { t, phaseLabel, guests, range, tablesPhrase } = useReservationText(timeZone);
   const phase = reservationPhase(reservation, now);
-  const others = reservation.tableIds.filter((id) => id !== tableId);
+  const links = linkedTables(reservation, tableId, LINKED_LIMIT);
   const when = range(reservation, dayKey);
-  const otherNames = others.map(labelForTable).join(", ");
+  const otherNames = links.all.map(labelForTable).join(", ");
+  const numOf = numberForTable || ((id) => labelForTable(id).replace(/^\D+/, ""));
+  const linkedText = links.all.length
+    ? t("reservations.withTables", "With {tables}").replace("{tables}", tablesPhrase(links.shown.map(numOf)))
+    : "";
   const aria = [
     t("reservations.openLabel", "{status}: {guest}, {time}")
       .replace("{status}", phaseLabel(phase)).replace("{guest}", reservation.guestName).replace("{time}", when),
     guests(reservation.partySize),
-    others.length ? t("reservations.alsoLabel", "Also reserves {tables}").replace("{tables}", otherNames) : "",
+    links.all.length ? t("reservations.alsoLabel", "Also reserves {tables}").replace("{tables}", otherNames) : "",
   ].filter(Boolean).join(". ");
   return (
     <button
@@ -162,39 +183,52 @@ export function BookingEntry({ reservation, tableId, dayKey, now, timeZone, matc
       </span>
       <span className="tb-bk__line tb-bk__line--sub">
         <bdi className="tb-bk__guest">{reservation.guestName}</bdi>
-        <span className="tb-bk__meta"><Users size={12} strokeWidth={2.2} aria-hidden="true" /><span dir="ltr">{reservation.partySize}</span></span>
-        {others.length > 0 && (
-          <span className="tb-bk__meta" title={otherNames}>
-            <Link2 size={12} strokeWidth={2.2} aria-hidden="true" />
-            {others.length === 1 ? t("reservations.alsoOne", "+1 table") : t("reservations.alsoOther", "+{n} tables").replace("{n}", others.length)}
-          </span>
-        )}
+        <span className="tb-bk__party"><Users size={12} strokeWidth={2.2} aria-hidden="true" />{guests(reservation.partySize)}</span>
       </span>
+      {links.all.length > 0 && (
+        <span className="tb-bk__line tb-bk__links">
+          <Link2 size={12} strokeWidth={2.2} aria-hidden="true" />
+          <span className="tb-bk__links-text">{linkedText}</span>
+          {links.more > 0 && <span className="tb-bk__links-more">{t("reservations.moreTablesShort", "+{n}").replace("{n}", links.more)}</span>}
+        </span>
+      )}
     </button>
   );
 }
 
 /**
  * The card's booking list for the chosen day: up to PREVIEW_LIMIT entries,
- * then "+N more" which opens the full list. When a status filter is active,
- * the matching bookings fill the preview first so the match is visible.
+ * then "+N more" which opens the full list. Matches come first — a status
+ * filter's matches, and (Phase 129.4) every booking whose guest matches the
+ * page search, even one that would otherwise sit behind "+N more".
  */
-export function CardBookings({ bookings, tableId, tableLabel, dayKey, now, timeZone, filter, ctx, onOpen, onMore, labelForTable }) {
+export function CardBookings({ bookings, tableId, tableLabel, dayKey, now, timeZone, filter, ctx, guestHits, onOpen, onMore, labelForTable, numberForTable }) {
   const { t, day } = useReservationText(timeZone);
   if (!bookings || bookings.length === 0) return null;
   const narrowing = filter !== "all" && filter !== "free";
-  const ordered = narrowing
-    ? [...bookings.filter((r) => reservationMatchesFilter(r, filter, ctx)), ...bookings.filter((r) => !reservationMatchesFilter(r, filter, ctx))]
-    : bookings;
-  /* Truncating: keep chronological order, but start the window at the first
-     booking still open (confirmed or arrived), so a finished lunch never
-     hides the table that is seated now. The full day is one click away. */
-  let shown = ordered;
-  if (ordered.length > PREVIEW_LIMIT + 1) {
-    let from = narrowing ? 0 : ordered.findIndex((r) => r.status === S.CONFIRMED || r.status === S.ARRIVED);
-    if (from < 0) from = ordered.length - PREVIEW_LIMIT;
-    from = Math.min(from, ordered.length - PREVIEW_LIMIT);
-    shown = ordered.slice(from, from + PREVIEW_LIMIT);
+  const hitIds = guestHits && guestHits.length ? new Set(guestHits.map((r) => r.id)) : null;
+  const isMatch = (r) => (hitIds ? hitIds.has(r.id) : narrowing && reservationMatchesFilter(r, filter, ctx));
+  let shown;
+  if (hitIds) {
+    /* Every guest match is shown; the rest of the preview keeps time order. */
+    const hits = bookings.filter((r) => hitIds.has(r.id));
+    const rest = bookings.filter((r) => !hitIds.has(r.id));
+    shown = [...hits, ...rest.slice(0, Math.max(0, PREVIEW_LIMIT - hits.length))];
+    if (bookings.length <= PREVIEW_LIMIT + 1) shown = [...hits, ...rest];
+  } else {
+    const ordered = narrowing
+      ? [...bookings.filter((r) => reservationMatchesFilter(r, filter, ctx)), ...bookings.filter((r) => !reservationMatchesFilter(r, filter, ctx))]
+      : bookings;
+    /* Truncating: keep chronological order, but start the window at the first
+       booking still open (confirmed or arrived), so a finished lunch never
+       hides the table that is seated now. The full day is one click away. */
+    shown = ordered;
+    if (ordered.length > PREVIEW_LIMIT + 1) {
+      let from = narrowing ? 0 : ordered.findIndex((r) => r.status === S.CONFIRMED || r.status === S.ARRIVED);
+      if (from < 0) from = ordered.length - PREVIEW_LIMIT;
+      from = Math.min(from, ordered.length - PREVIEW_LIMIT);
+      shown = ordered.slice(from, from + PREVIEW_LIMIT);
+    }
   }
   const hidden = bookings.length - shown.length;
   return (
@@ -207,9 +241,10 @@ export function CardBookings({ bookings, tableId, tableLabel, dayKey, now, timeZ
           dayKey={dayKey}
           now={now}
           timeZone={timeZone}
-          match={narrowing && reservationMatchesFilter(r, filter, ctx)}
+          match={isMatch(r)}
           onOpen={onOpen}
           labelForTable={labelForTable}
+          numberForTable={numberForTable}
         />
       ))}
       {hidden > 0 && (
@@ -228,7 +263,7 @@ export function CardBookings({ bookings, tableId, tableLabel, dayKey, now, timeZ
 }
 
 /* ── Every booking of one table on one day ─────────────────────────────── */
-export function DayBookingsDialog({ title, dayKey, bookings, tableId, now, timeZone, onOpen, onClose, labelForTable }) {
+export function DayBookingsDialog({ title, dayKey, bookings, tableId, now, timeZone, onOpen, onClose, labelForTable, numberForTable }) {
   const { t, day } = useReservationText(timeZone);
   useDialogFocus(true);
   return (
@@ -236,7 +271,7 @@ export function DayBookingsDialog({ title, dayKey, bookings, tableId, now, timeZ
       <p className="rsv-list__day">{day(dayKey, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</p>
       <div className="rsv-list" role="group" aria-label={t("reservations.bookingsOnCard", "Reservations on {date}").replace("{date}", day(dayKey))}>
         {bookings.map((r) => (
-          <BookingEntry key={r.id} reservation={r} tableId={tableId} dayKey={dayKey} now={now} timeZone={timeZone} onOpen={onOpen} labelForTable={labelForTable} />
+          <BookingEntry key={r.id} reservation={r} tableId={tableId} dayKey={dayKey} now={now} timeZone={timeZone} onOpen={onOpen} labelForTable={labelForTable} numberForTable={numberForTable} />
         ))}
       </div>
     </Modal>
@@ -245,7 +280,7 @@ export function DayBookingsDialog({ title, dayKey, bookings, tableId, now, timeZ
 
 /* ── One reservation: details and the actions its status allows ────────── */
 export function ReservationDetailModal({ reservation, now, timeZone, canAct, writable, onEdit, onStatus, onClose, labelForTable, isLiveTable }) {
-  const { t, language, phaseLabel, guests, range } = useReservationText(timeZone);
+  const { t, language, phaseLabel, guests, durationText } = useReservationText(timeZone);
   useDialogFocus(true);
   const title = t("reservations.detailTitle", "Reservation");
 
@@ -275,8 +310,10 @@ export function ReservationDetailModal({ reservation, now, timeZone, canAct, wri
     can(S.NO_SHOW) && started && (
       <Button key="noshow" variant="warn" icon={UserX} onClick={() => onStatus(S.NO_SHOW)}>{t("reservations.markNoShow", "No-show")}</Button>
     ),
+    /* Phase 129.4 — a quieter, still-red text action: it closes the booking
+       (after a confirmation), so it must never look like the primary step. */
     can(S.CANCELLED) && (
-      <Button key="cancel" variant="danger" icon={XCircle} onClick={() => onStatus(S.CANCELLED)}>{t("reservations.cancelReservation", "Cancel Reservation")}</Button>
+      <Button key="cancel" variant="ghost" icon={XCircle} onClick={() => onStatus(S.CANCELLED)}>{t("reservations.cancelReservation", "Cancel Reservation")}</Button>
     ),
   ].filter(Boolean);
   const footer = open && canAct ? (
@@ -296,7 +333,8 @@ export function ReservationDetailModal({ reservation, now, timeZone, canAct, wri
     </div>
   ) : null;
 
-  const stamp = (iso) => formatDayAndClock(Date.parse(iso), language, timeZone);
+  const stamp = (iso) => (Number.isFinite(Date.parse(iso)) ? formatDayAndClock(Date.parse(iso), language, timeZone) : "—");
+  const minutes = durationMinutes(r);
 
   return (
     <Modal open layered onClose={onClose} title={title} className="modal--rsv-detail" footer={footer}>
@@ -315,6 +353,9 @@ export function ReservationDetailModal({ reservation, now, timeZone, canAct, wri
               {dayKeyOf(timeZone, Date.parse(r.endAt)) === startDay
                 ? formatClock(Date.parse(r.endAt), language, timeZone)
                 : formatDayAndClock(Date.parse(r.endAt), language, timeZone)}
+              {minutes != null && (
+                <span className="rsv-detail__dur">{t("reservations.durationValue", "Duration: {d}").replace("{d}", durationText(minutes))}</span>
+              )}
             </dd>
           </div>
           <div className="rsv-detail__fact">
@@ -353,17 +394,19 @@ export function ReservationDetailModal({ reservation, now, timeZone, canAct, wri
           <p className="rsv-detail__hint">{t("reservations.errTooEarly", "Arrival can be recorded from the day of the booking.")}</p>
         )}
 
-        <p className="rsv-detail__stamps">
-          <span>{t("reservations.created", "Created")}: {stamp(r.createdAt)}</span>
-          <span>{t("reservations.updated", "Updated")}: {stamp(r.updatedAt)}</span>
-        </p>
+        {(r.createdAt || r.updatedAt) && (
+          <p className="rsv-detail__stamps">
+            {r.createdAt && <span>{t("reservations.created", "Created")} {stamp(r.createdAt)}</span>}
+            {r.updatedAt && r.updatedAt !== r.createdAt && <span>{t("reservations.updated", "Updated")} {stamp(r.updatedAt)}</span>}
+          </p>
+        )}
       </div>
     </Modal>
   );
 }
 
 /* ── A table that still has live bookings cannot be deleted ────────────── */
-export function DeleteBlockedDialog({ tableLabel, unavailable, bookings, now, timeZone, onOpen, onClose, labelForTable, tableId }) {
+export function DeleteBlockedDialog({ tableLabel, unavailable, bookings, now, timeZone, onOpen, onClose, labelForTable, numberForTable, tableId }) {
   const { t } = useLanguage();
   useDialogFocus(true);
   return (
@@ -385,7 +428,7 @@ export function DeleteBlockedDialog({ tableLabel, unavailable, bookings, now, ti
       {!unavailable && bookings.length > 0 && (
         <div className="rsv-list">
           {bookings.map((r) => (
-            <BookingEntry key={r.id} reservation={r} tableId={tableId} dayKey={null} now={now} timeZone={timeZone} onOpen={onOpen} labelForTable={labelForTable} />
+            <BookingEntry key={r.id} reservation={r} tableId={tableId} dayKey={null} now={now} timeZone={timeZone} onOpen={onOpen} labelForTable={labelForTable} numberForTable={numberForTable} />
           ))}
         </div>
       )}

@@ -362,3 +362,26 @@ export function changeReservationStatus(restaurantSlug, reservationId, nextStatu
   if (!writeReservations(restaurantSlug, out)) return { ok: false, reason: "write_failed" };
   return { ok: true, reservation: next };
 }
+
+/* ── Phase 129.4 — a status change bound to the revision staff saw ──────── */
+
+/**
+ * Capture a status request against the record as it was displayed. The
+ * revision travels with the request (through a confirmation dialog and any
+ * refresh behind it), so a later change by another tab is never overwritten.
+ */
+export function statusRequest(reservation, nextStatus) {
+  if (!reservation || typeof reservation.id !== "string" || !Number.isInteger(reservation.revision)) return null;
+  return { id: reservation.id, next: nextStatus, expectedRevision: reservation.revision };
+}
+
+/**
+ * Apply a captured request: the captured revision is the ONLY revision
+ * used. A newer record answers "stale" and stays exactly as it is.
+ */
+export function applyStatusRequest(restaurantSlug, request, { now = Date.now(), timeZone } = {}) {
+  if (!request || !Number.isInteger(request.expectedRevision)) return { ok: false, reason: "stale" };
+  return changeReservationStatus(restaurantSlug, request.id, request.next, {
+    expectedRevision: request.expectedRevision, now, timeZone,
+  });
+}

@@ -16646,3 +16646,200 @@ html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !importan
   .tb-status,.tb-status__track,.tb-status__thumb,
   .tb-switch__track,.tb-switch__thumb{transition:none}
 }
+
+/* ═══ Phase 129.4 — reservation workspace, cards and details ════════════
+   The editor is the Product Editor's workspace shape (tall dialog, fixed
+   title bar, ONE scrolling body, fixed action bar) on its own scoped class:
+   no .modal--editor rule is reused or changed, and no shared Modal rule is
+   touched. The body is the only scroller, so the action bar can never sit
+   over a field (the 129.3 sheet let Date / Start / End slide under it). */
+.modal.modal--rsv-ws{
+  display:flex;flex-direction:column;overflow:hidden;
+  height:calc(100dvh - 12px);max-height:calc(100dvh - 12px);
+  padding-bottom:max(14px,env(safe-area-inset-bottom))}
+.modal--rsv-ws .modal__handle{flex:none}
+.modal--rsv-ws .modal__head{
+  flex:none;margin:0 0 12px;padding-bottom:12px;border-bottom:1px solid var(--border)}
+.modal--rsv-ws .modal__body{
+  flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;
+  padding-bottom:16px;padding-inline:2px;margin-inline:-2px;scrollbar-gutter:stable}
+.modal.modal--rsv-ws .modal__foot{
+  flex:none;position:static;margin:0;padding:11px 0 0;background:none;
+  border-top:1px solid var(--border);display:flex;flex-wrap:wrap;justify-content:flex-end;gap:10px}
+.modal.modal--rsv-ws .modal__foot::before{content:none}
+.modal--rsv-ws .modal__foot .btn{box-shadow:none;min-height:42px}
+@media (min-width:640px){
+  .modal.modal--rsv-ws{
+    width:min(95vw,1500px);max-width:min(95vw,1500px);
+    height:min(92dvh,calc(100dvh - 48px));max-height:min(92dvh,calc(100dvh - 48px));
+    padding:18px 20px}
+}
+@media (max-width:639px){
+  .modal--rsv-ws .modal__foot .btn{flex:1 1 0;min-width:0}
+}
+
+/* Body: schedule → tables → guest. One column until there is room for two
+   regions; then booking information holds the start side and the table
+   picker the end side, both from the top. */
+.rsv-ws{display:grid;gap:18px;grid-template-columns:minmax(0,1fr);align-content:start}
+.rsv-ws__banner{grid-column:1 / -1}
+.rsv-ws__sec{min-width:0;display:flex;flex-direction:column;gap:12px}
+.rsv-ws__title{display:flex;align-items:center;gap:8px;margin:0;min-height:32px}
+.rsv-ws__title svg{flex:none;color:var(--gold-ink)}
+.rsv-ws__sched,.rsv-ws__tables{padding-bottom:18px;border-bottom:1px solid var(--border)}
+@media (min-width:1024px){
+  .rsv-ws{
+    grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);column-gap:28px;row-gap:22px;
+    grid-template-areas:"banner banner" "sched tables" "guest tables"}
+  .rsv-ws__banner{grid-area:banner}
+  .rsv-ws__sched{grid-area:sched}
+  .rsv-ws__guest{grid-area:guest}
+  .rsv-ws__tables{
+    grid-area:tables;align-self:start;padding-block:0;padding-inline:28px 0;border:0;border-inline-start:1px solid var(--border);
+    margin-inline-start:-1px}
+}
+
+/* Schedule */
+.rsv-ws__when{display:grid;gap:12px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.rsv-ws__f-day{grid-column:1 / -1}
+@container rsvws (min-width:520px){
+  .rsv-ws__when{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr)}
+  .rsv-ws__f-day{grid-column:auto}
+}
+.rsv-ws__sched{container:rsvws / inline-size}
+.rsv-ws__dur{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px 16px}
+.rsv-ws__dur-field{flex:0 1 170px;min-width:130px}
+.rsv-ws__presets-wrap{display:flex;flex-direction:column;gap:6px;min-width:0}
+.rsv-ws__presets-wrap .rsv-ed__presets{align-self:flex-start}
+.rsv-ws__when-msg{margin:0}
+.rsv-ws .rsv-ed__past{margin:0}
+.rsv-ws input[type="number"],.rsv-ws .rsv-ed__native{color-scheme:dark}
+:root[data-appearance="light"] .rsv-ws input[type="number"],
+:root[data-appearance="light"] .rsv-ws .rsv-ed__native{color-scheme:light}
+
+/* Tables */
+.rsv-ws__tables-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}
+.rsv-ws__tables-head .rsv-ws__title{margin-inline-end:auto}
+.rsv-ws__count{font-size:12.5px;font-weight:600;color:var(--text-2);font-variant-numeric:tabular-nums}
+.rsv-ws__clear{
+  min-height:30px;padding:0 10px;border:1px solid var(--border);border-radius:999px;cursor:pointer;
+  background:transparent;color:var(--text-2);font-family:var(--font-body);font-size:12.5px;font-weight:600}
+.rsv-ws__clear:hover{color:var(--text-1);border-color:var(--border-strong)}
+.rsv-ws__clear:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.rsv-ws__avail{margin:-4px 0 0;font-size:12.5px;line-height:1.45;color:var(--text-2)}
+.rsv-ws__avail.is-unknown{color:var(--text-3)}
+.rsv-ws .rsv-ed__conflicts-hint{margin:6px 0 0;font-size:12px;color:var(--text-2)}
+.rsv-ws__tsearch-x{
+  width:28px;height:28px;flex:none;display:grid;place-items:center;margin-inline-end:-6px;
+  border:0;border-radius:999px;cursor:pointer;background:transparent;color:var(--text-3)}
+.rsv-ws__tsearch-x:hover{color:var(--text-1);background:var(--surface-1)}
+.rsv-ws__tsearch-x:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
+.rsv-tchip__warn{color:var(--canceled)}
+
+/* The picker: compact tiles. Below the two-region width the list is
+   bounded so the guest fields stay reachable, and it chains scrolling to
+   the page instead of trapping a thumb. */
+.rsv-ws__grid{
+  display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(min(100%,168px),1fr));
+  /* min-content rows: inside the bounded scroll box "auto" rows were
+     squeezed to the tile's min-height and the state line spilled out. */
+  grid-auto-rows:min-content;align-content:start;max-height:min(46dvh,420px);overflow-y:auto;overscroll-behavior:auto;
+  padding:2px;margin:-2px}
+@media (min-width:1024px){
+  .rsv-ws__grid{max-height:none;overflow:visible}
+}
+.rsv-ws__none{grid-column:1 / -1}
+.rsv-tile{
+  position:relative;display:grid;grid-template-columns:18px minmax(0,1fr);align-items:start;gap:8px;
+  min-width:0;min-height:56px;padding:9px 10px;border-radius:var(--r-md);cursor:pointer;
+  background:var(--surface-2);border:1px solid var(--border);
+  transition:border-color .15s var(--ease),background-color .15s var(--ease)}
+.rsv-tile:hover{border-color:var(--border-strong)}
+.rsv-tile__box{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.rsv-tile:has(.rsv-tile__box:focus-visible){outline:2px solid var(--gold);outline-offset:2px}
+.rsv-tile__check{
+  width:18px;height:18px;margin-top:1px;display:inline-grid;place-items:center;
+  border:1.5px solid var(--border-strong);border-radius:5px;color:var(--on-primary,#1a1405)}
+.rsv-tile__main{display:flex;flex-direction:column;gap:2px;min-width:0}
+.rsv-tile__num{font-size:13.5px;font-weight:700;color:var(--text-1)}
+/* The name is isolated (dir="auto") so its ellipsis falls at ITS end, but
+   it keeps the page's edge: an Arabic name in the English UI stays left. */
+.rsv-tile__name{display:block;text-align:left;font-size:12px;color:var(--text-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+[dir="rtl"] .rsv-tile__name{text-align:right}
+.rsv-tile__meta{display:flex;flex-wrap:wrap;gap:4px 6px;min-width:0}
+.rsv-tile__meta:empty{display:none}
+.rsv-tile__state{font-size:11.5px;font-weight:600;color:var(--text-3);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.rsv-tile__tag{
+  display:inline-flex;align-items:center;padding:0 6px;border-radius:6px;line-height:1.5;
+  font-size:11px;font-weight:600;color:var(--text-3);border:1px dashed var(--border-strong)}
+.rsv-tile.is-free .rsv-tile__state{color:var(--ready)}
+.rsv-tile.is-on{background:var(--gold-soft);border-color:var(--gold-line)}
+.rsv-tile.is-on .rsv-tile__check{background:var(--gold);border-color:var(--gold)}
+.rsv-tile.is-on .rsv-tile__state{color:var(--gold-ink)}
+.rsv-tile.is-booked .rsv-tile__state{color:var(--canceled)}
+.rsv-tile.is-on.is-booked{border-color:var(--canceled);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--canceled) 40%,transparent)}
+.rsv-tile.is-on.is-booked .rsv-tile__check{background:var(--canceled);border-color:var(--canceled);color:#fff}
+.rsv-tile.is-blocked{cursor:not-allowed;background:transparent;border-style:dashed}
+.rsv-tile.is-blocked .rsv-tile__box{cursor:not-allowed}
+.rsv-tile.is-blocked .rsv-tile__num{color:var(--text-2)}
+.rsv-tile.is-blocked .rsv-tile__check{border-color:transparent;color:var(--canceled)}
+
+/* Guest */
+.rsv-ws__guest-row{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
+@media (min-width:480px){
+  .rsv-ws__guest-row{grid-template-columns:minmax(0,1fr) minmax(110px,150px)}
+}
+.rsv-ws__party-label{display:inline-flex;align-items:center;gap:5px}
+.rsv-ws__party-label svg{color:var(--text-3)}
+
+/* Cards — guest leads, the whole party is spelled out, linked tables are named. */
+.tb-bk__guest{font-size:13.5px;font-weight:600;color:var(--text-1)}
+.tb-bk__party{
+  display:inline-flex;align-items:center;gap:4px;flex:none;
+  font-size:11.5px;font-weight:600;color:var(--text-2);white-space:nowrap}
+.tb-bk__party svg{color:var(--text-3)}
+.tb-bk__links{align-items:center;gap:5px;font-size:11.5px;font-weight:600;color:var(--text-3)}
+.tb-bk__links > svg{flex:none}
+.tb-bk__links-text{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-variant-numeric:tabular-nums}
+.tb-bk__links-more{flex:none;color:var(--text-2)}
+.tb-bk--completed .tb-bk__guest,.tb-bk--cancelled .tb-bk__guest,.tb-bk--noShow .tb-bk__guest{color:var(--text-2);font-weight:500}
+/* In a visual row that holds a custom name, booked cards keep the name
+   slot, so booking lists start on one line; rows without names stay compact. */
+.tb-card--rowname.tb-card--booked .tb-card__name--none{display:block}
+.tb-card--rowname.tb-card--booked .tb-card__name{min-height:calc(2em * 1.3)}
+.tb-meta__guest{color:var(--gold-ink)}
+
+/* Cashier: one labelled action row. */
+.tb-card--readonly.tb-card--acts{grid-template-rows:auto minmax(0,1fr) auto}
+.tb-card--readonly.tb-card--acts.tb-card--booked{grid-template-rows:auto auto minmax(0,1fr) auto}
+.tb-card--readonly.tb-card--acts .tb-card__actions{grid-row:3}
+.tb-card--readonly.tb-card--acts.tb-card--booked .tb-card__actions{grid-row:4}
+.tb-card__reserve{
+  flex:0 1 auto;max-width:100%;min-height:38px;padding:0 14px;
+  display:inline-flex;align-items:center;gap:8px;border-radius:999px;cursor:pointer;
+  border:1px solid var(--border-strong);background:transparent;color:var(--text-1);
+  font-family:var(--font-body);font-size:13px;font-weight:700;white-space:nowrap;
+  transition:border-color .15s var(--ease),color .15s var(--ease)}
+.tb-card__reserve svg{color:var(--gold-ink)}
+.tb-card__reserve:hover:not(:disabled){border-color:var(--gold);color:var(--gold-ink)}
+.tb-card__reserve:focus-visible,.tb-card__reserve-icon:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.tb-card__reserve:disabled,.tb-card__reserve-icon:disabled{opacity:.45;cursor:not-allowed}
+.tb-card__reserve-icon{color:var(--gold-ink)}
+
+/* Details: duration beside When, lighter stamps, a quieter Cancel. */
+.rsv-detail__dur{display:block;margin-top:2px;font-size:12.5px;color:var(--text-2)}
+.rsv-detail__stamps{
+  gap:2px 14px;padding-top:10px;border-top:1px solid var(--border);
+  font-size:11px;color:var(--text-3);opacity:.85}
+.rsv-detail__group--close .btn--ghost{color:var(--canceled)}
+.rsv-detail__group--close .btn--ghost:hover:not(:disabled){background:var(--canceled-soft);color:var(--canceled)}
+
+@media (pointer:coarse){
+  .rsv-ws__clear,.rsv-ws__tsearch-x{min-height:44px;min-width:44px}
+  .tb-card__reserve{min-height:44px}
+  .tb-card__actions .tb-card__reserve-icon{width:44px;height:44px}
+  .rsv-tile{min-height:60px}
+}
+@media (prefers-reduced-motion:reduce){
+  .rsv-tile,.tb-card__reserve,.rsv-ws__clear{transition:none}
+}

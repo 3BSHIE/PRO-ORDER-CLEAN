@@ -6,7 +6,7 @@
  * the caller passes `now`.
  */
 
-import { RESERVATION_STATUS as S, BLOCKING_STATUSES } from "./reservationStore.js";
+import { RESERVATION_STATUS as S, BLOCKING_STATUSES, snapshotsOf } from "./reservationStore.js";
 
 export const RESERVATION_FILTERS = ["all", "booked", "free", "now", "arrived", "completed", "cancelled", "noShow"];
 export const DEFAULT_RESERVATION_FILTER = "all";
@@ -113,10 +113,94 @@ export function removedTableGroups(byTable, liveIds) {
   const groups = [];
   for (const [tableId, list] of byTable) {
     if (liveIds.has(tableId)) continue;
-    const snap = list.map((r) => (r.tableSnapshots || []).find((s) => s.id === tableId)).find(Boolean) || null;
+    const snap = list.map((r) => snapshotsOf(r).find((s) => s && s.id === tableId)).find(Boolean) || null;
     groups.push({ tableId, snapshot: snap, reservations: list });
   }
   const num = (g) => Number(g.snapshot?.tableNumber);
   return groups.sort((a, b) => (Number.isFinite(num(a)) ? num(a) : Infinity) - (Number.isFinite(num(b)) ? num(b) : Infinity)
     || (a.tableId < b.tableId ? -1 : 1));
+}
+
+/* ── Phase 129.4 ─────────────────────────────────────────────────────────── */
+
+/** Trim, collapse whitespace, lowercase — the page search's normalisation. */
+export function normalizeQuery(value) {
+  return String(value ?? "").trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+/** Guest-name substring match against an already normalised query. */
+export function guestMatches(r, normalizedQuery) {
+  if (!normalizedQuery) return false;
+  return normalizeQuery(r?.guestName).includes(normalizedQuery);
+}
+
+/**
+ * The bookings of one table that a card can show under the booking filter:
+ * meaningful ones, plus cancelled / no-show only when that status is the
+ * filter. Guest search looks at exactly these, so a match can never come from
+ * a booking the card would not show.
+ */
+export function eligibleBookings(dayList, filter, ctx) {
+  return (dayList || []).filter((r) => isMeaningful(r)
+    || ((filter === "cancelled" || filter === "noShow") && reservationMatchesFilter(r, filter, ctx)));
+}
+
+/** The guest-matching bookings among the eligible ones (none when no query). */
+export function guestMatchesFor(dayList, normalizedQuery, filter, ctx) {
+  if (!normalizedQuery) return [];
+  const narrowing = filter !== "all" && filter !== "free";
+  return eligibleBookings(dayList, filter, ctx)
+    .filter((r) => (!narrowing || reservationMatchesFilter(r, filter, ctx)) && guestMatches(r, normalizedQuery));
+}
+
+/**
+ * The other tables of a multi-table booking, for a card or a list: self
+ * excluded, stored order kept. `limit` bounds the inline list; the rest is a
+ * count, and the full list stays in the detail dialog.
+ */
+export function linkedTables(r, selfId, limit = 2) {
+  const others = (r?.tableIds || []).filter((id) => id !== selfId);
+  return { all: others, shown: others.slice(0, Math.max(0, limit)), more: Math.max(0, others.length - Math.max(0, limit)) };
+}
+
+/**
+ * Should the date / search / booking controls stay on screen? Whenever the
+ * page can write tables AND there is something to navigate: live tables, or
+ * any readable reservation history for this restaurant (a deleted last table
+ * must not trap staff on a day with nothing to show).
+ */
+export function showReservationControls({ writable, liveCount, rsvState, rsvCount }) {
+  if (!writable) return false;
+  if (liveCount > 0) return true;
+  return rsvState === "ok" && rsvCount > 0;
+}
+
+/**
+ * Whole minutes between two stored instants (overnight-correct, never stored).
+ * null when either instant is unusable.
+ */
+export function durationMinutes(r) {
+  const s = Date.parse(r?.startAt), e = Date.parse(r?.endAt);
+  if (!Number.isFinite(s) || !Number.isFinite(e) || e <= s) return null;
+  return Math.round((e - s) / 60000);
+}
+
+/**
+ * Time-first availability of each table for a proposed interval: "free",
+ * "conflict" (with the blocking bookings, contact data excluded) or
+ * "unknown" when the schedule or the store cannot be trusted. Never
+ * "free" without a valid interval and a readable store.
+ */
+export function tableAvailability(list, tableIds, { startMs, endMs, excludeId, readable }) {
+  const out = new Map();
+  const valid = readable && Number.isFinite(startMs) && Number.isFinite(endMs) && endMs > startMs;
+  for (const id of tableIds) {
+    if (!valid) { out.set(id, { state: "unknown", conflicts: [] }); continue; }
+    const conflicts = (list || []).filter((r) => r.id !== excludeId && BLOCKING_STATUSES.has(r.status)
+      && r.tableIds.includes(id) && ms(r.startAt) < endMs && ms(r.endAt) > startMs)
+      .sort(compareReservations)
+      .map((r) => ({ id: r.id, startAt: r.startAt, endAt: r.endAt, status: r.status }));
+    out.set(id, { state: conflicts.length ? "conflict" : "free", conflicts });
+  }
+  return out;
 }

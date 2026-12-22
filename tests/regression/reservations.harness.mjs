@@ -35,6 +35,11 @@
 //        key; table writes never touch reservations
 //   RS11 permissions: one new capability for Admin and Cashier, the shared
 //        Tables page, no other permission changed from 0e92c86
+//   RS12 Phase 129.4: strict calendar instants, snapshot validation (corrupt
+//        → unavailable, legacy missing → fine), history controls with no
+//        live tables, status requests bound to the revision staff saw,
+//        guest search eligibility, linked tables, duration, time-first
+//        availability that never claims "free" without a valid interval
 //
 // Usage (from the repository root):
 //   npm run test:reservations
@@ -143,7 +148,12 @@ function record(over = {}) {
     phone: null, notes: null, tableSnapshots: [{ id: "tbl_1", tableNumber: 1, displayName: "Table 1" }],
     createdAt: "2026-12-20T09:00:00.000Z", updatedAt: "2026-12-20T09:00:00.000Z", statusChangedAt: "2026-12-20T09:00:00.000Z",
   };
-  return { ...base, ...over };
+  /* Phase 129.4 — the store now checks that snapshots belong to the
+     booking, as every writer guarantees; an override that moves the booking
+     to other tables keeps only the default snapshots that still apply. */
+  const rec = { ...base, ...over };
+  if (over.tableIds && !("tableSnapshots" in over)) rec.tableSnapshots = base.tableSnapshots.filter((sn) => over.tableIds.includes(sn.id));
+  return rec;
 }
 function reset({ rsvA, rsvB } = {}) {
   ls.m.clear(); ls.full = false; ls.broken = false;
@@ -629,6 +639,183 @@ const BASELINE_0E92C86 = {"admin":{"perms":["acceptingOrders.change","acceptingO
     check(`${role}: page access = 0e92c86${role === "cashier" ? " + Tables & Access" : ""}`, JSON.stringify(pages) === JSON.stringify(expectedPages), { pages, expectedPages });
   }
   check("no page was added or removed", JSON.stringify(Object.keys(P.PAGE_PERMISSION).sort()) === JSON.stringify(Object.keys(BASELINE_0E92C86.admin.pages).sort()));
+}
+
+/* ═══ RS12 — Phase 129.4 refinements ══════════════════════════════════════ */
+section("RS12 strict instants, snapshot validation, history, revision capture, guest search");
+{
+  const has = (o, k) => typeof o?.[k] === "function";
+  /* — strict ISO instants (6.2) — */
+  const bad = ["2026-02-30T10:00:00.000Z", "2025-02-29T10:00:00.000Z", "2026-04-31T10:00:00.000Z", "2026-13-01T10:00:00.000Z",
+    "2026-00-10T10:00:00.000Z", "2026-03-01T24:00:00.000Z", "2026-03-01T23:60:00.000Z", "2026-03-01T23:59:60.000Z",
+    "2026-03-01T10:00:00.000+03:00", "2026-03-01 10:00:00Z", 20260301];
+  for (const v of bad) check(`isIsoInstant refuses ${JSON.stringify(v)}`, ST.isIsoInstant(v) === false);
+  for (const v of ["2028-02-29T10:00:00.000Z", "2024-02-29T23:59:59.999Z", "2026-12-24T19:00:00Z", "2026-12-24T19:00:00.5Z", "2026-12-31T23:59:59.000Z"]) {
+    check(`isIsoInstant accepts ${v}`, ST.isIsoInstant(v) === true);
+  }
+  check("every instant a writer produces is accepted", [0, 1, 999, Date.UTC(2028, 1, 29, 12)].every((ms) => ST.isIsoInstant(new Date(NOW + ms).toISOString())));
+  reset({ rsvA: [record({ id: "f1", startAt: "2026-02-30T10:00:00.000Z", endAt: "2026-02-30T11:00:00.000Z" })] });
+  check("a stored Feb 30 booking makes the store unavailable (never silently rolled to March)", ST.readReservationsStored(A).state === "unreadable");
+  reset({ rsvA: [record({ id: "f2", createdAt: "2026-02-30T09:00:00.000Z" })] });
+  check("an impossible createdAt makes the store unavailable", ST.readReservationsStored(A).state === "unreadable");
+  reset({ rsvA: [record({ id: "f3", startAt: "2028-02-29T17:00:00.000Z", endAt: "2028-02-29T18:00:00.000Z" })] });
+  check("a real leap-day booking reads normally", ST.readReservationsStored(A).state === "ok");
+
+  /* — snapshot validation (6.2) — */
+  const snapCases = [
+    ["an object container", { bad: true }], ["a string container", "Table 9"], ["a null container", null],
+    ["a null member", [null]], ["a string member", ["tbl_1"]], ["an array member", [["tbl_1"]]],
+    ["a numeric id", [{ id: 1, tableNumber: 1, displayName: "" }]],
+    ["an id outside the booking", [{ id: "tbl_9", tableNumber: 9, displayName: "" }]],
+    ["duplicate ids", [{ id: "tbl_1", tableNumber: 1, displayName: "" }, { id: "tbl_1", tableNumber: 1, displayName: "x" }]],
+    ["an object table number", [{ id: "tbl_1", tableNumber: { n: 1 }, displayName: "" }]],
+    ["a boolean table number", [{ id: "tbl_1", tableNumber: true, displayName: "" }]],
+    ["a numeric name", [{ id: "tbl_1", tableNumber: 1, displayName: 5 }]],
+  ];
+  for (const [label, snaps] of snapCases) {
+    reset({ rsvA: [record({ id: "s1", tableSnapshots: snaps })] });
+    const before = dump();
+    const st = ST.readReservationsStored(A);
+    const live = ST.liveReservationsForTable(A, "tbl_1", NOW);
+    check(`snapshots with ${label}: store unavailable, nothing written`, st.state === "unreadable" && live.state === "unreadable" && changedKeys(before).length === 0, st.state);
+  }
+  reset({ rsvA: [record({ id: "s2", tableSnapshots: { bad: true } })] });
+  {
+    const before = dump();
+    const c = D.createReservation(A, input(), { now: NOW });
+    const u = D.updateReservation(A, "s2", input(), { expectedRevision: 1, now: NOW });
+    const x = D.changeReservationStatus(A, "s2", "cancelled", { expectedRevision: 1, now: NOW, timeZone: TZ });
+    const del = T.deleteTable(A, "tbl_1", { now: NOW });
+    check("a corrupt store refuses create, update, status and delete, writing nothing",
+      c.reason === "storage_unavailable" && u.reason === "storage_unavailable" && x.reason === "storage_unavailable"
+      && del.reason === "reservations_unavailable" && changedKeys(before).length === 0, { c, u, x, del });
+  }
+  const goodSnaps = [
+    ["missing snapshots (a pre-snapshot record)", undefined],
+    ["an empty list", []],
+    ["a subset of the booking's tables", [{ id: "tbl_1", tableNumber: 1, displayName: "Table 1" }]],
+    ["a number stored as a string", [{ id: "tbl_1", tableNumber: "1", displayName: "Table 1" }]],
+    ["no number at all", [{ id: "tbl_1", displayName: "Old" }]],
+  ];
+  for (const [label, snaps] of goodSnaps) {
+    const r = record({ id: "s3", tableIds: ["tbl_1", "tbl_2"], tableSnapshots: snaps });
+    if (snaps === undefined) delete r.tableSnapshots;
+    reset({ rsvA: [r] });
+    check(`snapshots with ${label} still read`, ST.readReservationsStored(A).state === "ok");
+  }
+  {
+    const legacy = record({ id: "s4", tableIds: ["tbl_gone"] }); delete legacy.tableSnapshots;
+    const by = F.reservationsByTable([legacy], TM.dayBounds(TZ, "2026-12-24"));
+    const g = attempt(() => F.removedTableGroups(by, new Set(["tbl_1"])));
+    check("a removed table without any snapshot groups safely (no crash, no label)", Array.isArray(g) && g.length === 1 && g[0].snapshot === null, g);
+  }
+  reset({ rsvA: [] });
+  const created = D.createReservation(A, input({ tableIds: ["tbl_1", "tbl_4"] }), { now: NOW });
+  check("records written by createReservation pass the stricter reader", created.ok && ST.readReservationsStored(A).state === "ok");
+
+  /* — history controls (6.1) — */
+  check("helper exists: showReservationControls", has(F, "showReservationControls"));
+  if (has(F, "showReservationControls")) {
+    const sc = F.showReservationControls;
+    check("no live tables but readable history: controls stay", sc({ writable: true, liveCount: 0, rsvState: "ok", rsvCount: 1 }) === true);
+    check("a genuinely empty restaurant: no controls", sc({ writable: true, liveCount: 0, rsvState: "missing", rsvCount: 0 }) === false);
+    check("unreadable reservations never invent history", sc({ writable: true, liveCount: 0, rsvState: "unreadable", rsvCount: 0 }) === false);
+    check("live tables: controls stay", sc({ writable: true, liveCount: 3, rsvState: "missing", rsvCount: 0 }) === true);
+    check("unreadable tables: controls hidden (writes paused)", sc({ writable: false, liveCount: 3, rsvState: "ok", rsvCount: 2 }) === false);
+  }
+  {
+    /* Delete the last table that ever had bookings, then look at its old day. */
+    reset({ rsvA: [record({ id: "h1", startAt: amman("2026-12-24", "09:00"), endAt: amman("2026-12-24", "10:00"), status: "completed" })] });
+    ls.m.set(tKey(A), JSON.stringify(tablesFor(A).filter((tb) => tb.id === "tbl_1")));
+    const del = T.deleteTable(A, "tbl_1", { now: NOW });
+    const before = dump();
+    const st = ST.readReservationsStored(A);
+    const by = F.reservationsByTable(st.list, TM.dayBounds(TZ, "2026-12-24"));
+    const groups = F.removedTableGroups(by, new Set(JSON.parse(ls.getItem(tKey(A))).map((tb) => tb.id)));
+    check("last table deleted: its history is still readable on its day", del.ok && st.state === "ok" && groups.length === 1 && groups[0].snapshot?.tableNumber === 1, { del, groups });
+    check("…another day shows nothing but the controls stay", F.reservationsByTable(st.list, TM.dayBounds(TZ, "2026-12-26")).size === 0
+      && (!has(F, "showReservationControls") || F.showReservationControls({ writable: true, liveCount: 0, rsvState: st.state, rsvCount: st.list.length })));
+    check("…and reading it wrote nothing", changedKeys(before).length === 0);
+  }
+
+  /* — revision capture (6.3) — */
+  check("helpers exist: statusRequest / applyStatusRequest", has(D, "statusRequest") && has(D, "applyStatusRequest"));
+  if (has(D, "statusRequest") && has(D, "applyStatusRequest")) {
+    reset({ rsvA: [record({ id: "v1" })] });
+    const req = D.statusRequest(storedR(A)[0], "cancelled");
+    check("the request carries the revision staff saw", req && req.expectedRevision === 1 && req.id === "v1" && req.next === "cancelled", req);
+    const moved = D.updateReservation(A, "v1", input({ partySize: 6 }), { expectedRevision: 1, now: NOW });
+    const before = dump();
+    const r = D.applyStatusRequest(A, req, { now: NOW, timeZone: TZ });
+    check("another tab saved revision 2 meanwhile: the old confirmation is refused as stale", moved.ok && r.ok === false && r.reason === "stale", r);
+    check("…and the newer record is untouched", changedKeys(before).length === 0 && storedR(A)[0].revision === 2 && storedR(A)[0].status === "confirmed" && storedR(A)[0].partySize === 6);
+    const fresh = D.applyStatusRequest(A, D.statusRequest(storedR(A)[0], "cancelled"), { now: NOW, timeZone: TZ });
+    check("a request taken at the current revision applies once", fresh.ok && storedR(A)[0].status === "cancelled" && storedR(A)[0].revision === 3);
+    const again = D.applyStatusRequest(A, { id: "v1", next: "arrived", expectedRevision: 3 }, { now: NOW, timeZone: TZ });
+    check("a terminal record refuses further steps", again.ok === false && again.reason === "transition_forbidden", again);
+    reset({ rsvA: [record({ id: "v2", startAt: amman("2026-12-24", "12:00"), endAt: amman("2026-12-24", "14:00") })] });
+    const arr = D.statusRequest(storedR(A)[0], "arrived");
+    ls.m.set(rKey(A), JSON.stringify([{ ...storedR(A)[0], revision: 2, notes: "changed in another tab" }]));
+    const b2 = dump();
+    const ra = D.applyStatusRequest(A, arr, { now: NOW, timeZone: TZ });
+    check("an immediate Mark Arrived is bound too: an update before the write (no UI refresh) is refused", ra.reason === "stale" && changedKeys(b2).length === 0, ra);
+    check("a request without a revision is refused, never applied to the latest", D.applyStatusRequest(A, { id: "v2", next: "arrived" }, { now: NOW, timeZone: TZ }).reason === "stale");
+    ls.m.set(rKey(A), "{broken");
+    check("an unreadable store answers unavailable", D.applyStatusRequest(A, { id: "v2", next: "arrived", expectedRevision: 2 }, { now: NOW, timeZone: TZ }).reason === "storage_unavailable");
+    reset({ rsvA: [] });
+    check("a missing record answers not_found", D.applyStatusRequest(A, { id: "nope", next: "cancelled", expectedRevision: 1 }, { now: NOW, timeZone: TZ }).reason === "not_found");
+  }
+
+  /* — guest search, linked tables, duration, availability — */
+  check("helpers exist: guestMatchesFor / linkedTables / durationMinutes / tableAvailability",
+    ["guestMatchesFor", "linkedTables", "durationMinutes", "tableAvailability", "normalizeQuery"].every((k) => has(F, k)));
+  if (["guestMatchesFor", "linkedTables", "durationMinutes", "tableAvailability", "normalizeQuery"].every((k) => has(F, k))) {
+    const day = TM.dayBounds(TZ, "2026-12-24");
+    const ctx = { now: NOW, isToday: true };
+    const list = [
+      record({ id: "g1", guestName: "Lina  Haddad", tableIds: ["tbl_1", "tbl_2"] }),
+      record({ id: "g2", guestName: "ريم الخطيب", tableIds: ["tbl_4"], startAt: amman("2026-12-24", "21:00"), endAt: amman("2026-12-24", "22:00") }),
+      record({ id: "g3", guestName: "Lina Cancelled", tableIds: ["tbl_3"], status: "cancelled" }),
+      record({ id: "g4", guestName: "Lina Tomorrow", tableIds: ["tbl_3"], startAt: amman("2026-12-25", "19:00"), endAt: amman("2026-12-25", "20:00") }),
+    ];
+    reset({ rsvA: list });
+    const searchBefore = dump();
+    const by = F.reservationsByTable(ST.readReservationsStored(A).list, day);
+    const q = F.normalizeQuery("  LINA   haddad ");
+    const hit = (id, query, filter = "all") => F.guestMatchesFor(by.get(id), F.normalizeQuery(query), filter, ctx).map((r) => r.id);
+    check("guest search normalises whitespace and case", JSON.stringify(hit("tbl_1", q)) === '["g1"]');
+    check("a multi-table booking matches on each of its tables", hit("tbl_2", "lina").join() === "g1");
+    check("Arabic guest names match as typed", hit("tbl_4", "الخطيب").join() === "g2");
+    check("a cancelled booking does not match under All", hit("tbl_3", "lina").length === 0);
+    check("…but does under the Cancelled filter", hit("tbl_3", "lina", "cancelled").join() === "g3");
+    check("another day's booking never matches", !by.get("tbl_3")?.some((r) => r.id === "g4"));
+    check("a narrowing filter limits guest matches (Arrived finds none)", hit("tbl_1", "lina", "arrived").length === 0);
+    check("an empty query matches nothing", hit("tbl_1", "").length === 0);
+    check("unique reservations count once across tables", F.uniqueReservationCount([F.guestMatchesFor(by.get("tbl_1"), "lina", "all", ctx), F.guestMatchesFor(by.get("tbl_2"), "lina", "all", ctx)]) === 1);
+    check("searching reads only — nothing written", changedKeys(searchBefore).length === 0 && ls.writes === 0);
+
+    const L = F.linkedTables({ tableIds: ["a", "b", "c", "d"] }, "b", 2);
+    check("linked tables omit self, keep stored order, bound the list", JSON.stringify(L) === JSON.stringify({ all: ["a", "c", "d"], shown: ["a", "c"], more: 1 }), L);
+    check("a single-table booking has no linked tables", F.linkedTables({ tableIds: ["a"] }, "a").all.length === 0);
+
+    check("duration across midnight is computed from the instants", F.durationMinutes({ startAt: amman("2026-12-24", "23:30"), endAt: amman("2026-12-25", "01:00") }) === 90);
+    check("an unusable interval has no duration", F.durationMinutes({ startAt: "x", endAt: "y" }) === null);
+
+    const s = Date.parse(amman("2026-12-24", "19:00")), e = Date.parse(amman("2026-12-24", "20:30"));
+    const busy = [record({ id: "b1", tableIds: ["tbl_1"] }), record({ id: "b2", tableIds: ["tbl_2"], status: "cancelled" }),
+      record({ id: "b3", tableIds: ["tbl_4"], startAt: amman("2026-12-24", "20:30"), endAt: amman("2026-12-24", "21:00") })];
+    const av = F.tableAvailability(busy, ["tbl_1", "tbl_2", "tbl_4"], { startMs: s, endMs: e, excludeId: null, readable: true });
+    check("availability: an overlapping booking conflicts", av.get("tbl_1").state === "conflict" && av.get("tbl_1").conflicts[0].id === "b1");
+    check("availability: cancelled bookings never block", av.get("tbl_2").state === "free");
+    check("availability: back-to-back (half-open) is free", av.get("tbl_4").state === "free");
+    check("availability: no conflict data carries contact details", !("phone" in av.get("tbl_1").conflicts[0]) && !("guestName" in av.get("tbl_1").conflicts[0]));
+    check("availability: editing excludes the booking itself", F.tableAvailability(busy, ["tbl_1"], { startMs: s, endMs: e, excludeId: "b1", readable: true }).get("tbl_1").state === "free");
+    const unk = F.tableAvailability(busy, ["tbl_1", "tbl_2"], { startMs: NaN, endMs: e, readable: true });
+    check("availability: an invalid schedule claims nothing", [...unk.values()].every((v) => v.state === "unknown"));
+    const unr = F.tableAvailability(busy, ["tbl_2"], { startMs: s, endMs: e, readable: false });
+    check("availability: an unreadable store claims nothing", unr.get("tbl_2").state === "unknown");
+    check("availability: an inverted interval claims nothing", F.tableAvailability(busy, ["tbl_2"], { startMs: e, endMs: s, readable: true }).get("tbl_2").state === "unknown");
+  }
 }
 
 if (outcomesFile) fs.writeFileSync(path.resolve(outcomesFile), JSON.stringify(outcomes, null, 2));

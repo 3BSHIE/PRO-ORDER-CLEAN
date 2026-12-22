@@ -66,15 +66,58 @@ export const LIMITS = {
   tables: 50,
 };
 
-const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/;
+const ISO_INSTANT = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?Z$/;
+/**
+ * A UTC instant spelled the way writers spell it, AND naming a real moment.
+ * Date.parse quietly rolls "2026-02-30" over to 2 March, so every calendar
+ * and clock component is checked against what it round-trips to (Phase 129.4).
+ */
 export function isIsoInstant(value) {
-  return typeof value === "string" && ISO_INSTANT.test(value) && Number.isFinite(Date.parse(value));
+  if (typeof value !== "string") return false;
+  const m = ISO_INSTANT.exec(value);
+  if (!m) return false;
+  const [y, mo, d, h, mi, s] = m.slice(1, 7).map(Number);
+  const ms = Date.UTC(y, mo - 1, d, h, mi, s);
+  if (!Number.isFinite(ms)) return false;
+  const back = new Date(ms);
+  return back.getUTCFullYear() === y && back.getUTCMonth() === mo - 1 && back.getUTCDate() === d
+    && back.getUTCHours() === h && back.getUTCMinutes() === mi && back.getUTCSeconds() === s;
 }
 
 function isRecord(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 const nonEmptyString = (v) => typeof v === "string" && v.trim() !== "";
+/* Type check only: the writer copies the live table's number as stored, and
+   older tables may hold it as a string or not at all. Objects, booleans and
+   arrays are never a table number. */
+const isTableNumberLike = (v) => v == null || Number.isFinite(v) || (typeof v === "string" && v.length <= 32);
+
+/**
+ * The history labels of a booking (Phase 129.4). Absent means a record from
+ * before snapshots existed and is read as "no labels"; anything present must
+ * be an array of {id, tableNumber, displayName} records whose ids are unique
+ * and belong to the booking. Nothing is repaired; a bad container makes the
+ * whole store unreadable, which the screens already treat as "unavailable".
+ */
+export function isValidTableSnapshots(snaps, tableIds) {
+  if (snaps === undefined) return true;
+  if (!Array.isArray(snaps) || snaps.length > LIMITS.tables) return false;
+  const seen = new Set();
+  for (const sn of snaps) {
+    if (!isRecord(sn) || !nonEmptyString(sn.id)) return false;
+    if (seen.has(sn.id) || !tableIds.includes(sn.id)) return false;
+    seen.add(sn.id);
+    if (!isTableNumberLike(sn.tableNumber)) return false;
+    if (sn.displayName !== undefined && typeof sn.displayName !== "string") return false;
+  }
+  return true;
+}
+
+/** The snapshot list of a record that already passed validation. */
+export function snapshotsOf(rec) {
+  return Array.isArray(rec?.tableSnapshots) ? rec.tableSnapshots : [];
+}
 
 /**
  * Does one stored record satisfy the schema for THIS restaurant?
@@ -93,6 +136,10 @@ export function isValidStoredReservation(rec, restaurantSlug) {
   if (!Number.isInteger(rec.revision) || rec.revision < 1) return false;
   if (rec.phone != null && typeof rec.phone !== "string") return false;
   if (rec.notes != null && typeof rec.notes !== "string") return false;
+  if (!isValidTableSnapshots(rec.tableSnapshots, rec.tableIds)) return false;
+  for (const k of ["createdAt", "updatedAt", "statusChangedAt"]) {
+    if (rec[k] !== undefined && !isIsoInstant(rec[k])) return false;
+  }
   return true;
 }
 

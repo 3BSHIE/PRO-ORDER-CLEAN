@@ -74,6 +74,28 @@ from the integrity runner too. It imports the real reservation modules
 A mutation run (delete guard removed, adjacency counted as overlap, stale
 check removed) fails 15 checks, so the suite does detect those defects.
 
+Phase 129.4 added scenario RS12:
+
+- strict calendar ISO instants (no Feb 30, no hour 24, a real leap day
+  accepted) for times and stored stamps;
+- strict `tableSnapshots`: a non-array, `null` entries, an unknown,
+  duplicated or missing id, or a wrongly typed number or name make the store
+  unavailable instead of crashing the screen, with no repair or write;
+- the toolbar stays reachable when readable history exists with no live
+  tables (`showReservationControls`);
+- status confirmations bound to `{id, next, expectedRevision}` at request
+  time (`statusRequest` / `applyStatusRequest`): a newer revision, a missing
+  revision, an unreadable store or a missing record is refused and writes
+  nothing;
+- guest-name search for the selected day: normalisation, Arabic names,
+  multi-table bookings, booking-filter eligibility, other days and other
+  restaurants excluded, unique counts, no writes;
+- linked-table labels, durations and editor availability (free / conflict /
+  unknown, never "free" when the schedule or store is invalid).
+
+Run against the 836676a sources, the new suite fails 22 checks, all in
+RS12.
+
 `test:tables` (Phase 129, `table-access.harness.mjs`) is also separate from
 the integrity runner. It protects `src/lib/tableData.js`:
 
@@ -161,7 +183,7 @@ Expected baseline:
 | Category write isolation | 52 | 386 / 386 |
 | Category availability and arrangement | 39 | 356 / 356 |
 | Tables and QR access (`test:tables`) | 13 | 169 / 169 |
-| Table reservations (`test:reservations`) | 11 | 211 / 211 |
+| Table reservations (`test:reservations`) | 12 | 293 / 293 |
 
 Phase 127.0 changed one category check, transparently: `C2` asserted that a
 blank emoji defaulted to "🍽️". The owner discontinued category emoji, so
