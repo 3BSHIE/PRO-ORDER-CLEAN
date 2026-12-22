@@ -56,6 +56,10 @@ the integrity runner. It protects `src/lib/tableData.js`:
   NFC token. A guest seated through a QR keeps their session after the QR is
   regenerated (Phase 93.1), but only with positive QR provenance, and a new
   guest on the old link is refused. Unreadable storage authorises nothing.
+- Phase 129.1: a token that two stored tables both carry as their current QR
+  is ambiguous, not rotated away — it is refused directly and an old session
+  naming either table is never rescued (all-active and mixed active state).
+  Those session-aware checks fail on `4605471` and pass now.
 
 Its NFC scenarios were confirmed against the Phase 128.1 tree with `--root`:
 they fail there (NFC links and NFC sessions were accepted) and pass now.
@@ -120,7 +124,7 @@ Expected baseline:
 | Product write isolation | 11 | 149 / 149 |
 | Category write isolation | 52 | 386 / 386 |
 | Category availability and arrangement | 39 | 356 / 356 |
-| Tables and QR access (`test:tables`) | 12 | 156 / 156 |
+| Tables and QR access (`test:tables`) | 13 | 169 / 169 |
 
 Phase 127.0 changed one category check, transparently: `C2` asserted that a
 blank emoji defaulted to "🍽️". The owner discontinued category emoji, so

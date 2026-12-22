@@ -125,10 +125,6 @@ export const translations = {
       editLabel: "Rename label",
       deleteLabel: "Delete label",
     },
-    print: {
-      /* Phase 69 — wording that appears on the physical A6 card. */
-      table: "Table",
-    },
     common: {
       english: "English",
       arabic: "Arabic",
@@ -815,7 +811,6 @@ export const translations = {
       searchTablesHint: "Search by number or name",
       noTablesSub: "Add a table to create its QR code for guests to scan and order.",
       tbShowAll: "Show all tables",
-      tbNoCustomName: "No custom name",
       tbReorderHandle: "Reorder {name}",
       tbReorderPaused: "Clear the search and show All to reorder tables.",
       tbDragHint: "Press Space or Enter to pick up. Use the arrow keys to move, then Space or Enter to drop, or Escape to cancel.",
@@ -1181,6 +1176,10 @@ export const translations = {
     print: {
       /* Phase 118.0 — before payment it is a bill, after payment a receipt.
          Two words a cashier already uses; nothing invented. */
+      /* Phase 69 — wording on the physical A6 table stand. Phase 129.1:
+         moved here; a second `print` block silently replaced the first, so
+         the Arabic face printed the English word. */
+      table: "Table",
       printBill: "Print Bill",
       printReceipt: "Print Receipt",
       printFailed: "Couldn't open the print dialog. Check your browser's settings and try again.",
@@ -1743,9 +1742,6 @@ export const translations = {
       removedFrom: "أُزيلت من {n} من المنتجات.",
       editLabel: "إعادة تسمية الشارة",
       deleteLabel: "حذف الشارة",
-    },
-    print: {
-      table: "الطاولة",
     },
     common: {
       english: "الإنجليزية",
@@ -2326,7 +2322,6 @@ export const translations = {
       searchTablesHint: "ابحث بالرقم أو الاسم",
       noTablesSub: "أضف طاولة لإنشاء رمز QR يمسحه الضيوف للطلب.",
       tbShowAll: "عرض كل الطاولات",
-      tbNoCustomName: "بدون اسم مخصص",
       tbReorderHandle: "إعادة ترتيب {name}",
       tbReorderPaused: "امسح البحث واختر «الكل» لإعادة ترتيب الطاولات.",
       tbDragHint: "اضغط مسافة أو Enter للالتقاط. استخدم الأسهم للتحريك، ثم مسافة أو Enter للإفلات، أو Escape للإلغاء.",
@@ -2630,6 +2625,7 @@ export const translations = {
       takingLongerHelp:   "لا يزال طلبك قيد التحضير. شكراً لسعة صدرك.",
     },
     print: {
+      table: "الطاولة",
       printBill: "طباعة فاتورة الحساب",
       printReceipt: "طباعة إيصال الدفع",
       printFailed: "تعذّر فتح نافذة الطباعة. تحقّق من إعدادات المتصفح وحاول مجددًا.",

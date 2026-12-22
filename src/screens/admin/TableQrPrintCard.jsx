@@ -61,9 +61,34 @@ function resolveTableLabel(table, language) {
   const isGenerated = displayName.toLowerCase() === generic || displayName === "";
 
   if (isGenerated) {
-    return `${translate(language, "print.table", "Table")} ${padTableNumber(table.tableNumber)}`;
+    return { text: `${translate(language, "print.table", "Table")} ${padTableNumber(table.tableNumber)}`, custom: false };
   }
-  return displayName;
+  return { text: displayName, custom: true };
+}
+
+/**
+ * Phase 129.1 — fit policy for the restaurant name, which is unbounded
+ * (Settings imposes no length limit).
+ *
+ * The name is never hidden. It steps down through four sizes by length so a
+ * long name stays on at most two lines in the header; only a name too long
+ * even at the smallest size reaches the last resort, a three-line clamp with
+ * an ellipsis. Length is counted in code points, so Arabic and accented
+ * Latin are measured the same way.
+ */
+function nameFitTier(name) {
+  const n = Array.from(name || "").length;
+  if (n <= 22) return "m";
+  if (n <= 36) return "s";
+  if (n <= 56) return "xs";
+  return "xxs";
+}
+
+/* An image that fails to load is marked so the stand CSS hides it: the card
+   then prints its text-only form instead of a broken-image glyph and alt
+   text. standPrintReadiness applies the same mark before printing. */
+function markFailed(event) {
+  event.currentTarget.dataset.printFailed = "true";
 }
 
 /**
@@ -99,6 +124,7 @@ export default function TableQrPrintCard({ restaurant, settings, table, qrUrl, l
   const resolvedLogo = useRestaurantLogoSrc(logoUrl);
   const accent = printAccent(settings?.primaryColor);
   const headingFont = resolveHeadingFont(settings?.headingFont);
+  const tableLabel = resolveTableLabel(table, language);
 
   return (
     /* lang + dir are set per card, not inherited, so the Arabic face shapes
@@ -108,22 +134,39 @@ export default function TableQrPrintCard({ restaurant, settings, table, qrUrl, l
         {/* No logo, no placeholder: a restaurant without one gets a stronger
             name-only treatment rather than an empty box on a printed card. */}
         {isSafeImageSrc(resolvedLogo) && (
-          <img className="qr-stand__logo" src={resolvedLogo} alt="" aria-hidden="true" />
+          <img
+            className="qr-stand__logo"
+            src={resolvedLogo}
+            alt=""
+            aria-hidden="true"
+            loading="eager"
+            onError={markFailed}
+          />
         )}
         {/* Phase 112.2c — withheld entirely when the restaurant has no name,
             rather than printing an empty heading's worth of space onto a
             physical card. Nothing is substituted: a logo-only venue prints
             its logo, and a venue with neither prints the table alone. */}
         {restaurantName && (
+          /* dir="auto": a Latin name on the Arabic face (or the reverse)
+             keeps its own reading order; the card still centres it. */
           <h1
             className="qr-stand__restaurant"
+            data-fit={nameFitTier(restaurantName)}
+            dir="auto"
             style={{ color: accent, fontFamily: `var(--font-heading-${headingFont}, inherit)` }}
           >
             {restaurantName}
           </h1>
         )}
         <span className="qr-stand__rule" style={{ background: accent }} aria-hidden="true" />
-        <p className="qr-stand__table">{resolveTableLabel(table, language)}</p>
+        {/* A restaurant's own table name ("VIP Booth كبار الزوار") is
+            merchant text: isolated, never uppercased or letter-spaced, so
+            joined Arabic stays joined. Only the generated "TABLE 05" label
+            keeps the tracked small-caps treatment. */}
+        <p className={`qr-stand__table ${tableLabel.custom ? "qr-stand__table--custom" : ""}`}>
+          {tableLabel.custom ? <bdi>{tableLabel.text}</bdi> : tableLabel.text}
+        </p>
       </div>
 
       {/* Pure black on pure white, never the restaurant's accent: a scanner
@@ -151,9 +194,24 @@ export default function TableQrPrintCard({ restaurant, settings, table, qrUrl, l
       {/* Attribution, not advertising — the icon variant rather than the full
           wordmark logo, because the sentence beside it already says the name. */}
       <footer className="qr-stand__footer">
-        <Logo variant="icon" size="nav" className="qr-stand__brand-logo" />
+        {/* Decorative here: the sentence beside it already names PRO·ORDER,
+            so alt="" (overriding Logo's default) — a failed icon can never
+            print its alt text — and it is hidden if it fails to load. */}
+        <Logo
+          variant="icon"
+          size="nav"
+          className="qr-stand__brand-logo"
+          alt=""
+          aria-hidden="true"
+          loading="eager"
+          onError={markFailed}
+        />
         <span className="qr-stand__powered">
-          {translate(language, "common.poweredBy", "Powered by")} PRO·ORDER
+          {/* Phase 129.1 — only the brand name is isolated LTR; the sentence
+              follows the face's direction, so the Arabic face reads
+              "مدعوم بواسطة" first (it used to be forced LTR, putting the
+              brand before the phrase for an Arabic reader). */}
+          {translate(language, "common.poweredBy", "Powered by")} <bdi dir="ltr">PRO·ORDER</bdi>
         </span>
       </footer>
     </div>

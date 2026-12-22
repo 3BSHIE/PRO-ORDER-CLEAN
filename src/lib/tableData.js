@@ -609,6 +609,11 @@ export function resolveCustomerAccess(restaurantSlug, qrToken, session) {
   if (!list) return direct;
   if (isRetiredNfcCredential(qrToken, list)) return direct;
   if (!hasQrProvenance(qrToken)) return direct;
+  /* Phase 129.1 — only a token that is truly ABSENT from every current QR
+     was rotated away. If any stored table still carries it, the direct
+     refusal above was an ambiguity (two tables share one current QR), and an
+     old session naming either table must not choose between them. */
+  if (list.some((t) => typeof t.qrToken === "string" && t.qrToken === qrToken)) return direct;
 
   const same = list.filter((t) => t.id === session.tableId);
   if (same.length !== 1) return direct;

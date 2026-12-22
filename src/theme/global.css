@@ -4336,13 +4336,30 @@ button{font-family:var(--font-body)}
   /* An explicit width, not auto: the un-styled modal ancestors resolve to
      zero width here, and relying on the cards overflowing a zero-width
      parent is one stray overflow:hidden away from clipping the print. */
+  /* Phase 129.1 — margin-inline:auto centres each face horizontally when
+     the sheet is printed on paper larger than A6 (A4, Letter, or a printer
+     that ignores the CSS page size). The face is never scaled: 105 × 148 mm
+     at the top centre of the page, a predictable place to trim. */
   .qr-stand-sheet{
     display:block !important;position:static !important;
-    left:auto !important;top:auto !important;width:105mm !important}
+    left:auto !important;top:auto !important;width:105mm !important;
+    margin-inline:auto !important}
 
-  @page{size:105mm 148mm;margin:0}
+  /* Phase 129.1 — a NAMED page. The stand used to declare an unnamed
+     @page{size:105mm 148mm}, but two later unnamed @page rules (reports'
+     A4, receipts' size:auto + 4mm margin) won the cascade globally, so the
+     stand printed on the driver's default paper with a 4 mm offset — the
+     card in the upper-left of a Letter/A4 sheet. A named page applies only
+     to the boxes that ask for it (.qr-stand{page:qr-stand} below), so it
+     neither loses to those rules nor changes them. */
+  @page qr-stand{size:105mm 148mm;margin:0}
+  .qr-stand{page:qr-stand}
 
   html,body{background:#fff !important;margin:0 !important;padding:0 !important}
+  /* The app shell's own dark background would otherwise print around the
+     face whenever the paper is larger than A6. Only the sheet's ancestors,
+     and only while the sheet is what is being printed. */
+  :has(.qr-stand-sheet){background:transparent !important;box-shadow:none !important}
 
   /* Each card is exactly one A6 page. The last must NOT force a break after
      it, or the browser emits a third, blank page. */
@@ -4375,31 +4392,50 @@ button{font-family:var(--font-body)}
    two cards may end up as opposite sides of one physical stand, where a
    visible offset between faces reads as a printing fault. Pinning the block
    makes the QR start at an identical Y on both. */
+/* Phase 129.1 — the header was a fixed 32 mm, but logo (16) + a two-line
+   name (~12–14) + rule + table label + three gaps needs ~41 mm, so the flex
+   column shrank the name to nothing: the "name clipped under the logo" the
+   owner saw. Budget now: 40 mm header (QR margin 6 → 4 mm pays for most of
+   it; ~10 mm of slack remains above the footer). Still a FIXED height, so
+   the QR starts at the same Y on both faces. Inside it only the logo may
+   give way (down to 8 mm); the name, rule and table label never shrink. */
 .qr-stand__top{
   display:flex;flex-direction:column;align-items:center;justify-content:center;
-  gap:2.5mm;width:100%;height:32mm;flex:none}
+  gap:2mm;width:100%;height:40mm;flex:none;min-height:0}
 
 .qr-stand__logo{
-  max-height:16mm;max-width:52mm;width:auto;object-fit:contain;display:block}
+  flex:0 1 auto;min-height:8mm;max-height:16mm;max-width:52mm;
+  width:auto;height:auto;object-fit:contain;display:block}
+/* A logo that never loaded prints nothing rather than a broken glyph. */
+.qr-stand img[data-print-failed]{display:none !important}
 
-/* clamp() lets a long restaurant name shrink instead of overflowing the
-   card, and the two-line clamp stops a very long one pushing the QR down. */
+/* Fit policy (nameFitTier in TableQrPrintCard): four sizes by length keep a
+   long name on ≤ 2 lines; past the smallest size, a 3-line clamp is the
+   documented last resort. Never hidden, never letter-spaced (merchant text,
+   often Arabic or accented). */
 .qr-stand__restaurant{
-  margin:0;font-weight:700;letter-spacing:.01em;line-height:1.15;
-  font-size:clamp(4.4mm, 5.2mm, 6mm);
+  margin:0;font-weight:700;letter-spacing:normal;line-height:1.15;
+  font-size:5.2mm;flex:none;
   max-width:100%;overflow-wrap:anywhere;
   display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.qr-stand__restaurant[data-fit="s"]{font-size:4.6mm}
+.qr-stand__restaurant[data-fit="xs"]{font-size:4.1mm}
+.qr-stand__restaurant[data-fit="xxs"]{font-size:3.7mm;-webkit-line-clamp:3}
 
-.qr-stand__rule{display:block;width:14mm;height:0.6mm;border-radius:1mm;opacity:.85}
+.qr-stand__rule{display:block;flex:none;width:14mm;height:0.6mm;border-radius:1mm;opacity:.85}
 
 .qr-stand__table{
-  margin:0;font-size:4.2mm;font-weight:600;letter-spacing:.12em;
-  text-transform:uppercase;color:#3a3a3a}
+  margin:0;font-size:4.2mm;font-weight:600;letter-spacing:.12em;line-height:1.25;
+  text-transform:uppercase;color:#3a3a3a;flex:none;max-width:100%;overflow-wrap:anywhere}
+/* The restaurant's own table name: as typed, isolated, two lines at most. */
+.qr-stand__table--custom{
+  letter-spacing:normal;text-transform:none;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 
 /* The QR box is the fixed anchor of the composition: same size, same place,
-   on both faces. margin:auto centres it in the leftover vertical space. */
+   on both faces. */
 .qr-stand__qr{
-  margin:6mm 0 0;padding:3mm;background:#fff;
+  margin:4mm 0 0;padding:3mm;background:#fff;
   border-radius:2mm;line-height:0;flex:none}
 .qr-stand__qr-svg{width:52mm;height:52mm;display:block}
 
@@ -4413,6 +4449,9 @@ button{font-family:var(--font-body)}
   display:flex;align-items:center;justify-content:center;gap:1.8mm;
   width:100%;margin-top:auto;padding-top:3mm}
 .qr-stand__brand-logo{height:5mm !important;width:auto}
+/* When the icon is unavailable it is display:none (the data-print-failed
+   rule above), taking its flex gap with it, so the text-only attribution
+   stays centred. */
 .qr-stand__powered{font-size:2.7mm;color:#6b6b6b;letter-spacing:.02em;white-space:nowrap}
 
 /* Arabic face: the composition is identical and only the text direction and
@@ -4420,8 +4459,8 @@ button{font-family:var(--font-body)}
 .qr-stand[dir="rtl"] .qr-stand__restaurant{line-height:1.35}
 .qr-stand[dir="rtl"] .qr-stand__table{letter-spacing:0}
 .qr-stand[dir="rtl"] .qr-stand__scan{line-height:1.5}
-/* The attribution is a brand name and stays LTR on both faces. */
-.qr-stand[dir="rtl"] .qr-stand__powered{direction:ltr}
+/* Phase 129.1 — the attribution sentence follows the face's direction; the
+   brand name inside it is a <bdi dir="ltr"> (see TableQrPrintCard). */
 
 /* ══ Phase 73 — Customer Browse & Ordering Polish ═══════════════════════════
 
@@ -16022,7 +16061,11 @@ html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !importan
 @container tb (min-width:880px){
   .tb-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
-@container tb (min-width:1240px){
+/* Phase 129.1 — four columns only where a card keeps ≥ ~320px: the
+   content-sized Manage Access (longest label, English, ~156px) plus Edit and
+   Delete at full size need ~304px, so 4 × 320 + 3 gaps ≈ 1320. Narrower
+   than that, three roomy columns beat four cramped ones. */
+@container tb (min-width:1320px){
   .tb-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
 }
 
@@ -16030,8 +16073,11 @@ html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !importan
 .tb-card{
   position:relative;z-index:1;min-width:0;
   display:grid;grid-template-columns:auto minmax(0,1fr) auto;
-  align-items:center;gap:8px;
-  padding-block:10px 14px;padding-inline:6px 14px;
+  /* Phase 129.1 — the name slot flexes, so a row of cards shares one height
+     and every actions row sits on the card's bottom edge. */
+  grid-template-rows:auto minmax(0,1fr) auto;
+  align-items:center;gap:6px 8px;
+  padding-block:10px 12px;padding-inline:6px 14px;
   background:linear-gradient(180deg,rgba(255,255,255,.02),transparent 40%),var(--surface-1);
   border:1px solid var(--border);border-radius:var(--r-lg);
   transition:border-color .18s var(--ease),box-shadow .18s var(--ease)}
@@ -16045,24 +16091,40 @@ html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !importan
 .tb-card__handle:focus-visible{outline:2px solid var(--gold);outline-offset:-2px}
 .tb-card__handle:active{cursor:grabbing}
 .tb-card__handle[aria-disabled="true"]{cursor:not-allowed;opacity:.4}
-.tb-card__id{grid-column:2;grid-row:1;display:flex;align-items:baseline;gap:8px;min-width:0}
+/* Phase 129.1 — "TABLE 12" is ONE title: the word and the number share the
+   display family, size, weight, line and baseline. Only the number takes the
+   restaurant accent (--gold-ink, the theme's text-safe primary). */
+.tb-card__id{
+  grid-column:2;grid-row:1;min-width:0;margin:0;
+  font-family:var(--font-display);font-size:21px;font-weight:700;line-height:1.2;
+  letter-spacing:.03em;text-transform:uppercase;color:var(--text-1)}
+[dir="rtl"] .tb-card__id{letter-spacing:0}
 .tb-card:not(:has(.tb-card__handle)) .tb-card__id{padding-inline-start:8px}
-.tb-card__eyebrow{
-  font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--text-3)}
+/* Fit policy — table numbers are unbounded, so the title is never truncated:
+   the number is one unbreakable token, and a title too long for its line
+   (a very long number, a long localized word) wraps the number to a second
+   line instead of hiding any digit. */
 .tb-card__num{
-  font-family:var(--font-display);font-size:30px;font-weight:700;line-height:1;
-  color:var(--gold-ink);font-variant-numeric:tabular-nums;unicode-bidi:isolate}
+  color:var(--gold-ink);font-variant-numeric:tabular-nums lining-nums;
+  unicode-bidi:isolate;white-space:nowrap}
 .tb-card__name{
-  grid-column:2 / 4;grid-row:2;margin:0;
-  font-size:14.5px;font-weight:600;line-height:1.35;color:var(--text-1);
-  min-height:calc(2em * 1.35);overflow-wrap:anywhere;
+  grid-column:2 / 4;grid-row:2;align-self:start;margin:0;
+  font-size:14px;font-weight:600;line-height:1.3;color:var(--text-1);
+  min-height:calc(2em * 1.3);overflow-wrap:anywhere;
   display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden}
-.tb-card__name--empty{font-weight:500;color:var(--text-3)}
+.tb-card__name--none{display:block}
 .tb-card:not(:has(.tb-card__handle)) .tb-card__name,
 .tb-card:not(:has(.tb-card__handle)) .tb-card__actions{grid-column:1 / 4;padding-inline-start:8px}
-.tb-card__actions{grid-column:2 / 4;grid-row:3;display:flex;align-items:center;gap:8px;min-width:0}
+/* Phase 129.1 — Manage Access sits at the logical leading edge at its own
+   size; Edit and Delete hold the trailing edge. When the row is too narrow
+   for both, the tools wrap to their own line (still trailing) rather than
+   squeezing the label or any target. */
+.tb-card__actions{
+  grid-column:2 / 4;grid-row:3;align-self:end;
+  display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0}
+.tb-card__tools{display:flex;gap:8px;flex:none;margin-inline-start:auto}
 .tb-card__manage{
-  flex:1 1 auto;min-width:0;min-height:38px;padding:0 14px;
+  flex:0 1 auto;max-width:100%;min-width:0;min-height:38px;padding:0 16px;
   display:inline-flex;align-items:center;justify-content:center;gap:8px;
   border-radius:999px;border:1px solid var(--gold-line);cursor:pointer;
   background:var(--gold-soft);color:var(--gold-ink);
@@ -16075,8 +16137,12 @@ html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !importan
 /* Single-column phones: the actions row takes the full card width so the
    main action keeps its whole label ("Manage Access") down to 320px. */
 @container tb (max-width: 440px){
-  .tb-card .tb-card__actions{grid-column:1 / 4;padding-inline-start:8px}
+  .tb-card .tb-card__actions{grid-column:1 / 4;padding-inline-start:8px;gap:6px}
+  .tb-card .tb-card__tools{gap:6px}
   .tb-card__manage{padding:0 10px}
+  /* Single column: up to three digits still sit on one line beside the
+     Inactive switch at 320px. */
+  .tb-card__id{font-size:17px}
 }
 
 /* The one Active/Inactive control: the label states the CURRENT state and
@@ -16105,6 +16171,7 @@ html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !importan
 
 /* An inactive table reads as set aside without becoming illegible. */
 .tb-card--off{background:var(--surface-1);border-style:dashed}
+.tb-card--off .tb-card__id,
 .tb-card--off .tb-card__num{color:var(--text-2)}
 
 /* Dragging — the same language as the Categories grid (Phase 127.0). The

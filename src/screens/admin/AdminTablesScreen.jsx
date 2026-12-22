@@ -26,6 +26,7 @@ import { useLanguage } from "../../i18n/useLanguage.js";
 import { formatDateTime } from "../../i18n/dateFormat.js";
 import { formatTableCount } from "../../i18n/counts.js";
 import { can, PERMISSIONS } from "../../lib/permissions.js";
+import { prepareStandForPrint } from "../../lib/standPrintReadiness.js";
 
 /* The technical rows pad the hour ("04:23", not "4:23"). */
 const TECH_STAMP = { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" };
@@ -481,10 +482,14 @@ function TableCard({
             <GripVertical size={17} strokeWidth={2} aria-hidden="true" />
           </button>
         )}
-        <div className="tb-card__id">
-          <span className="tb-card__eyebrow">{t("admin.tableWord", "Table")}</span>
+        {/* Phase 129.1 — one title in one type system: the word and the
+            number share family, size, weight and baseline; only the number
+            takes the restaurant accent. The digits are isolated so they
+            never reorder inside the Arabic title. */}
+        <h3 className="tb-card__id">
+          <span className="tb-card__word">{t("admin.tableWord", "Table")}</span>{" "}
           <span className="tb-card__num" dir="ltr">{table.tableNumber}</span>
-        </div>
+        </h3>
         <button
           type="button"
           role="switch"
@@ -502,36 +507,42 @@ function TableCard({
       {/* <bdi>, not dir="auto" on the line: the name is isolated (mixed
           Arabic/Latin keeps its own order) while the line keeps the page's
           alignment, so an Arabic name in the English UI does not jump to the
-          far edge of the card. */}
-      <p className={`tb-card__name ${name ? "" : "tb-card__name--empty"}`} title={name || undefined}>
-        {name ? <bdi>{name}</bdi> : t("admin.tbNoCustomName", "No custom name")}
-      </p>
+          far edge of the card. Phase 129.1 — a secondary line appears ONLY
+          for a real custom label; a default "Table N" shows nothing (the
+          slot keeps its height so every card in a row lines up). */}
+      {name ? (
+        <p className="tb-card__name" title={name}><bdi>{name}</bdi></p>
+      ) : (
+        <span className="tb-card__name tb-card__name--none" aria-hidden="true" />
+      )}
 
       <div className="tb-card__actions">
         <button type="button" className="tb-card__manage" data-focus-key={`manage:${table.id}`} onClick={onManage}>
           <QrCode size={15} strokeWidth={2.1} aria-hidden="true" />
           <span>{t("admin.manageAccess", "Manage Access")}</span>
         </button>
-        <button
-          type="button"
-          className="mm-icon-btn"
-          data-focus-key={`edit:${table.id}`}
-          onClick={onEdit}
-          aria-label={`${t("admin.editTable", "Edit Table")} — ${label}`}
-          title={t("admin.editTable", "Edit Table")}
-        >
-          <Pencil size={15} strokeWidth={2.2} aria-hidden="true" />
-        </button>
-        <button
-          type="button"
-          className="mm-icon-btn mm-icon-btn--danger"
-          data-focus-key={`delete:${table.id}`}
-          onClick={onDelete}
-          aria-label={`${t("admin.deleteTable", "Delete Table")} — ${label}`}
-          title={t("admin.deleteTable", "Delete Table")}
-        >
-          <Trash2 size={15} strokeWidth={2.2} aria-hidden="true" />
-        </button>
+        <div className="tb-card__tools">
+          <button
+            type="button"
+            className="mm-icon-btn"
+            data-focus-key={`edit:${table.id}`}
+            onClick={onEdit}
+            aria-label={`${t("admin.editTable", "Edit Table")} — ${label}`}
+            title={t("admin.editTable", "Edit Table")}
+          >
+            <Pencil size={15} strokeWidth={2.2} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className="mm-icon-btn mm-icon-btn--danger"
+            data-focus-key={`delete:${table.id}`}
+            onClick={onDelete}
+            aria-label={`${t("admin.deleteTable", "Delete Table")} — ${label}`}
+            title={t("admin.deleteTable", "Delete Table")}
+          >
+            <Trash2 size={15} strokeWidth={2.2} aria-hidden="true" />
+          </button>
+        </div>
       </div>
     </article>
   );
@@ -611,6 +622,33 @@ function TableAccessDialog({ table, restaurant, settings, url, writable, onClose
     try { window.open(url, "_blank", "noopener,noreferrer"); } catch { /* popup blocked */ }
   }
 
+  /* Phase 129.1 — print only once the stand is complete: images loaded and
+     decoded, fonts ready, at most ~3 s (standPrintReadiness). An image that
+     never arrives is marked and prints in its text-only form, never as a
+     broken glyph with alt text. One dialog at a time: a second click while
+     preparing or while the dialog is open does nothing. Cancelling the
+     dialog needs no cleanup — nothing was changed but those marks, which
+     the next attempt re-evaluates. */
+  const sheetRef = useRef(null);
+  const printBusyRef = useRef(false);
+  const accessMountedRef = useRef(true);
+  useEffect(() => {
+    accessMountedRef.current = true;
+    return () => { accessMountedRef.current = false; };
+  }, []);
+  async function handlePrint() {
+    if (printBusyRef.current) return;
+    printBusyRef.current = true;
+    try {
+      await prepareStandForPrint(sheetRef.current);
+      if (accessMountedRef.current) window.print();
+    } catch {
+      /* window.print unavailable (embedded or headless context): nothing to undo. */
+    } finally {
+      printBusyRef.current = false;
+    }
+  }
+
   return (
     <Modal open layered onClose={onClose} title={t("admin.tableAccessTitle", "Table Access")} className="modal--access">
       <div className="tb-acc">
@@ -665,7 +703,7 @@ function TableAccessDialog({ table, restaurant, settings, url, writable, onClose
           </div>
 
           <div className="tb-acc__actions">
-            <Button full icon={Printer} onClick={() => window.print()}>
+            <Button full icon={Printer} onClick={handlePrint}>
               {t("admin.printTableStand", "Print Table Stand")}
             </Button>
             <div className="tb-acc__row">
@@ -712,7 +750,7 @@ function TableAccessDialog({ table, restaurant, settings, url, writable, onClose
 
       {/* Phase 69 — the two printable faces, off-screen until print media.
           Both encode the SAME url as the preview and Copy Link. */}
-      <div className="qr-stand-sheet" aria-hidden="true">
+      <div className="qr-stand-sheet" aria-hidden="true" ref={sheetRef}>
         <TableQrPrintCard restaurant={restaurant} settings={settings} table={table} qrUrl={url} language="en" />
         <TableQrPrintCard restaurant={restaurant} settings={settings} table={table} qrUrl={url} language="ar" />
       </div>

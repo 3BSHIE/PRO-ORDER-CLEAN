@@ -28,10 +28,16 @@
 //      • the Phase 93.1 rotated-QR continuation still works for a real,
 //        completed QR session — and only for it
 //      • an unreadable store authorises nothing
+//      • Phase 129.1 (B6): a token that two stored tables BOTH carry as their
+//        current QR is ambiguous — refused directly and never rescued by an
+//        old session naming either table (all-active and mixed active state,
+//        seed and generated formats); the genuine rotation rescue still works
 //
 // Run against the Phase 128.1 baseline (`--root` on an extracted copy of
 // 6ef4462) section B reproduces the old acceptance of NFC links and of NFC
-// sessions; that is expected and is how the fix is proven.
+// sessions; that is expected and is how the fix is proven. Against 4605471
+// (Phase 129) the five session-aware B6 checks fail — an old session was
+// accepted for a duplicated current QR — and the other 164 pass.
 //
 // Usage (from the repository root):
 //   npm run test:tables
@@ -596,6 +602,65 @@ section("B5 Nothing issues NFC");
     check("isRetiredNfcCredential: formats", T.isRetiredNfcCredential("nfc-x") && T.isRetiredNfcCredential("table-3-nfc") && !T.isRetiredNfcCredential("table-3-token") && !T.isRetiredNfcCredential("tbl-abc"));
     check("isRetiredNfcCredential: stored legacy value", T.isRetiredNfcCredential("legacy-nfc-two", legacyList(A)));
   }
+}
+
+/* ═══ B6 — a duplicated CURRENT QR is ambiguous, never a rotated-away token ═ */
+/* Phase 129.1. resolveTableAccess refuses a token that two stored tables
+   both carry as their current QR; it reports that as reason "token". The
+   session fallback must not read that as "this token was rotated away": the
+   token IS current, just ambiguous, so an old session naming either table
+   must not be rescued. Read-only throughout — nothing is repaired. */
+section("B6 Duplicate current QR refused (Phase 129.1)");
+{
+  const DUP = "tbl-qadup001";
+  const dupList = (inactiveId) => {
+    const l = legacyList(R);
+    for (const t of l) if (t.id === "tbl_qa9" || t.id === "tbl_2") t.qrToken = DUP;
+    if (inactiveId) l.find((t) => t.id === inactiveId).isActive = false;
+    return l;
+  };
+  const dupSeen = {};
+  const run = (label, list, tok, s, k) => {
+    reset();
+    put(R, list);
+    const before = raw(R);
+    const { r, wrote, evented } = quiet(() => T.resolveCustomerAccess(R, tok, s));
+    dupSeen[k] = r.ok ? `ACCEPTED → ${r.table?.id} via ${r.accessMethod}` : r.reason;
+    check(`${label} → refused as an unrecognised code`, r.ok === false && r.reason === "token",
+      r.ok ? { acceptedAs: r.table?.id, via: r.viaSession, method: r.accessMethod } : r.reason);
+    check(`${label} → storage untouched, no event`, raw(R) === before && wrote === 0 && evented === 0, { wrote, evented });
+  };
+
+  reset();
+  put(R, dupList());
+  const d = T.resolveTableAccess(R, DUP);
+  check("direct: two active tables share one current QR → refused (token)", d.ok === false && d.reason === "token", d);
+
+  run("both active, session names tbl_qa9", dupList(), DUP, session({ qrToken: DUP }), "activeQa9");
+  run("both active, session names tbl_2", dupList(), DUP, session({ tableId: "tbl_2", tableNumber: 2, qrToken: DUP }), "active2");
+  run("mixed: tbl_2 inactive, session names active tbl_qa9", dupList("tbl_2"), DUP, session({ qrToken: DUP }), "mixedQa9");
+  run("mixed: tbl_qa9 inactive, session names active tbl_2", dupList("tbl_qa9"), DUP, session({ tableId: "tbl_2", tableNumber: 2, qrToken: DUP }), "mixed2");
+  run("both active, no session", dupList(), DUP, null, "noSession");
+
+  reset();
+  const seedDup = legacyList(R);
+  seedDup.find((t) => t.id === "tbl_2").qrToken = "table-1-token";
+  put(R, seedDup);
+  const sd = T.resolveCustomerAccess(R, "table-1-token", session({ tableId: "tbl_1", tableNumber: 1, qrToken: "table-1-token" }));
+  dupSeen.seedDup = sd.ok ? `ACCEPTED → ${sd.table?.id}` : sd.reason;
+  check("seed-format QR duplicated on two tables + session → refused", sd.ok === false && sd.reason === "token", sd);
+
+  /* Positive control: the legitimate rotation rescue still works when the
+     old token is truly absent from every current QR. */
+  reset();
+  const rot = legacyList(R);
+  rot.find((t) => t.id === "tbl_qa9").qrToken = "tbl-qanew09";
+  put(R, rot);
+  const before = raw(R);
+  const { r: ok, wrote } = quiet(() => T.resolveCustomerAccess(R, "tbl-qa9aaaa1", session()));
+  check("isolated rotated QR (old token in no record) + completed session → continues",
+    ok.ok === true && ok.viaSession === true && ok.table?.id === "tbl_qa9" && raw(R) === before && wrote === 0, ok);
+  outcomes.duplicateQr = dupSeen;
 }
 
 if (outcomesFile) fs.writeFileSync(path.resolve(outcomesFile), JSON.stringify(outcomes, null, 2));
