@@ -76,6 +76,12 @@ export const PERMISSIONS = {
 
   FEEDBACK_VIEW: "feedback.view",
   TABLES_ACCESS_MANAGE: "tablesAccess.manage",
+  /* Phase 129.3 — staff table reservations: viewing bookings, creating,
+     editing, cancelling and recording arrival / completion / no-show. Its
+     own capability, deliberately NOT tablesAccess.manage: a Cashier books
+     tables without being handed table editing, deletion, reordering, QR
+     access or printing. */
+  TABLE_RESERVATIONS_MANAGE: "tableReservations.manage",
   SETTINGS_MANAGE: "settings.manage",
 };
 
@@ -109,6 +115,10 @@ const OPERATIONAL_PERMISSIONS = [
   P.BUSY_MODE_CHANGE,
   P.ACCEPTING_ORDERS_VIEW,
   P.ACCEPTING_ORDERS_CHANGE,
+
+  /* Phase 129.3 — reservations are front-of-house work, so Admin and
+     Cashier hold exactly the same reservation capability. */
+  P.TABLE_RESERVATIONS_MANAGE,
 ];
 
 /* Reading the menu and flipping what is being served today is service work,
@@ -184,7 +194,11 @@ export const PAGE_PERMISSION = {
   menu: P.MENU_VIEW,
   categories: P.CATEGORIES_VIEW,
   feedback: P.FEEDBACK_VIEW,
-  tables: P.TABLES_ACCESS_MANAGE,
+  /* Phase 129.3 — ONE Tables & Access page for both jobs: a session reaches
+     it with table management OR with reservations (an array means "any
+     of"). What the page then offers is decided per capability inside it, so
+     Cashier sees the bookings without the management controls. */
+  tables: [P.TABLES_ACCESS_MANAGE, P.TABLE_RESERVATIONS_MANAGE],
   settings: P.SETTINGS_MANAGE,
 };
 
@@ -208,7 +222,8 @@ export function can(session, permission) {
 
 /**
  * May this session open this admin page?
- * A page with no entry in PAGE_PERMISSION is treated as unreachable.
+ * A page with no entry in PAGE_PERMISSION is treated as unreachable. An
+ * entry may be a list of capabilities, any one of which opens the page.
  *
  * @param {{role?: string}|null|undefined} session
  * @param {string} page — an adminPage key
@@ -216,6 +231,7 @@ export function can(session, permission) {
  */
 export function canViewPage(session, page) {
   const required = PAGE_PERMISSION[page];
+  if (Array.isArray(required)) return required.some((permission) => can(session, permission));
   return required ? can(session, required) : false;
 }
 

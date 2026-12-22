@@ -16341,6 +16341,306 @@ html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !importan
   .modal--access .btn{min-height:44px}
 }
 
+/* ═══ Phase 129.3 — staff reservations on Tables & Access ═══════════════
+   Same materials as the page: pills for controls, the card's own surfaces,
+   the gold accent for the selected state. Booking phases carry a text label
+   and an inline-start rule — colour repeats the label, never replaces it. */
+
+.tb-head__actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px;flex:none}
+
+/* ── Toolbar: day and bookings ────────────────────────────────────────── */
+.tb-toolbar__rsv{display:flex;flex-wrap:wrap;align-items:center;gap:10px;min-width:0}
+.tb-date{
+  display:inline-flex;align-items:center;gap:2px;flex:none;padding:3px;border-radius:999px;
+  background:var(--surface-2);border:1px solid var(--border)}
+.tb-date__step{
+  width:34px;height:34px;display:inline-grid;place-items:center;flex:none;
+  border:0;border-radius:999px;cursor:pointer;background:transparent;color:var(--text-2);
+  transition:background-color .15s var(--ease),color .15s var(--ease)}
+.tb-date__step:hover{background:var(--surface-1);color:var(--text-1)}
+.tb-date__step:focus-visible,.tb-date__today:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
+.tb-date__pick{
+  position:relative;display:inline-flex;align-items:center;gap:7px;min-height:34px;
+  padding-inline:10px 12px;border-radius:999px;cursor:pointer;color:var(--text-1);
+  font-family:var(--font-body);font-size:13px;font-weight:600;white-space:nowrap}
+.tb-date__pick:hover{background:var(--surface-1)}
+.tb-date__pick:focus-within{outline:2px solid var(--gold);outline-offset:1px}
+.tb-date__pick.is-set{background:var(--gold-soft);color:var(--gold-ink);box-shadow:inset 0 0 0 1px var(--gold-line)}
+.tb-date__icon{flex:none;color:var(--text-3)}
+.tb-date__pick.is-set .tb-date__icon{color:var(--gold-ink)}
+.tb-date__value{display:inline-flex;align-items:baseline;gap:6px}
+.tb-date__rel{color:var(--gold-ink);font-weight:700}
+.tb-date__input{
+  position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;
+  border:0;margin:0;padding:0;font-size:16px;color-scheme:dark}
+:root[data-appearance="light"] .tb-date__input{color-scheme:light}
+.tb-date__today{
+  min-height:34px;padding:0 12px;border:0;border-radius:999px;cursor:pointer;
+  background:transparent;color:var(--text-2);
+  font-family:var(--font-body);font-size:13px;font-weight:600;white-space:nowrap;
+  transition:background-color .15s var(--ease),color .15s var(--ease)}
+.tb-date__today:hover:not(:disabled){color:var(--text-1);background:var(--surface-1)}
+.tb-date__today:disabled{cursor:default;color:var(--text-3)}
+
+/* The booking filter: a labelled pill over a native select (same as Feedback). */
+.tb-pick{
+  position:relative;display:inline-flex;align-items:center;gap:7px;min-width:0;max-width:100%;
+  height:42px;padding-inline:12px 32px;border-radius:999px;cursor:pointer;
+  background:var(--surface-2);border:1px solid var(--border);
+  font-family:var(--font-body);white-space:nowrap;
+  transition:border-color .15s var(--ease),background-color .15s var(--ease)}
+.tb-pick:hover{border-color:var(--border-strong)}
+.tb-pick__icon{flex:none;color:var(--text-3)}
+.tb-pick__label{font-size:12.5px;color:var(--text-2)}
+.tb-pick__value{font-size:13px;font-weight:600;color:var(--text-1);min-width:0;overflow:hidden;text-overflow:ellipsis}
+.tb-pick__chev{position:absolute;inset-inline-end:12px;top:50%;transform:translateY(-50%);color:var(--text-3);pointer-events:none}
+.tb-pick__select{
+  position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;
+  border:0;margin:0;font-size:16px;appearance:none}
+.tb-pick__select option,.tb-pick__select optgroup{background:var(--surface-1);color:var(--text-1)}
+.tb-pick:focus-within{outline:2px solid var(--gold);outline-offset:2px}
+.tb-pick.is-set{border-color:var(--gold-line);background:var(--gold-soft)}
+.tb-pick.is-set .tb-pick__value,.tb-pick.is-set .tb-pick__icon,.tb-pick.is-set .tb-pick__chev{color:var(--gold-ink)}
+.tb-pick.is-disabled{opacity:.5;cursor:not-allowed}
+.tb-pick.is-disabled .tb-pick__select{cursor:not-allowed}
+
+.tb-reset{
+  min-height:34px;display:inline-flex;align-items:center;gap:6px;flex:none;
+  padding-inline:12px;border-radius:999px;cursor:pointer;white-space:nowrap;
+  background:transparent;border:1px solid transparent;color:var(--text-2);
+  font-family:var(--font-body);font-size:13px;font-weight:600;
+  transition:color .15s var(--ease),border-color .15s var(--ease)}
+.tb-reset:hover{color:var(--text-1);border-color:var(--border)}
+.tb-reset:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.tb-meta__rsv{margin:0;font-size:12.5px;color:var(--text-2);margin-inline-end:auto}
+.tb-meta .tb-count + .tb-meta__rsv{margin-inline-start:0}
+
+/* ── Card composition ─────────────────────────────────────────────────── */
+/* A card with bookings adds ONE row between the name and the actions. The
+   bookings row takes the slack, so actions still sit on the bottom edge. A
+   card without bookings keeps the Phase 129.2 grid exactly. */
+.tb-card--booked{grid-template-rows:auto auto minmax(0,1fr) auto}
+.tb-card--booked .tb-card__name--none{display:none}
+.tb-card--booked .tb-card__name{min-height:0}
+.tb-card--booked .tb-card__actions{grid-row:4}
+.tb-card__bookings{
+  grid-column:1 / 4;grid-row:3;align-self:start;min-width:0;
+  display:flex;flex-direction:column;gap:6px;padding-inline-start:8px;padding-block:2px 4px}
+
+/* Cashier: no handle, no switch, no actions row — a compact read-only card. */
+.tb-card--readonly{grid-template-rows:auto minmax(0,1fr)}
+.tb-card--readonly .tb-card__name--none{display:none}
+.tb-card--readonly .tb-card__name{min-height:0}
+/* No handle column on a read-only card: the title shares the name's edge. */
+.tb-card--readonly .tb-card__id{grid-column:1 / 3}
+.tb-card--readonly.tb-card--booked{grid-template-rows:auto auto minmax(0,1fr)}
+.tb-state{
+  grid-column:3;grid-row:1;justify-self:end;
+  display:inline-flex;align-items:center;gap:7px;flex:none;
+  min-height:30px;padding-inline:10px 12px;border-radius:999px;
+  border:1px solid var(--border);color:var(--text-2);
+  font-family:var(--font-body);font-size:12px;font-weight:600;white-space:nowrap}
+.tb-state__dot{width:8px;height:8px;border-radius:50%;border:1.5px solid var(--text-3);flex:none}
+.tb-state--on{border-color:var(--gold-line);color:var(--gold-ink)}
+.tb-state--on .tb-state__dot{background:var(--gold);border-color:var(--gold)}
+.tb-state--gone{border-style:dashed;color:var(--text-3)}
+
+/* One booking on a card. */
+.tb-bk,.rsv-phase{--tone:var(--received);--tone-soft:var(--received-soft)}
+.tb-bk--current,.rsv-phase--current{--tone:var(--gold-ink);--tone-soft:var(--gold-soft)}
+.tb-bk--overdue,.rsv-phase--overdue,
+.tb-bk--overstay,.rsv-phase--overstay{--tone:var(--preparing);--tone-soft:var(--preparing-soft)}
+.tb-bk--seated,.rsv-phase--seated{--tone:var(--ready);--tone-soft:var(--ready-soft)}
+.tb-bk--completed,.rsv-phase--completed{--tone:var(--text-3);--tone-soft:var(--surface-2)}
+.tb-bk--cancelled,.rsv-phase--cancelled,
+.tb-bk--noShow,.rsv-phase--noShow{--tone:var(--canceled);--tone-soft:var(--canceled-soft)}
+.tb-bk{
+  display:flex;flex-direction:column;gap:2px;width:100%;min-width:0;min-height:44px;
+  padding-block:6px;padding-inline:10px 10px;text-align:start;cursor:pointer;
+  border-radius:var(--r-md);border:1px solid var(--border);border-inline-start:3px solid var(--tone);
+  background:var(--surface-2);color:var(--text-1);font-family:var(--font-body);
+  transition:border-color .15s var(--ease),background-color .15s var(--ease)}
+.tb-bk:hover{background:color-mix(in srgb,var(--surface-2) 70%,var(--text-1) 6%);border-color:var(--border-strong);border-inline-start-color:var(--tone)}
+.tb-bk:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.tb-bk.is-match{box-shadow:inset 0 0 0 1px var(--gold-line)}
+.tb-bk__line{display:flex;align-items:baseline;gap:8px;min-width:0}
+.tb-bk__state{flex:none;font-size:11.5px;font-weight:700;color:var(--tone)}
+/* A time is never truncated: a long range (one that crosses midnight)
+   wraps under the state label instead. */
+.tb-bk__line:first-child{flex-wrap:wrap;row-gap:0}
+.tb-bk__time{
+  min-width:0;font-size:12.5px;font-weight:600;color:var(--text-1);
+  font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.tb-bk__line--sub{align-items:center}
+.tb-bk__guest{
+  flex:0 1 auto;min-width:0;font-size:13px;color:var(--text-2);
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tb-bk__meta{
+  display:inline-flex;align-items:center;gap:3px;flex:none;
+  font-size:11.5px;font-weight:600;color:var(--text-3);font-variant-numeric:tabular-nums}
+.tb-bk--completed .tb-bk__time,.tb-bk--cancelled .tb-bk__time,.tb-bk--noShow .tb-bk__time{color:var(--text-2)}
+.tb-bk-more{
+  align-self:flex-start;min-height:30px;padding:0 10px;margin-inline-start:-2px;
+  border:0;border-radius:999px;cursor:pointer;background:transparent;color:var(--gold-ink);
+  font-family:var(--font-body);font-size:12.5px;font-weight:700}
+.tb-bk-more:hover{background:var(--gold-soft)}
+.tb-bk-more:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
+
+/* Deleted tables that still hold history on the chosen day. */
+.tb-removed{margin-top:4px}
+.tb-removed__title{margin:0;font-size:15px;font-weight:700;color:var(--text-2)}
+.tb-removed__note{margin:2px 0 12px;font-size:12.5px;color:var(--text-3)}
+.tb-card--removed{background:var(--surface-1);border-style:dashed}
+.tb-card--removed .tb-card__id,.tb-card--removed .tb-card__num{color:var(--text-2)}
+
+/* ── Reservation editor ───────────────────────────────────────────────── */
+@media (min-width:640px){
+  .modal--rsv-editor{max-width:600px}
+  .modal--rsv-detail{max-width:520px}
+  .modal--rsv-list{max-width:460px}
+}
+.rsv-ed{display:flex;flex-direction:column;gap:14px}
+.rsv-ed .input[type="number"],.rsv-ed__native{color-scheme:dark}
+:root[data-appearance="light"] .rsv-ed .input[type="number"],
+:root[data-appearance="light"] .rsv-ed__native{color-scheme:light}
+.rsv-ed__error{display:flex;flex-direction:column;align-items:flex-start;gap:8px}
+.rsv-ed__error-text{margin:0}
+.rsv-ed__warn{
+  padding:10px 12px;border-radius:var(--r-md);font-size:13px;line-height:1.45;color:var(--text-1);
+  background:var(--preparing-soft);border:1px solid color-mix(in srgb,var(--preparing) 38%,transparent)}
+.rsv-ed__warn-title{display:flex;align-items:center;gap:7px;margin:0;font-weight:600}
+.rsv-ed__warn-title svg{flex:none;color:var(--preparing)}
+.rsv-ed__conflicts{margin:4px 0 0;padding-inline-start:22px;font-size:12.5px;color:var(--text-2)}
+.rsv-ed__conflicts li{font-variant-numeric:tabular-nums}
+
+.rsv-ed__tables{margin:0;padding:0;border:0;min-width:0;display:flex;flex-direction:column;gap:8px}
+.rsv-ed__tables > legend{padding:0;margin-bottom:2px}
+.rsv-ed__hint{margin:0;font-size:12px;line-height:1.45;color:var(--text-3)}
+.rsv-ed__chips{display:flex;flex-wrap:wrap;gap:6px;margin:0;padding:0;list-style:none}
+.rsv-tchip{
+  display:inline-flex;align-items:center;gap:6px;min-height:28px;padding:0 10px;border-radius:999px;
+  background:var(--gold-soft);border:1px solid var(--gold-line);color:var(--gold-ink);
+  font-family:var(--font-body);font-size:12.5px;font-weight:600;white-space:nowrap}
+.rsv-tchip--btn{cursor:pointer}
+.rsv-tchip--btn:hover{border-color:var(--gold)}
+.rsv-tchip--btn:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.rsv-tchip--gone{background:transparent;border-style:dashed;border-color:var(--border-strong);color:var(--text-2)}
+.rsv-tchip--conflict{border-color:var(--canceled)}
+.rsv-tchip__tag{font-size:11px;font-weight:600;color:var(--text-3)}
+.rsv-ed__tsearch{
+  display:flex;align-items:center;gap:8px;height:40px;padding-inline:12px;border-radius:999px;
+  background:var(--surface-2);border:1px solid var(--border);color:var(--text-3)}
+.rsv-ed__tsearch:focus-within{outline:2px solid var(--gold);outline-offset:2px}
+.rsv-ed__tsearch-input{
+  flex:1 1 auto;min-width:0;height:100%;border:0;outline:0;background:transparent;
+  color:var(--text-1);font-family:var(--font-body);font-size:14px}
+.rsv-ed__tsearch-input::-webkit-search-cancel-button{display:none}
+.rsv-ed__tlist{
+  display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px;
+  max-height:204px;overflow:auto;overscroll-behavior:contain;padding:6px;
+  border:1px solid var(--border);border-radius:var(--r-md);background:var(--surface-1)}
+.rsv-trow{
+  position:relative;display:grid;grid-template-columns:18px minmax(0,1fr);align-items:center;gap:4px 8px;min-width:0;min-height:44px;align-content:center;
+  padding:7px 10px;border-radius:calc(var(--r-md) - 2px);cursor:pointer;
+  background:var(--surface-2);border:1px solid transparent;
+  transition:border-color .15s var(--ease),background-color .15s var(--ease)}
+.rsv-trow:hover{border-color:var(--border-strong)}
+.rsv-trow__box{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.rsv-trow:has(.rsv-trow__box:focus-visible){outline:2px solid var(--gold);outline-offset:2px}
+.rsv-trow__check{
+  width:18px;height:18px;flex:none;display:inline-grid;place-items:center;
+  border:1.5px solid var(--border-strong);border-radius:5px;color:var(--on-primary,#1a1405)}
+.rsv-trow.is-on{background:var(--gold-soft);border-color:var(--gold-line)}
+.rsv-trow.is-on .rsv-trow__check{background:var(--gold);border-color:var(--gold)}
+.rsv-trow.has-conflict{border-color:color-mix(in srgb,var(--canceled) 45%,transparent)}
+.rsv-trow__main{display:flex;flex-direction:column;min-width:0}
+.rsv-trow__num{font-size:13px;font-weight:700;color:var(--text-1)}
+.rsv-trow__name{font-size:12px;color:var(--text-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rsv-trow__tag{
+  grid-column:2;justify-self:start;max-width:100%;
+  display:inline-flex;align-items:center;gap:4px;padding:1px 7px;border-radius:6px;line-height:1.4;
+  font-size:11px;font-weight:600;color:var(--text-3);border:1px dashed var(--border-strong);
+  font-variant-numeric:tabular-nums}
+.rsv-trow__tag--conflict{color:var(--canceled);border:1px solid color-mix(in srgb,var(--canceled) 45%,transparent);background:var(--canceled-soft)}
+
+.rsv-ed__row--guest{display:grid;gap:14px;grid-template-columns:minmax(0,1fr);align-items:start}
+@media (min-width:520px){
+  .rsv-ed__row--guest{grid-template-columns:minmax(0,1fr) 128px}
+}
+.rsv-ed__when{display:grid;gap:12px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.rsv-ed__when > :first-child{grid-column:1 / -1}
+@media (min-width:520px){
+  .rsv-ed__when{grid-template-columns:minmax(0,1.35fr) repeat(2,minmax(0,1fr))}
+  .rsv-ed__when > :first-child{grid-column:auto}
+}
+.rsv-ed__duration{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;margin-top:-4px}
+.rsv-ed__duration-label{font-size:13px;color:var(--text-2)}
+.rsv-ed__duration-label strong{color:var(--text-1);font-weight:700}
+.rsv-ed__presets{display:inline-flex;flex-wrap:wrap;gap:2px;padding:3px;border-radius:999px;background:var(--surface-2);border:1px solid var(--border)}
+.rsv-ed__preset{
+  min-height:30px;padding:0 11px;border:0;border-radius:999px;cursor:pointer;
+  background:transparent;color:var(--text-2);font-family:var(--font-body);font-size:12.5px;font-weight:600;white-space:nowrap;
+  transition:background-color .15s var(--ease),color .15s var(--ease)}
+.rsv-ed__preset:hover{color:var(--text-1)}
+.rsv-ed__preset.is-on{background:var(--gold-soft);color:var(--gold-ink);box-shadow:inset 0 0 0 1px var(--gold-line)}
+.rsv-ed__preset:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
+.rsv-ed__when-msg{margin:-6px 0 0;min-height:1.4em;font-size:12.5px;color:var(--text-3);font-variant-numeric:tabular-nums}
+.rsv-ed__when-msg.is-error{color:var(--canceled)}
+.rsv-ed__past{
+  display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;margin:-4px 0 0;
+  padding:10px 12px;border-radius:var(--r-md);font-size:13px;line-height:1.45;color:var(--text-1);
+  background:var(--preparing-soft);border:1px solid color-mix(in srgb,var(--preparing) 38%,transparent)}
+.rsv-ed__past > span{flex:1 1 240px;min-width:0}
+.rsv-ed__notes{resize:vertical;min-height:64px;line-height:1.45}
+
+/* ── Reservation detail ───────────────────────────────────────────────── */
+.rsv-detail{display:flex;flex-direction:column;gap:16px}
+.rsv-detail__head{display:flex;flex-direction:column;align-items:flex-start;gap:6px}
+.rsv-phase{
+  display:inline-flex;align-items:center;min-height:24px;padding:0 10px;border-radius:999px;
+  font-size:12px;font-weight:700;color:var(--tone);background:var(--tone-soft);
+  border:1px solid color-mix(in srgb,var(--tone) 35%,transparent)}
+.rsv-detail__guest{margin:0;font-family:var(--font-display);font-size:21px;font-weight:700;line-height:1.25;color:var(--text-1);overflow-wrap:anywhere}
+.rsv-detail__party{display:inline-flex;align-items:center;gap:6px;margin:0;font-size:13.5px;color:var(--text-2)}
+.rsv-detail__facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 18px;margin:0}
+.rsv-detail__fact{min-width:0}
+.rsv-detail__fact:first-child,.rsv-detail__fact--wide{grid-column:1 / -1}
+.rsv-detail__fact dt{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--text-3)}
+.rsv-detail__fact dd{margin:3px 0 0;font-size:14px;line-height:1.45;color:var(--text-1);font-variant-numeric:tabular-nums}
+.rsv-detail__tables{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 0;padding:0;list-style:none}
+.rsv-detail__phone{unicode-bidi:isolate;text-align:left}
+[dir="rtl"] .rsv-detail__phone{text-align:right}
+.rsv-detail__notes{white-space:pre-wrap;overflow-wrap:anywhere}
+.rsv-detail__closed,.rsv-detail__hint{
+  margin:0;padding:10px 12px;border-radius:var(--r-md);font-size:13px;line-height:1.45;
+  background:var(--surface-2);color:var(--text-2)}
+.rsv-detail__stamps{display:flex;flex-wrap:wrap;gap:2px 16px;margin:0;font-size:11.5px;color:var(--text-3);font-variant-numeric:tabular-nums}
+.rsv-detail__actions{display:flex;flex-wrap:wrap-reverse;justify-content:space-between;gap:10px 16px;width:100%}
+.rsv-detail__group{display:flex;flex-wrap:wrap;gap:8px;flex:1 1 auto}
+.rsv-detail__group--close{justify-content:flex-start}
+.rsv-detail__group--main{justify-content:flex-end}
+.rsv-list__day{margin:0 0 12px;font-size:13px;color:var(--text-2)}
+.rsv-list{display:flex;flex-direction:column;gap:8px}
+.rsv-blocked__msg{display:flex;align-items:flex-start;gap:10px}
+.rsv-blocked__msg > svg{flex:none;margin-top:3px;color:var(--preparing)}
+.rsv-blocked__msg + .rsv-list{margin-top:14px}
+
+@media (max-width:420px){
+  .rsv-detail__group .btn{flex:1 1 auto}
+}
+/* Touch: every reservation control reaches 44px (the date steps and the
+   Today button match the 40px segmented switch beside them). */
+@media (pointer:coarse){
+  .tb-date__step{width:40px;height:40px}
+  .tb-date__pick,.tb-date__today{min-height:40px}
+  .tb-pick{height:46px}
+  .tb-reset,.tb-bk-more,.rsv-ed__preset,.rsv-tchip--btn{min-height:44px}
+  .rsv-detail__actions .btn{min-height:44px}
+}
+@media (prefers-reduced-motion:reduce){
+  .tb-date__step,.tb-date__today,.tb-pick,.tb-reset,.tb-bk,.rsv-trow,.rsv-ed__preset{transition:none}
+}
+
 @media (prefers-reduced-motion:reduce){
   .tb-card,.tb-card__handle,.tb-card__manage,.tb-seg__opt,
   .tb-status,.tb-status__track,.tb-status__thumb,

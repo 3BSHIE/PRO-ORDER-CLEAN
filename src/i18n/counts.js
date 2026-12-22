@@ -96,3 +96,23 @@ export function formatTableCount(t, shown, total) {
     ? t("admin.tableCountOne", "1 table")
     : t("admin.tableCountOther", "{n} tables").replace("{n}", shown);
 }
+
+/**
+ * Phase 129.3 — a counted phrase with Arabic number agreement. Looks up
+ * `${base}One` (1), `${base}Two` (2), `${base}Few` (3–10, also 103–110…) and
+ * `${base}Other`, then fills {n} and any extra placeholders. English keeps
+ * Two/Few identical to Other; Arabic needs all four (حجز واحد، حجزان،
+ * 3 حجوزات، 11 حجزًا).
+ *
+ * @param {Function} t
+ * @param {string} base — e.g. "reservations.guests"
+ * @param {number} n
+ * @param {Record<string,string>} [extra]
+ */
+export function formatCounted(t, base, n, extra = {}) {
+  const mod = n % 100;
+  const form = n === 1 ? "One" : n === 2 ? "Two" : mod >= 3 && mod <= 10 ? "Few" : "Other";
+  let text = t(`${base}${form}`, t(`${base}Other`, "{n}")).replace("{n}", String(n));
+  for (const [k, v] of Object.entries(extra)) text = text.replace(`{${k}}`, v);
+  return text;
+}

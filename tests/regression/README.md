@@ -25,6 +25,7 @@ npm run test:availability   # availability / arrangement suite only
 npm run test:integrity      # every suite; fails if any fails
 npm run test:feedback       # Phase 128 Feedback management (read-only helpers)
 npm run test:tables         # Phase 129 Tables and QR access
+npm run test:reservations   # Phase 129.3 staff table reservations
 ```
 
 `test:feedback` (Phase 128, `feedback-management.harness.mjs`) is separate
@@ -37,6 +38,41 @@ by exact id AND the current restaurant (other restaurant, missing,
 ambiguous, corrupt and unreadable stores) and never exposes QR tokens,
 identity keys or session details. It runs in `Europe/London` so a DST change
 is crossed. Nothing it reads is written back.
+
+`test:reservations` (Phase 129.3, `reservations.harness.mjs`) is separate
+from the integrity runner too. It imports the real reservation modules
+(`reservationTime.js`, `reservationStore.js`, `reservationData.js`,
+`reservationFilters.js`), `tableData.js` and `permissions.js`, and protects:
+
+- restaurant-time conversion in named zones (Amman, London, New York,
+  Tokyo): midnight, month and year boundaries, a 23-hour day, and refusal of
+  nonexistent and ambiguous local times — independent of the process zone;
+- read states: a missing key is an empty list (no demo seed); malformed,
+  foreign, invalid or duplicated records make the store unavailable, never
+  "no bookings", and are never rewritten;
+- validation (guest, party size with no capacity model, phone keeping `+`
+  and leading zeros, notes, tables, time span);
+- create / edit / status: snapshots, revisions and stale edits, a no-op
+  writes nothing, unknown fields survive, closed records are read-only, the
+  only transitions are confirmed → arrived / cancelled / noShow and
+  arrived → completed, and there is no delete;
+- conflicts on half-open intervals: adjacency allowed, all-or-nothing across
+  tables, terminal records never block, across midnight, no contact details
+  in a conflict;
+- the eight booking filters, AND with search and QR access, unique counts,
+  history of deleted tables;
+- `deleteTable` refusing a table with a live confirmed or arrived booking,
+  or when reservations cannot be read, re-checked at delete time, with no
+  cascade;
+- isolation: reservation writes change only `pro_order_reservations:<slug>`;
+  table edits, deactivation, QR regeneration and reorder never change a
+  booking; another restaurant is never touched;
+- permissions: `tableReservations.manage` for Admin and Cashier only, the
+  shared Tables page, and every other permission and page identical to
+  0e92c86.
+
+A mutation run (delete guard removed, adjacency counted as overlap, stale
+check removed) fails 15 checks, so the suite does detect those defects.
 
 `test:tables` (Phase 129, `table-access.harness.mjs`) is also separate from
 the integrity runner. It protects `src/lib/tableData.js`:
@@ -125,6 +161,7 @@ Expected baseline:
 | Category write isolation | 52 | 386 / 386 |
 | Category availability and arrangement | 39 | 356 / 356 |
 | Tables and QR access (`test:tables`) | 13 | 169 / 169 |
+| Table reservations (`test:reservations`) | 11 | 211 / 211 |
 
 Phase 127.0 changed one category check, transparently: `C2` asserted that a
 blank emoji defaulted to "🍽️". The owner discontinued category emoji, so

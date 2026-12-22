@@ -56,6 +56,7 @@
  */
 
 import { findRestaurantBySlug } from "../data/mockRestaurant.js";
+import { liveReservationsForTable } from "./reservationStore.js";
 
 const TABLES_KEY_PREFIX = "pro_order_tables";
 
@@ -228,6 +229,16 @@ export function getTableById(restaurantSlug, tableId) {
 function storedForAccess(restaurantSlug) {
   const s = readForUse(restaurantSlug);
   return s.state === "ok" ? s.list : null;
+}
+
+/**
+ * Phase 129.3 — the restaurant's REAL stored table records, for validating a
+ * reservation's table ids: never the display fallback, so a booking can only
+ * name tables that are really stored. null when storage cannot be read.
+ * (First-use seeding is unchanged: it is the same read getTables makes.)
+ */
+export function getStoredTablesForReference(restaurantSlug) {
+  return storedForAccess(restaurantSlug);
 }
 
 /** QR-credential lookup: the one current, unambiguous, non-retired match. */
@@ -452,14 +463,29 @@ export function regenerateQrToken(restaurantSlug, tableId) {
  * tableId/tableNumber/qrToken snapshot at the moment of purchase, completely
  * independent of the live table list.
  *
+ * Phase 129.3 — refuses while a live reservation (confirmed or arrived, end
+ * still in the future) names this table, checked HERE at the moment of
+ * deletion, so a booking made after a confirmation dialog opened is still
+ * caught. Unreadable reservation storage also refuses: safety cannot be
+ * proven. Refusal writes nothing, and a successful delete never touches the
+ * reservation records (history keeps its own table snapshots).
+ *
+ * @param {{now?: number}} [options] — the clock, for tests
  * @returns {{ok:true}
- *   | {ok:false, reason:"not_found"|"duplicate_stored_ids"|"storage_unavailable"|"write_failed"}}
+ *   | {ok:false, reason:"not_found"|"duplicate_stored_ids"|"storage_unavailable"|"write_failed"
+ *       |"reservations_unavailable"}
+ *   | {ok:false, reason:"has_live_reservations", reservationIds:string[]}}
  */
-export function deleteTable(restaurantSlug, tableId) {
+export function deleteTable(restaurantSlug, tableId, { now } = {}) {
   const list = readForWrite(restaurantSlug);
   if (!list) return { ok: false, reason: "storage_unavailable" };
   const found = locate(list, tableId);
   if (found.reason) return { ok: false, reason: found.reason };
+  const live = liveReservationsForTable(restaurantSlug, tableId, Number.isFinite(now) ? now : Date.now());
+  if (live.state !== "ok") return { ok: false, reason: "reservations_unavailable" };
+  if (live.blocking.length > 0) {
+    return { ok: false, reason: "has_live_reservations", reservationIds: live.blocking.map((r) => r.id) };
+  }
   if (!writeTables(restaurantSlug, list.filter((_, i) => i !== found.index))) {
     return { ok: false, reason: "write_failed" };
   }
