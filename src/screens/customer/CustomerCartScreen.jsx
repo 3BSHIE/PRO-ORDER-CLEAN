@@ -549,8 +549,9 @@ function CartShell({ restaurant, table, session, qrToken, onBackToMenu, onOrderC
            was established with, not to whatever token happens to be in the
            URL right now.
 
-           A table has two entry credentials once NFC exists, so a guest who
-           entered by NFC can legitimately end up on the same table's QR URL.
+           (Written when NFC was a second credential; Phase 129 retired NFC.
+           The rule still matters: the session's token is the one the guest
+           was admitted with, which stays authoritative across a QR rotation.)
            Ownership is decided by orderBelongsToSession, which compares
            order.qrToken against session.qrToken — so taking the token from the
            URL would stamp the order with the OTHER credential and make it

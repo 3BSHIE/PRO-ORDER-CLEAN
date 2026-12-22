@@ -38,7 +38,7 @@ navigates between them.
 
 ```
 /                                                      entry guidance — scan the code on your table
-/r/:restaurantSlug/table/:qrToken                      customer welcome (QR/NFC entry)
+/r/:restaurantSlug/table/:qrToken                      customer welcome (QR entry)
 /r/:restaurantSlug/table/:qrToken/menu                 menu
 /r/:restaurantSlug/table/:qrToken/cart                 cart
 /r/:restaurantSlug/table/:qrToken/orders               my orders
@@ -104,4 +104,7 @@ work and are not implemented.
 ## Stack
 
 React 18 · Vite 5 · react-router-dom 6 · plain CSS (one stylesheet,
-`src/theme/global.css`) · lucide-react icons. No test runner is configured.
+`src/theme/global.css`) · lucide-react icons. No test framework is
+configured; plain Node regression suites live in `tests/regression/`
+(`npm run test:integrity`, `test:feedback`, `test:tables` — see
+`tests/regression/README.md`).

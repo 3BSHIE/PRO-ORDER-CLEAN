@@ -1,20 +1,29 @@
 import { useState, useEffect, useCallback } from "react";
-import { getTables, TABLE_CHANGE_EVENT } from "./tableData.js";
+import { getTables, getTablesReadState, TABLE_CHANGE_EVENT } from "./tableData.js";
+
+function snapshot(restaurantSlug) {
+  return { tables: getTables(restaurantSlug), readState: getTablesReadState(restaurantSlug) };
+}
 
 /**
  * useTableData — React hook giving any component the live tables list for
- * ONE restaurant, automatically re-rendering whenever Admin Tables & QR
- * Management writes a change (create/update/delete/regenerate token) *for
- * that same restaurant*. Mirrors useMenuData.js exactly.
+ * ONE restaurant, automatically re-rendering whenever Admin Tables & Access
+ * writes a change (create/update/delete/reorder/regenerate token) *for that
+ * same restaurant*. Mirrors useMenuData.js exactly.
+ *
+ * Phase 129 — also reports `readState`: "ok" when `tables` really is this
+ * restaurant's stored data, "unreadable" when storage could not be used and
+ * `tables` is only the display fallback. Existing consumers that read
+ * `tables` alone are unaffected.
  *
  * @param {string} restaurantSlug
- * @returns {{ tables: object[], refresh: () => void }}
+ * @returns {{ tables: object[], readState: "ok"|"unreadable", refresh: () => void }}
  */
 export function useTableData(restaurantSlug) {
-  const [tables, setTables] = useState(() => getTables(restaurantSlug));
+  const [state, setState] = useState(() => snapshot(restaurantSlug));
 
   const refresh = useCallback(() => {
-    setTables(getTables(restaurantSlug));
+    setState(snapshot(restaurantSlug));
   }, [restaurantSlug]);
 
   useEffect(() => {
@@ -31,5 +40,5 @@ export function useTableData(restaurantSlug) {
     };
   }, [refresh, restaurantSlug]);
 
-  return { tables, refresh };
+  return { tables: state.tables, readState: state.readState, refresh };
 }

@@ -24,6 +24,7 @@ npm run test:categories     # category suite only
 npm run test:availability   # availability / arrangement suite only
 npm run test:integrity      # every suite; fails if any fails
 npm run test:feedback       # Phase 128 Feedback management (read-only helpers)
+npm run test:tables         # Phase 129 Tables and QR access
 ```
 
 `test:feedback` (Phase 128, `feedback-management.harness.mjs`) is separate
@@ -36,6 +37,28 @@ by exact id AND the current restaurant (other restaurant, missing,
 ambiguous, corrupt and unreadable stores) and never exposes QR tokens,
 identity keys or session details. It runs in `Europe/London` so a DST change
 is crossed. Nothing it reads is written back.
+
+`test:tables` (Phase 129, `table-access.harness.mjs`) is also separate from
+the integrity runner. It protects `src/lib/tableData.js`:
+
+- reads never write (first-use seeding only); an empty list stays empty;
+  unreadable or malformed storage is never overwritten and refuses every
+  write;
+- `createTable`, `updateTable`, `regenerateQrToken`, `deleteTable` and
+  `reorderTables` change only their target record and only allowed fields,
+  preserve unknown fields and raw positions, report honest failure reasons
+  (including a full store), and a no-op writes nothing;
+- the next suggested table number, two-restaurant scoping, and the Staff
+  Ordering order following `sortOrder`;
+- customer access is QR-only. Retired NFC tokens (seed `table-N-nfc`,
+  generated `nfc-…`, or any stored `nfcToken`) are refused on the direct
+  link and in an existing session, including a session that held a rotated
+  NFC token. A guest seated through a QR keeps their session after the QR is
+  regenerated (Phase 93.1), but only with positive QR provenance, and a new
+  guest on the old link is refused. Unreadable storage authorises nothing.
+
+Its NFC scenarios were confirmed against the Phase 128.1 tree with `--root`:
+they fail there (NFC links and NFC sessions were accepted) and pass now.
 
 `test:integrity` runs every suite even after one fails, then prints a
 summary, so one run shows every broken check.
@@ -97,6 +120,7 @@ Expected baseline:
 | Product write isolation | 11 | 149 / 149 |
 | Category write isolation | 52 | 386 / 386 |
 | Category availability and arrangement | 39 | 356 / 356 |
+| Tables and QR access (`test:tables`) | 12 | 156 / 156 |
 
 Phase 127.0 changed one category check, transparently: `C2` asserted that a
 blank emoji defaulted to "🍽️". The owner discontinued category emoji, so

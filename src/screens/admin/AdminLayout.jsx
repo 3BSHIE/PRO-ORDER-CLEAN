@@ -337,8 +337,11 @@ export default function AdminLayout({
 
           Phase 128 — Feedback is now a grid of review cards too (three
           columns only on wide content). Same modifier, same reason; without
-          it the sidebar also jumped sideways moving between these pages. */}
-      <div className={`ad-shell ${activeKey === "menu" || activeKey === "categories" || activeKey === "feedback" ? "ad-shell--wide" : ""}`}>
+          it the sidebar also jumped sideways moving between these pages.
+
+          Phase 129 — Tables & Access joins them: its table cards reach
+          three to four columns only with the wide content width. */}
+      <div className={`ad-shell ${activeKey === "menu" || activeKey === "categories" || activeKey === "feedback" || activeKey === "tables" ? "ad-shell--wide" : ""}`}>
         <aside className="ad-sidebar">
           {/* §5 — the venue being managed, from the same live settings source
               the header used to read, so a rename still lands here with no
