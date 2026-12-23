@@ -1,4 +1,4 @@
-import { zonedToInstant, dayKeyOf, timeKeyOf } from "./reservationTime.js";
+import { zonedToInstant, dayKeyOf, timeKeyOf, isValidTimeKey } from "./reservationTime.js";
 import { LIMITS } from "./reservationStore.js";
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -99,4 +99,43 @@ export function editSessionStatus(base, { readable, live }) {
   if (!live || live.id !== base?.id) return "missing";
   if (!Number.isInteger(base?.revision) || live.revision !== base.revision) return "stale";
   return "ok";
+}
+
+/* ── Phase 129.5a — the time picker's 12-hour view of an "HH:MM" key ─────
+   The picker shows Hour (12, 1 … 11), Minute and AM / PM, but the editor
+   keeps the same 24-hour "HH:MM" draft it always had: these two functions
+   only translate between the views, exactly and without rounding. */
+
+export const MINUTE_STEP = 5;
+
+/** "19:05" → {hour:7, minute:5, period:"pm"}; "00:30" → {hour:12, minute:30, period:"am"}. null when invalid. */
+export function clockParts(timeKey) {
+  if (!isValidTimeKey(timeKey)) return null;
+  const [h, minute] = timeKey.split(":").map(Number);
+  return { hour: h % 12 === 0 ? 12 : h % 12, minute, period: h < 12 ? "am" : "pm" };
+}
+
+/** {hour:12, minute:0, period:"am"} → "00:00"; {hour:12, period:"pm"} → "12:xx". null when invalid. */
+export function timeKeyFromParts({ hour, minute, period } = {}) {
+  if (!Number.isInteger(hour) || hour < 1 || hour > 12) return null;
+  if (!Number.isInteger(minute) || minute < 0 || minute > 59) return null;
+  if (period !== "am" && period !== "pm") return null;
+  const h24 = (hour % 12) + (period === "pm" ? 12 : 0);
+  return `${String(h24).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
+}
+
+/**
+ * The minutes the picker lists: every `step` minutes, plus `selected` when it
+ * falls between the steps — an exact or older time is shown as it is, never
+ * rounded away. Ascending.
+ */
+export function minuteChoices(step = MINUTE_STEP, selected = null) {
+  const s = Number.isInteger(step) && step > 0 && step <= 30 ? step : MINUTE_STEP;
+  const out = [];
+  for (let m = 0; m < 60; m += s) out.push(m);
+  if (Number.isInteger(selected) && selected >= 0 && selected <= 59 && !out.includes(selected)) {
+    out.push(selected);
+    out.sort((a, b) => a - b);
+  }
+  return out;
 }

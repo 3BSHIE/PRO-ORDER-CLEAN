@@ -45,6 +45,8 @@ import { restaurantTimeZone, todayKey, dayBounds, formatDayKey } from "../../lib
 
 /* The technical rows pad the hour ("04:23", not "4:23"). */
 const TECH_STAMP = { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" };
+/* Phase 129.5a — save refusals that mean the on-screen table list is out of date. */
+const TABLE_REFUSALS = new Set(["unknown_tables", "ambiguous_tables", "tables_unavailable"]);
 
 /* ═══════════════════════════════════════════════════════════════════════════
    AdminTablesScreen — Phase 22, redesigned in Phase 129.
@@ -483,6 +485,10 @@ export default function AdminTablesScreen({ restaurant, session, onSignOut, onNa
     if (result.ok) {
       setRsvEditor(null);
       if (!result.unchanged) notify(t("reservations.saved", "Reservation saved"));
+    } else if (TABLE_REFUSALS.has(result.reason)) {
+      /* Phase 129.5a — storage said a selected table is gone or unclear:
+         re-read it so the open editor flags that tile (the draft is kept). */
+      refresh();
     }
     return result;
   }

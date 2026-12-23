@@ -1843,6 +1843,13 @@ export const translations = {
       editMissing: "This reservation no longer exists, so these changes can't be saved. They're still shown so you can copy them.",
       editStale: "This reservation was changed somewhere else. Your changes are kept and haven't been saved. Load the latest version to continue.",
       editTablesUnavailable: "Saved table data can't be read right now, so nothing can be saved until it can.",
+      // Phase 129.5a
+      chooseTime: "Choose time",
+      hour: "Hour",
+      minute: "Minute",
+      dayPeriod: "AM / PM",
+      everyMinute: "Every minute",
+      timeDone: "Done",
     },
   },
   ar: {
@@ -3432,6 +3439,13 @@ export const translations = {
       editMissing: "لم يعد هذا الحجز موجودًا، لذا لا يمكن حفظ هذه التغييرات. ما زالت ظاهرة لتتمكن من نسخها.",
       editStale: "تغيّر هذا الحجز من مكان آخر. تغييراتك باقية ولم تُحفظ. حمّل أحدث نسخة للمتابعة.",
       editTablesUnavailable: "تعذّرت قراءة بيانات الطاولات المحفوظة الآن، لذا لا يمكن حفظ شيء حتى تمكن قراءتها.",
+      // Phase 129.5a
+      chooseTime: "اختر الوقت",
+      hour: "الساعة",
+      minute: "الدقيقة",
+      dayPeriod: "ص / م",
+      everyMinute: "كل دقيقة",
+      timeDone: "تم",
     },
   },
 };

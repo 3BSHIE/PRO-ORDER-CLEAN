@@ -179,6 +179,27 @@ export function formatClock(ms, language, timeZone) {
   } catch { return ""; }
 }
 
+/** Phase 129.5a — "7:05 PM" / "7:05 م" for an "HH:MM" wall-clock key (no zone shift). */
+export function formatTimeKey(timeKey, language) {
+  if (!isValidTimeKey(timeKey)) return "";
+  const [h, m] = timeKey.split(":").map(Number);
+  try {
+    return new Date(Date.UTC(2000, 0, 1, h, m)).toLocaleTimeString(locale(language), { hour: "numeric", minute: "2-digit", timeZone: "UTC" });
+  } catch { return ""; }
+}
+
+/** Phase 129.5a — the language's own words for before / after noon ("AM"/"PM", "ص"/"م"). */
+export function dayPeriodNames(language) {
+  const name = (hour, fallback) => {
+    try {
+      const part = new Intl.DateTimeFormat(locale(language), { hour: "numeric", hour12: true, timeZone: "UTC" })
+        .formatToParts(new Date(Date.UTC(2000, 0, 1, hour))).find((x) => x.type === "dayPeriod");
+      return part?.value || fallback;
+    } catch { return fallback; }
+  };
+  return { am: name(7, "AM"), pm: name(19, "PM") };
+}
+
 /** "Thu, 24 Dec" / "الخميس، 24 ديسمبر" for a day key (no zone shift). */
 export function formatDayKey(dayKey, language, options = { weekday: "short", day: "numeric", month: "short" }) {
   if (!isValidDayKey(dayKey)) return "";

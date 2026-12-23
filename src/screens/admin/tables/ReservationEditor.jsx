@@ -16,6 +16,7 @@ import {
 } from "../../../lib/reservationSchedule.js";
 import { DiscardDialog } from "./TableDialogs.jsx";
 import { useReservationText } from "./ReservationParts.jsx";
+import { ReservationDateField, ReservationTimeField } from "./ReservationPickers.jsx";
 
 /* ═══════════════════════════════════════════════════════════════════════════
    ReservationEditor — Phase 129.3; full-screen workspace since 129.4;
@@ -123,6 +124,8 @@ export default function ReservationEditor({
   const [tableQuery, setTableQuery] = useState("");
   const [showDiscard, setShowDiscard] = useState(false);
   const [selOpen, setSelOpen] = useState(false);
+  /* Phase 129.5a — which in-app picker is open: "day" | "time" | null (one at a time). */
+  const [pick, setPick] = useState(null);
   const set = (patch) => setForm((f) => ({ ...f, ...patch }));
 
   useDialogFocus(true, { fallback: fallbackFocus });
@@ -489,31 +492,35 @@ export default function ReservationEditor({
                 {t("reservations.scheduleHeading", "Schedule")}
               </h4>
               <div className="rsv-ws__when">
-                <label className="field rsv-ws__f-day" htmlFor={ids.day}>
-                  <span className="field__label">{t("reservations.date", "Date")}</span>
-                  <input
+                <div className="field rsv-ws__f-day">
+                  <label className="field__label" id={`${ids.day}-label`} htmlFor={ids.day}>{t("reservations.date", "Date")}</label>
+                  <ReservationDateField
                     id={ids.day}
-                    className={`input rsv-ed__native ${timeError ? "input--error" : ""}`}
-                    type="date"
+                    labelId={`${ids.day}-label`}
+                    describedBy={`${ids.time}-msg`}
+                    invalid={!!timeError}
                     value={form.day}
-                    aria-describedby={`${ids.time}-msg`}
-                    onChange={(e) => { if (e.target.value) { set({ day: e.target.value }); clearTimeError(); } }}
+                    todayKey={today}
+                    open={pick === "day"}
+                    onOpen={() => { setSelOpen(false); setPick("day"); }}
+                    onClose={() => setPick((p) => (p === "day" ? null : p))}
+                    onChange={(day) => { set({ day }); clearTimeError(); }}
                   />
-                </label>
-                <label className="field rsv-ws__f-time" htmlFor={ids.time}>
-                  <span className="field__label">{t("reservations.reservationTime", "Reservation time")}</span>
-                  <input
+                </div>
+                <div className="field rsv-ws__f-time">
+                  <label className="field__label" id={`${ids.time}-label`} htmlFor={ids.time}>{t("reservations.reservationTime", "Reservation time")}</label>
+                  <ReservationTimeField
                     id={ids.time}
-                    className={`input rsv-ed__native ${timeError ? "input--error" : ""}`}
-                    type="time"
-                    step="300"
-                    dir="ltr"
+                    labelId={`${ids.time}-label`}
+                    describedBy={`${ids.time}-msg`}
+                    invalid={!!timeError}
                     value={form.time}
-                    aria-invalid={timeError ? true : undefined}
-                    aria-describedby={`${ids.time}-msg`}
-                    onChange={(e) => { if (e.target.value) { set({ time: e.target.value }); clearTimeError(); } }}
+                    open={pick === "time"}
+                    onOpen={() => { setSelOpen(false); setPick("time"); }}
+                    onClose={() => setPick((p) => (p === "time" ? null : p))}
+                    onChange={(time) => { set({ time }); clearTimeError(); }}
                   />
-                </label>
+                </div>
                 <div className="field rsv-ws__f-dur">
                   <span className="field__label" id={ids.dur}>{t("reservations.estDuration", "Estimated duration")}</span>
                   <div className="rsv-dur" role="radiogroup" aria-labelledby={ids.dur} aria-describedby={`${ids.time}-msg`}>

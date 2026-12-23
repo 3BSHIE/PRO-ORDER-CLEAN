@@ -16419,9 +16419,8 @@ html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !importan
   .modal--rsv-list{max-width:460px}
 }
 .rsv-ed{display:flex;flex-direction:column;gap:14px}
-.rsv-ed .input[type="number"],.rsv-ed__native{color-scheme:dark}
-:root[data-appearance="light"] .rsv-ed .input[type="number"],
-:root[data-appearance="light"] .rsv-ed__native{color-scheme:light}
+.rsv-ed .input[type="number"]{color-scheme:dark}
+:root[data-appearance="light"] .rsv-ed .input[type="number"]{color-scheme:light}
 .rsv-ed__error{display:flex;flex-direction:column;align-items:flex-start;gap:8px}
 .rsv-ed__error-text{margin:0}
 .rsv-ed__warn{
@@ -16624,9 +16623,87 @@ html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !importan
 .rsv-ws__when-msg{margin:0;min-height:1.4em;font-size:12.5px;color:var(--text-3);font-variant-numeric:tabular-nums}
 .rsv-ws__when-msg.is-error{color:var(--canceled)}
 .rsv-ws .rsv-ed__past{margin:0}
-.rsv-ws input[type="number"],.rsv-ws .rsv-ed__native{color-scheme:dark}
-:root[data-appearance="light"] .rsv-ws input[type="number"],
-:root[data-appearance="light"] .rsv-ws .rsv-ed__native{color-scheme:light}
+.rsv-ws input[type="number"]{color-scheme:dark}
+:root[data-appearance="light"] .rsv-ws input[type="number"]{color-scheme:light}
+
+/* ── Phase 129.5a — Date and Reservation time, in-app ────────────────────
+   The two fields are buttons drawn as the same .input, the value first and
+   its glyph at the logical end. Each opens a popover in the approved
+   calendar surface (.ad-cal): the date one IS PeriodCalendar, the time one
+   borrows its metrics — 252px, surface-1, strong border, --r-md, the same
+   heading size, --r-sm cells and the solid restaurant-Primary selection. */
+.rsv-pick{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;
+  cursor:pointer;text-align:start;font:inherit;color:var(--text-1);font-variant-numeric:tabular-nums}
+.rsv-pick__value{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rsv-pick__icon{flex:none;color:var(--text-3);transition:color .16s var(--ease)}
+.rsv-pick:hover .rsv-pick__icon,.rsv-pick.is-open .rsv-pick__icon{color:var(--gold-ink)}
+.rsv-pick.is-open:not(.input--error){border-color:var(--gold-line)}
+
+/* Fixed, inside the editor's dialog, placed by script; it never takes
+   layout space and scrolls itself only when neither side has room. */
+.rsv-pop{
+  position:fixed;left:0;top:0;z-index:80;overflow-y:auto;overscroll-behavior:contain;border-radius:var(--r-md);
+  scrollbar-width:thin;scrollbar-color:var(--border-strong) transparent}
+.rsv-pop .ad-cal{position:static;inset:auto}
+
+.rsv-tp{
+  width:252px;padding:10px;
+  background:var(--surface-1);border:1px solid var(--border-strong);
+  border-radius:var(--r-md);box-shadow:var(--shadow);
+  animation:calin .14s var(--ease) both}
+.rsv-tp__preview{
+  margin:0 0 8px;text-align:center;font-size:12.5px;font-weight:600;color:var(--text-1);
+  font-variant-numeric:tabular-nums}
+.rsv-tp__cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.rsv-tp__col{display:flex;flex-direction:column;min-width:0}
+/* Arabic reads "7:05 م" with the period on the left of the digits, so the
+   period column leads there; hour stays before minute (digits are LTR). */
+[dir="rtl"] .rsv-tp__col:last-child{order:-1}
+.rsv-tp__head{
+  margin-bottom:4px;text-align:center;font-size:9.5px;font-weight:600;letter-spacing:.03em;color:var(--text-3);
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rsv-tp__list{
+  position:relative;display:flex;flex-direction:column;gap:2px;height:172px;padding:2px;
+  overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;
+  border-radius:var(--r-sm);background:var(--surface-2)}
+.rsv-tp__list::-webkit-scrollbar{display:none}
+/* Hour and minute scroll like a wheel: room at both ends so the first and
+   last values can sit in the middle too. */
+.rsv-tp__list--wheel{padding-block:68px}
+.rsv-tp__list:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
+.rsv-tp__opt{
+  flex:none;display:grid;place-items:center;min-height:32px;
+  border:1px solid transparent;border-radius:var(--r-sm);cursor:pointer;
+  font-size:13px;font-weight:600;color:var(--text-2);font-variant-numeric:tabular-nums;
+  transition:background .14s var(--ease),color .14s var(--ease),border-color .14s var(--ease)}
+.rsv-tp__opt:hover{background:var(--surface-3);color:var(--text-1)}
+.rsv-tp__opt.is-on{background:var(--gold);color:var(--on-primary);border-color:var(--gold)}
+.rsv-tp__foot{display:flex;gap:6px;margin-top:8px}
+.rsv-tp__fine,.rsv-tp__done{
+  flex:1 1 0;min-height:30px;padding:0 8px;border-radius:var(--r-sm);cursor:pointer;
+  font-family:inherit;font-size:11.5px;font-weight:600;
+  transition:color .16s var(--ease),border-color .16s var(--ease),background .16s var(--ease)}
+.rsv-tp__fine{border:1px solid var(--border);background:none;color:var(--text-2)}
+.rsv-tp__fine:hover{color:var(--gold-ink);border-color:var(--gold-line)}
+.rsv-tp__fine[aria-pressed="true"]{color:var(--gold-ink);border-color:var(--gold-line);background:var(--gold-soft)}
+.rsv-tp__done{border:1px solid var(--gold);background:var(--gold);color:var(--on-primary);font-weight:700}
+.rsv-tp__fine:focus-visible,.rsv-tp__done:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+@media (pointer:coarse){
+  .rsv-pop--date .ad-cal{width:min(308px, calc(100vw - 32px))}
+  .rsv-pop--date .ad-cal__day{min-height:40px}
+  .rsv-pop--date .ad-cal__nav{width:40px;height:40px}
+  .rsv-pop--date .ad-cal__today{min-height:44px}
+  .rsv-tp{width:min(288px, calc(100vw - 32px))}
+  .rsv-tp__opt{min-height:44px}
+  .rsv-tp__list{height:196px}
+  .rsv-tp__list--wheel{padding-block:74px}
+  .rsv-tp__fine,.rsv-tp__done{min-height:44px}
+}
+@media (prefers-reduced-motion:reduce){
+  .rsv-pop .ad-cal,.rsv-tp{animation:none}
+  .rsv-tp__opt,.rsv-pick__icon{transition:none}
+}
 
 /* Guest: name and party together, phone beside them when there is room,
    notes compact. */

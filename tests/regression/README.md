@@ -119,6 +119,26 @@ new helpers in `reservationFilters.js`):
 Run against the a09ff13 sources, RS13 fails (the module and helpers do not
 exist there) while RS1–RS12 still pass 293 / 293.
 
+Phase 129.5a added scenarios RS14 and RS15:
+
+- RS14 — every booking save re-checks each selected table id against the
+  restaurant's latest stored tables, including unchanged-assignment,
+  time-only, notes-only and no-op saves. A deleted, duplicated (ambiguous)
+  or foreign-restaurant table id, or an unreadable tables store, is refused
+  with the existing reason (`unknown_tables`, `ambiguous_tables`,
+  `tables_unavailable`) and the stored reservations stay byte-identical.
+  Valid saves keep their snapshots (refreshed only on a real reassignment);
+  stale, read-only and conflict refusals, create, history and status
+  changes behave as before;
+- RS15 — the picker helpers: 12-hour clock parts ↔ the 24-hour key for all
+  1,440 minutes (12 AM, 12 PM, 11:59 PM), exact minutes kept beside the
+  five-minute steps, invalid parts refused, localized wall time and AM/PM
+  names in English and Arabic.
+
+Run against the 330d1e8 sources with the RS14 checks added, the suite
+fails 12 checks, all in RS14 (the deleted-table and unreadable-store
+saves were accepted); RS1–RS13 still pass.
+
 `test:tables` (Phase 129, `table-access.harness.mjs`) is also separate from
 the integrity runner. It protects `src/lib/tableData.js`:
 
@@ -206,7 +226,7 @@ Expected baseline:
 | Category write isolation | 52 | 386 / 386 |
 | Category availability and arrangement | 39 | 356 / 356 |
 | Tables and QR access (`test:tables`) | 13 | 169 / 169 |
-| Table reservations (`test:reservations`) | 13 | 343 / 343 |
+| Table reservations (`test:reservations`) | 15 | 389 / 389 |
 
 Phase 127.0 changed one category check, transparently: `C2` asserted that a
 blank emoji defaulted to "🍽️". The owner discontinued category emoji, so

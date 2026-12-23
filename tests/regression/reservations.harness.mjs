@@ -46,6 +46,16 @@
 //        filter count / reset view / bounded card previews (read-only),
 //        edit-session identity: unavailable / missing / stale never save,
 //        a missing record never becomes a new booking
+//   RS14 Phase 129.5a: every booking save re-checks each selected table id
+//        against the restaurant's stored tables — unchanged, time-only,
+//        notes-only and no-op saves included — refusing deleted, ambiguous,
+//        foreign or unreadable references with nothing written; valid saves
+//        keep their snapshots; reassignment, stale, read-only, conflict,
+//        history and lifecycle unchanged
+//   RS15 Phase 129.5a picker helpers: 12-hour clock parts ↔ the 24-hour
+//        key (12 AM = 00, 12 PM = 12, 11:59 PM), exact minutes kept beside
+//        the five-minute steps, invalid parts refused, localized wall-time
+//        text and AM/PM names in English and Arabic
 //
 // Usage (from the repository root):
 //   npm run test:reservations
@@ -946,6 +956,155 @@ if (SC && typeof F.previewBookings === "function") {
   reset({ rsvA: [e1] });
   const rOk = D.updateReservation(A, "e1", draft, { expectedRevision: 2, now: NOW });
   check("recovered at the same revision: a normal save, length and instants kept", rOk.ok && storedR(A)[0].revision === 3 && storedR(A)[0].endAt === e1.endAt && storedR(A)[0].guestName === "Draft Name");
+}
+
+/* ═══ RS14 — Phase 129.5a: live table references on every save ═══════════ */
+section("RS14 every booking save re-checks its tables against storage");
+{
+  /* A booking that ended at 10:00 no longer protects its table, so the table
+     can legitimately be deleted (deletion policy unchanged). Its later saves
+     must not keep pointing at a table that is gone. */
+  const ended = (over = {}) => record({ id: "z1", startAt: amman("2026-12-24", "09:00"), endAt: amman("2026-12-24", "10:00"), ...over });
+  const asStored = (r) => ({ tableIds: r.tableIds, guestName: r.guestName, partySize: r.partySize, phone: r.phone ?? "", notes: r.notes ?? "", startAt: r.startAt, endAt: r.endAt });
+  const withTables = (list) => ls.m.set(tKey(A), JSON.stringify(list));
+  const attemptUpdate = (over, rev = 1, id = "z1") => {
+    const before = dump();
+    const r = D.updateReservation(A, id, over, { expectedRevision: rev, now: NOW });
+    return { r, changed: changedKeys(before), writes: ls.writes, events: rsvEvents.length };
+  };
+  const refusedClean = (x, reason) => x.r.ok === false && x.r.reason === reason && x.changed.length === 0 && x.writes === 0 && x.events === 0;
+
+  /* — the reproduced defect: same table ids, table deleted — */
+  reset({ rsvA: [ended()] });
+  const del = T.deleteTable(A, "tbl_1", { now: NOW });
+  check("setup: the ended booking does not block deleting its table", del.ok === true, del);
+  ls.writes = 0; rsvEvents.length = 0;
+  const base = asStored(storedR(A)[0]);
+  let x = attemptUpdate({ ...base, startAt: amman("2026-12-25", "19:00"), endAt: amman("2026-12-25", "20:30") });
+  check("schedule-only move to the future on a deleted table (same ids) → unknown_tables, nothing written", refusedClean(x, "unknown_tables") && x.r.tableIds?.[0] === "tbl_1", x);
+  x = attemptUpdate({ ...base, notes: "Window seat please" });
+  check("notes-only edit on a deleted table → unknown_tables, nothing written", refusedClean(x, "unknown_tables"), x);
+  x = attemptUpdate({ ...base, guestName: "Renamed", partySize: "3" });
+  check("name / party edit on a deleted table → refused, nothing written", refusedClean(x, "unknown_tables"), x);
+  x = attemptUpdate(base);
+  check("an unchanged save with a deleted table is refused, not reported as saved", refusedClean(x, "unknown_tables") && !x.r.unchanged, x);
+  check("…the booking record stays byte-identical (history kept, nothing repaired)", JSON.stringify(storedR(A)[0]) === JSON.stringify(ended()));
+
+  /* multi-table: one of two tables deleted */
+  reset({ rsvA: [ended({ tableIds: ["tbl_2", "tbl_1"], tableSnapshots: [{ id: "tbl_2", tableNumber: 2, displayName: "Window" }, { id: "tbl_1", tableNumber: 1, displayName: "Table 1" }] })] });
+  T.deleteTable(A, "tbl_1", { now: NOW }); ls.writes = 0; rsvEvents.length = 0;
+  x = attemptUpdate({ ...asStored(storedR(A)[0]), notes: "n" });
+  check("multi-table booking with one deleted table → unknown_tables naming only that table", refusedClean(x, "unknown_tables") && JSON.stringify(x.r.tableIds) === '["tbl_1"]', x);
+
+  /* ambiguous: two stored records claim the same id */
+  reset({ rsvA: [ended({ tableIds: ["tbl_2"], tableSnapshots: [{ id: "tbl_2", tableNumber: 2, displayName: "Window" }] })] });
+  withTables([...tablesFor(A), { ...tablesFor(A)[1], tableNumber: 22, qrToken: "tbl-rsvadup2" }]); ls.writes = 0;
+  const b2 = asStored(storedR(A)[0]);
+  x = attemptUpdate({ ...b2, notes: "n" });
+  check("an ambiguous table id → ambiguous_tables, nothing written", refusedClean(x, "ambiguous_tables"), x);
+  x = attemptUpdate(b2);
+  check("…also on an unchanged save", refusedClean(x, "ambiguous_tables"), x);
+
+  /* foreign: a record in this key that belongs to another restaurant */
+  reset({ rsvA: [ended({ tableIds: ["tbl_x"], tableSnapshots: [{ id: "tbl_x", tableNumber: 9, displayName: "Elsewhere" }] })] });
+  withTables([...tablesFor(A), { ...tablesFor(B)[0], id: "tbl_x", tableNumber: 9, qrToken: "tbl-rsvbforeign", restaurantSlug: B }]); ls.writes = 0;
+  x = attemptUpdate({ ...asStored(storedR(A)[0]), notes: "n" });
+  check("a table that belongs to another restaurant → unknown_tables, nothing written", refusedClean(x, "unknown_tables"), x);
+
+  /* unreadable table storage */
+  reset({ rsvA: [record({ id: "z1" })] });
+  ls.m.set(tKey(A), '[{"broken":'); ls.writes = 0;
+  const b3 = asStored(storedR(A)[0]);
+  x = attemptUpdate({ ...b3, notes: "n" });
+  check("unreadable table storage → tables_unavailable on a notes-only edit, nothing written", refusedClean(x, "tables_unavailable") && ls.getItem(tKey(A)) === '[{"broken":', x);
+  x = attemptUpdate(b3);
+  check("…and on an unchanged save", refusedClean(x, "tables_unavailable"), x);
+  x = attemptUpdate({ ...b3, startAt: amman("2026-12-24", "20:00"), endAt: amman("2026-12-24", "21:30") });
+  check("…and on a time-only change", refusedClean(x, "tables_unavailable"), x);
+
+  /* — valid references keep working exactly as before — */
+  reset({ rsvA: [record({ id: "z1", tableSnapshots: [{ id: "tbl_1", tableNumber: 1, displayName: "Old Name" }] })] });
+  const renamed = tablesFor(A).map((t) => (t.id === "tbl_1" ? { ...t, displayName: "Renamed Live" } : t));
+  withTables(renamed); ls.writes = 0;
+  const b4 = asStored(storedR(A)[0]);
+  x = attemptUpdate(b4);
+  check("a valid unchanged save → ok, unchanged, nothing written", x.r.ok === true && x.r.unchanged === true && x.changed.length === 0 && x.writes === 0, x);
+  x = attemptUpdate({ ...b4, notes: "Birthday" });
+  let z = storedR(A)[0];
+  check("a valid same-table notes edit saves", x.r.ok === true && z.notes === "Birthday" && z.revision === 2, x.r);
+  check("…without refreshing the table snapshot (still the name it was booked under)", JSON.stringify(z.tableSnapshots) === '[{"id":"tbl_1","tableNumber":1,"displayName":"Old Name"}]', z.tableSnapshots);
+  x = attemptUpdate({ ...b4, notes: "Birthday", startAt: amman("2026-12-24", "20:00"), endAt: amman("2026-12-24", "21:15") }, 2);
+  z = storedR(A)[0];
+  check("a valid same-table schedule edit saves with exact instants, snapshot unchanged",
+    x.r.ok === true && z.startAt === amman("2026-12-24", "20:00") && z.endAt === amman("2026-12-24", "21:15") && z.tableSnapshots[0].displayName === "Old Name", z);
+
+  /* explicit reassignment off a deleted table is the way forward */
+  reset({ rsvA: [ended()] });
+  T.deleteTable(A, "tbl_1", { now: NOW });
+  x = attemptUpdate({ ...asStored(storedR(A)[0]), tableIds: ["tbl_4"], startAt: amman("2026-12-25", "19:00"), endAt: amman("2026-12-25", "20:30") });
+  z = storedR(A)[0];
+  check("explicitly moving the booking to an existing table saves and snapshots that table",
+    x.r.ok === true && JSON.stringify(z.tableIds) === '["tbl_4"]' && z.tableSnapshots[0].displayName === "شرفة" && z.revision === 2, z);
+
+  /* earlier refusals keep their precedence and meaning */
+  reset({ rsvA: [ended({ revision: 4 })] });
+  T.deleteTable(A, "tbl_1", { now: NOW }); ls.writes = 0;
+  x = attemptUpdate({ ...asStored(storedR(A)[0]), notes: "n" }, 3);
+  check("an old revision is still reported as stale first", refusedClean(x, "stale") && x.r.current?.revision === 4, x.r.reason);
+  reset({ rsvA: [ended({ status: "completed" })] });
+  T.deleteTable(A, "tbl_1", { now: NOW }); ls.writes = 0;
+  x = attemptUpdate({ ...asStored(storedR(A)[0]), notes: "n" });
+  check("a closed booking on a deleted table is still read_only", refusedClean(x, "read_only"), x.r.reason);
+  reset({ rsvA: [record({ id: "z1" }), record({ id: "z2", tableIds: ["tbl_2"], startAt: amman("2026-12-24", "21:00"), endAt: amman("2026-12-24", "22:00"), tableSnapshots: [{ id: "tbl_2", tableNumber: 2, displayName: "Window" }] })] });
+  x = attemptUpdate({ ...asStored(storedR(A)[0]), tableIds: ["tbl_1", "tbl_2"], endAt: amman("2026-12-24", "21:30") });
+  check("valid tables that clash are still refused as conflict, nothing written", refusedClean(x, "conflict"), x.r.reason);
+  reset({ rsvA: [] });
+  const cr = D.createReservation(A, input({ tableIds: ["tbl_9"] }), { now: NOW });
+  check("create still refuses an unknown table", cr.reason === "unknown_tables");
+
+  /* history and lifecycle never consult live tables */
+  reset({ rsvA: [ended()] });
+  T.deleteTable(A, "tbl_1", { now: NOW });
+  const hist = ST.readReservationsStored(A);
+  check("a booking on a deleted table is still readable history", hist.state === "ok" && hist.list[0].tableSnapshots[0].displayName === "Table 1", hist.state);
+  const nos = D.changeReservationStatus(A, "z1", "noShow", { expectedRevision: 1, now: NOW, timeZone: TZ });
+  check("its status can still be resolved (no-show) — the guard is for booking saves only", nos.ok === true && storedR(A)[0].status === "noShow", nos);
+}
+
+section("RS15 picker helpers: clock parts, exact minutes, localized time");
+{
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  check("MINUTE_STEP is five", SC.MINUTE_STEP === 5);
+  check("00:00 is 12 AM", same(SC.clockParts("00:00"), { hour: 12, minute: 0, period: "am" }));
+  check("12:00 is 12 PM", same(SC.clockParts("12:00"), { hour: 12, minute: 0, period: "pm" }));
+  check("19:05 is 7:05 PM", same(SC.clockParts("19:05"), { hour: 7, minute: 5, period: "pm" }));
+  check("23:59 is 11:59 PM", same(SC.clockParts("23:59"), { hour: 11, minute: 59, period: "pm" }));
+  check("an invalid key has no parts", SC.clockParts("24:00") == null && SC.clockParts("7:5") == null && SC.clockParts(null) == null);
+  check("12 AM back to 00:00", SC.timeKeyFromParts({ hour: 12, minute: 0, period: "am" }) === "00:00");
+  check("12:07 PM back to 12:07", SC.timeKeyFromParts({ hour: 12, minute: 7, period: "pm" }) === "12:07");
+  check("1:30 AM back to 01:30", SC.timeKeyFromParts({ hour: 1, minute: 30, period: "am" }) === "01:30");
+  check("11:59 PM back to 23:59", SC.timeKeyFromParts({ hour: 11, minute: 59, period: "pm" }) === "23:59");
+  check("out-of-range parts are refused, not clamped",
+    [{ hour: 0, minute: 0, period: "am" }, { hour: 13, minute: 0, period: "pm" }, { hour: 5, minute: 60, period: "am" }, { hour: 5, minute: 0, period: "xx" }, { hour: 5.5, minute: 0, period: "am" }]
+      .every((x) => SC.timeKeyFromParts(x) === null));
+  let round = true;
+  for (let h = 0; h < 24; h++) for (let m = 0; m < 60; m++) {
+    const k = `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+    if (SC.timeKeyFromParts(SC.clockParts(k)) !== k) round = false;
+  }
+  check("every minute of the day round-trips exactly (1,440 keys)", round);
+  check("five-minute choices", same(SC.minuteChoices(5), [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55]));
+  check("an exact minute is kept in order, never rounded", same(SC.minuteChoices(5, 7).slice(0, 4), [0, 5, 7, 10]) && SC.minuteChoices(5, 7).length === 13);
+  check("a minute already on the step is not doubled", SC.minuteChoices(5, 30).length === 12);
+  check("one-minute choices cover 0–59", SC.minuteChoices(1).length === 60 && SC.minuteChoices(1, 7).length === 60);
+  check("English wall time", TM.formatTimeKey("19:05", "en") === "7:05 PM" && TM.formatTimeKey("00:00", "en") === "12:00 AM", TM.formatTimeKey("19:05", "en"));
+  const ar = TM.formatTimeKey("19:05", "ar");
+  check("Arabic wall time uses the Arabic evening mark", /7:05/.test(ar) && ar.includes("م"), ar);
+  check("wall time ignores the host zone (no shift)", TM.formatTimeKey("23:30", "en") === "11:30 PM");
+  check("an invalid key formats to empty text", TM.formatTimeKey("25:00", "en") === "");
+  const en = TM.dayPeriodNames("en"), arp = TM.dayPeriodNames("ar");
+  check("English AM / PM names", en.am === "AM" && en.pm === "PM", en);
+  check("Arabic AM / PM names", arp.am === "ص" && arp.pm === "م", arp);
 }
 
 if (outcomesFile) fs.writeFileSync(path.resolve(outcomesFile), JSON.stringify(outcomes, null, 2));

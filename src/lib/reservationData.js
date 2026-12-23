@@ -268,9 +268,10 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 /**
  * Edit an OPEN (confirmed or arrived) reservation. Identity, restaurant and
- * status cannot be patched here. All fields are re-validated; tables and
- * conflicts are re-checked whenever tables or times change. A no-op writes
- * nothing.
+ * status cannot be patched here. All fields are re-validated; the selected
+ * tables are re-resolved against stored tables on every save (Phase 129.5a)
+ * and conflicts are re-checked whenever tables or times change. A valid
+ * no-op writes nothing.
  *
  * @param {{expectedRevision:number, now?: number}} options
  */
@@ -289,6 +290,16 @@ export function updateReservation(restaurantSlug, reservationId, input, { expect
   if (!v.ok) return { ok: false, reason: "invalid", errors: v.errors };
   const value = v.value;
 
+  /* Phase 129.5a — every save re-checks every selected table against the
+     restaurant's stored tables, even when the ids are the same as before: a
+     table can be deleted once the booking stops protecting it (its interval
+     ended), and the editor's list may be older than storage. Deleted,
+     ambiguous, foreign or unreadable references are refused before anything
+     else is decided — an unchanged save included — so nothing is written and
+     nothing is repaired. Snapshots still change only when the tables do. */
+  const tables = resolveTables(restaurantSlug, value.tableIds);
+  if (tables.reason) return { ok: false, reason: tables.reason, tableIds: tables.tableIds };
+
   const tablesChanged = !same(value.tableIds, current.tableIds);
   const timesChanged = value.startAt !== current.startAt || value.endAt !== current.endAt;
   const changed = EDITABLE.some((k) => !same(value[k], current[k] ?? (k === "phone" || k === "notes" ? "" : undefined)));
@@ -300,11 +311,7 @@ export function updateReservation(restaurantSlug, reservationId, input, { expect
   }
 
   let snapshots = Array.isArray(current.tableSnapshots) ? current.tableSnapshots : [];
-  if (tablesChanged) {
-    const tables = resolveTables(restaurantSlug, value.tableIds);
-    if (tables.reason) return { ok: false, reason: tables.reason, tableIds: tables.tableIds };
-    snapshots = tables.tables.map(snapshotOf);
-  }
+  if (tablesChanged) snapshots = tables.tables.map(snapshotOf);
   if (tablesChanged || timesChanged) {
     const conflicts = findConflicts(list, { ...value, excludeId: current.id });
     if (conflicts.length) return { ok: false, reason: "conflict", conflicts };
