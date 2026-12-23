@@ -204,3 +204,55 @@ export function tableAvailability(list, tableIds, { startMs, endMs, excludeId, r
   }
   return out;
 }
+
+/* ── Phase 129.5 ─────────────────────────────────────────────────────── */
+
+/** How many booking previews a card shows before "+N more". */
+export const CARD_PREVIEW_LIMIT = 2;
+
+/**
+ * The bookings a card previews, bounded. Same rules as Phase 129.4, with
+ * the bound made exact: at most `limit` previews (two sit side by side on a
+ * wide card), the rest behind "+N more" — EXCEPT guest-search matches,
+ * which are never hidden. Order is chronological; a narrowing booking
+ * filter's matches lead; an unfiltered day that must truncate starts at the
+ * first booking still open so a finished lunch never hides who is seated.
+ *
+ * @returns {{shown:object[], hidden:number, isMatch:(r:object)=>boolean}}
+ */
+export function previewBookings(bookings, { filter = "all", ctx, guestHits = null, limit = CARD_PREVIEW_LIMIT } = {}) {
+  const list = bookings || [];
+  const narrowing = filter !== "all" && filter !== "free";
+  const hitIds = guestHits && guestHits.length ? new Set(guestHits.map((r) => r.id)) : null;
+  const matches = (r) => reservationMatchesFilter(r, filter, ctx);
+  const isMatch = (r) => (hitIds ? hitIds.has(r.id) : narrowing && matches(r));
+  let shown;
+  if (hitIds) {
+    const hits = list.filter((r) => hitIds.has(r.id));
+    const rest = list.filter((r) => !hitIds.has(r.id));
+    shown = [...hits, ...rest.slice(0, Math.max(0, limit - hits.length))];
+  } else {
+    const ordered = narrowing ? [...list.filter(matches), ...list.filter((r) => !matches(r))] : list;
+    shown = ordered;
+    if (ordered.length > limit) {
+      let from = narrowing ? 0 : ordered.findIndex((r) => r.status === S.CONFIRMED || r.status === S.ARRIVED);
+      if (from < 0) from = ordered.length - limit;
+      from = Math.min(from, ordered.length - limit);
+      shown = ordered.slice(from, from + limit);
+    }
+  }
+  return { shown, hidden: list.length - shown.length, isMatch };
+}
+
+/** The page view a "Reset view" returns to: no search, all tables, today. */
+export const DEFAULT_TABLE_VIEW = Object.freeze({ query: "", status: "all", booking: DEFAULT_RESERVATION_FILTER, day: null });
+
+/** Filters inside the filter popover that narrow the list (the badge count). */
+export function activeFilterCount({ status = "all", booking = DEFAULT_RESERVATION_FILTER } = {}) {
+  return (status !== "all" ? 1 : 0) + (booking !== DEFAULT_RESERVATION_FILTER ? 1 : 0);
+}
+
+/** Whether anything differs from DEFAULT_TABLE_VIEW (Reset has work to do). */
+export function isDefaultTableView({ query = "", status = "all", booking = DEFAULT_RESERVATION_FILTER, day = null } = {}) {
+  return String(query).trim() === "" && status === "all" && booking === DEFAULT_RESERVATION_FILTER && day === null;
+}

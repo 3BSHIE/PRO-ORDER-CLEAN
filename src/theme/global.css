@@ -16034,17 +16034,6 @@ html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !importan
 /* The shared Menu search field, sized for a toolbar: it keeps 260px and
    wraps the status switch underneath before it would squeeze. */
 .tb-search{margin-bottom:0;flex:1 1 260px;max-width:460px;min-width:0}
-.tb-seg{
-  display:inline-flex;flex:none;gap:2px;padding:3px;border-radius:999px;
-  background:var(--surface-2);border:1px solid var(--border)}
-.tb-seg__opt{
-  min-height:34px;padding:0 14px;border:0;border-radius:999px;cursor:pointer;
-  background:transparent;color:var(--text-2);
-  font-family:var(--font-body);font-size:13px;font-weight:600;white-space:nowrap;
-  transition:background-color .15s var(--ease),color .15s var(--ease)}
-.tb-seg__opt:hover{color:var(--text-1)}
-.tb-seg__opt--on{background:var(--gold-soft);color:var(--gold-ink);box-shadow:inset 0 0 0 1px var(--gold-line)}
-.tb-seg__opt:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
 
 .tb-meta{
   display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;
@@ -16192,7 +16181,6 @@ html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !importan
 }
 /* Touch: every control on the card reaches 44px. */
 @media (pointer:coarse){
-  .tb-seg__opt{min-height:40px}
   .tb-card__handle{height:44px;width:44px;margin-inline-start:-4px}
   .tb-status{min-height:44px}
   .tb-card__manage{min-height:44px}
@@ -16346,72 +16334,8 @@ html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !importan
    the gold accent for the selected state. Booking phases carry a text label
    and an inline-start rule — colour repeats the label, never replaces it. */
 
-.tb-head__actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px;flex:none}
+.tb-head__actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px;flex:none;max-width:100%}
 
-/* ── Toolbar: day and bookings ────────────────────────────────────────── */
-.tb-toolbar__rsv{display:flex;flex-wrap:wrap;align-items:center;gap:10px;min-width:0}
-.tb-date{
-  display:inline-flex;align-items:center;gap:2px;flex:none;padding:3px;border-radius:999px;
-  background:var(--surface-2);border:1px solid var(--border)}
-.tb-date__step{
-  width:34px;height:34px;display:inline-grid;place-items:center;flex:none;
-  border:0;border-radius:999px;cursor:pointer;background:transparent;color:var(--text-2);
-  transition:background-color .15s var(--ease),color .15s var(--ease)}
-.tb-date__step:hover{background:var(--surface-1);color:var(--text-1)}
-.tb-date__step:focus-visible,.tb-date__today:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
-.tb-date__pick{
-  position:relative;display:inline-flex;align-items:center;gap:7px;min-height:34px;
-  padding-inline:10px 12px;border-radius:999px;cursor:pointer;color:var(--text-1);
-  font-family:var(--font-body);font-size:13px;font-weight:600;white-space:nowrap}
-.tb-date__pick:hover{background:var(--surface-1)}
-.tb-date__pick:focus-within{outline:2px solid var(--gold);outline-offset:1px}
-.tb-date__pick.is-set{background:var(--gold-soft);color:var(--gold-ink);box-shadow:inset 0 0 0 1px var(--gold-line)}
-.tb-date__icon{flex:none;color:var(--text-3)}
-.tb-date__pick.is-set .tb-date__icon{color:var(--gold-ink)}
-.tb-date__value{display:inline-flex;align-items:baseline;gap:6px}
-.tb-date__rel{color:var(--gold-ink);font-weight:700}
-.tb-date__input{
-  position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;
-  border:0;margin:0;padding:0;font-size:16px;color-scheme:dark}
-:root[data-appearance="light"] .tb-date__input{color-scheme:light}
-.tb-date__today{
-  min-height:34px;padding:0 12px;border:0;border-radius:999px;cursor:pointer;
-  background:transparent;color:var(--text-2);
-  font-family:var(--font-body);font-size:13px;font-weight:600;white-space:nowrap;
-  transition:background-color .15s var(--ease),color .15s var(--ease)}
-.tb-date__today:hover:not(:disabled){color:var(--text-1);background:var(--surface-1)}
-.tb-date__today:disabled{cursor:default;color:var(--text-3)}
-
-/* The booking filter: a labelled pill over a native select (same as Feedback). */
-.tb-pick{
-  position:relative;display:inline-flex;align-items:center;gap:7px;min-width:0;max-width:100%;
-  height:42px;padding-inline:12px 32px;border-radius:999px;cursor:pointer;
-  background:var(--surface-2);border:1px solid var(--border);
-  font-family:var(--font-body);white-space:nowrap;
-  transition:border-color .15s var(--ease),background-color .15s var(--ease)}
-.tb-pick:hover{border-color:var(--border-strong)}
-.tb-pick__icon{flex:none;color:var(--text-3)}
-.tb-pick__label{font-size:12.5px;color:var(--text-2)}
-.tb-pick__value{font-size:13px;font-weight:600;color:var(--text-1);min-width:0;overflow:hidden;text-overflow:ellipsis}
-.tb-pick__chev{position:absolute;inset-inline-end:12px;top:50%;transform:translateY(-50%);color:var(--text-3);pointer-events:none}
-.tb-pick__select{
-  position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;
-  border:0;margin:0;font-size:16px;appearance:none}
-.tb-pick__select option,.tb-pick__select optgroup{background:var(--surface-1);color:var(--text-1)}
-.tb-pick:focus-within{outline:2px solid var(--gold);outline-offset:2px}
-.tb-pick.is-set{border-color:var(--gold-line);background:var(--gold-soft)}
-.tb-pick.is-set .tb-pick__value,.tb-pick.is-set .tb-pick__icon,.tb-pick.is-set .tb-pick__chev{color:var(--gold-ink)}
-.tb-pick.is-disabled{opacity:.5;cursor:not-allowed}
-.tb-pick.is-disabled .tb-pick__select{cursor:not-allowed}
-
-.tb-reset{
-  min-height:34px;display:inline-flex;align-items:center;gap:6px;flex:none;
-  padding-inline:12px;border-radius:999px;cursor:pointer;white-space:nowrap;
-  background:transparent;border:1px solid transparent;color:var(--text-2);
-  font-family:var(--font-body);font-size:13px;font-weight:600;
-  transition:color .15s var(--ease),border-color .15s var(--ease)}
-.tb-reset:hover{color:var(--text-1);border-color:var(--border)}
-.tb-reset:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .tb-meta__rsv{margin:0;font-size:12.5px;color:var(--text-2);margin-inline-end:auto}
 .tb-meta .tb-count + .tb-meta__rsv{margin-inline-start:0}
 
@@ -16463,15 +16387,10 @@ html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !importan
 .tb-bk:hover{background:color-mix(in srgb,var(--surface-2) 70%,var(--text-1) 6%);border-color:var(--border-strong);border-inline-start-color:var(--tone)}
 .tb-bk:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .tb-bk.is-match{box-shadow:inset 0 0 0 1px var(--gold-line)}
-.tb-bk__line{display:flex;align-items:baseline;gap:8px;min-width:0}
 .tb-bk__state{flex:none;font-size:11.5px;font-weight:700;color:var(--tone)}
-/* A time is never truncated: a long range (one that crosses midnight)
-   wraps under the state label instead. */
-.tb-bk__line:first-child{flex-wrap:wrap;row-gap:0}
 .tb-bk__time{
   min-width:0;font-size:12.5px;font-weight:600;color:var(--text-1);
   font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-.tb-bk__line--sub{align-items:center}
 .tb-bk__guest{
   flex:0 1 auto;min-width:0;font-size:13px;color:var(--text-2);
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -16516,25 +16435,6 @@ html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !importan
 .rsv-ed__tables{margin:0;padding:0;border:0;min-width:0;display:flex;flex-direction:column;gap:8px}
 .rsv-ed__tables > legend{padding:0;margin-bottom:2px}
 .rsv-ed__hint{margin:0;font-size:12px;line-height:1.45;color:var(--text-3)}
-.rsv-ed__chips{display:flex;flex-wrap:wrap;gap:6px;margin:0;padding:0;list-style:none}
-.rsv-tchip{
-  display:inline-flex;align-items:center;gap:6px;min-height:28px;padding:0 10px;border-radius:999px;
-  background:var(--gold-soft);border:1px solid var(--gold-line);color:var(--gold-ink);
-  font-family:var(--font-body);font-size:12.5px;font-weight:600;white-space:nowrap}
-.rsv-tchip--btn{cursor:pointer}
-.rsv-tchip--btn:hover{border-color:var(--gold)}
-.rsv-tchip--btn:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
-.rsv-tchip--gone{background:transparent;border-style:dashed;border-color:var(--border-strong);color:var(--text-2)}
-.rsv-tchip--conflict{border-color:var(--canceled)}
-.rsv-tchip__tag{font-size:11px;font-weight:600;color:var(--text-3)}
-.rsv-ed__tsearch{
-  display:flex;align-items:center;gap:8px;height:40px;padding-inline:12px;border-radius:999px;
-  background:var(--surface-2);border:1px solid var(--border);color:var(--text-3)}
-.rsv-ed__tsearch:focus-within{outline:2px solid var(--gold);outline-offset:2px}
-.rsv-ed__tsearch-input{
-  flex:1 1 auto;min-width:0;height:100%;border:0;outline:0;background:transparent;
-  color:var(--text-1);font-family:var(--font-body);font-size:14px}
-.rsv-ed__tsearch-input::-webkit-search-cancel-button{display:none}
 .rsv-ed__tlist{
   display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px;
   max-height:204px;overflow:auto;overscroll-behavior:contain;padding:6px;
@@ -16576,14 +16476,6 @@ html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !importan
 .rsv-ed__duration{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;margin-top:-4px}
 .rsv-ed__duration-label{font-size:13px;color:var(--text-2)}
 .rsv-ed__duration-label strong{color:var(--text-1);font-weight:700}
-.rsv-ed__presets{display:inline-flex;flex-wrap:wrap;gap:2px;padding:3px;border-radius:999px;background:var(--surface-2);border:1px solid var(--border)}
-.rsv-ed__preset{
-  min-height:30px;padding:0 11px;border:0;border-radius:999px;cursor:pointer;
-  background:transparent;color:var(--text-2);font-family:var(--font-body);font-size:12.5px;font-weight:600;white-space:nowrap;
-  transition:background-color .15s var(--ease),color .15s var(--ease)}
-.rsv-ed__preset:hover{color:var(--text-1)}
-.rsv-ed__preset.is-on{background:var(--gold-soft);color:var(--gold-ink);box-shadow:inset 0 0 0 1px var(--gold-line)}
-.rsv-ed__preset:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
 .rsv-ed__when-msg{margin:-6px 0 0;min-height:1.4em;font-size:12.5px;color:var(--text-3);font-variant-numeric:tabular-nums}
 .rsv-ed__when-msg.is-error{color:var(--canceled)}
 .rsv-ed__past{
@@ -16595,18 +16487,12 @@ html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !importan
 
 /* ── Reservation detail ───────────────────────────────────────────────── */
 .rsv-detail{display:flex;flex-direction:column;gap:16px}
-.rsv-detail__head{display:flex;flex-direction:column;align-items:flex-start;gap:6px}
 .rsv-phase{
   display:inline-flex;align-items:center;min-height:24px;padding:0 10px;border-radius:999px;
   font-size:12px;font-weight:700;color:var(--tone);background:var(--tone-soft);
   border:1px solid color-mix(in srgb,var(--tone) 35%,transparent)}
 .rsv-detail__guest{margin:0;font-family:var(--font-display);font-size:21px;font-weight:700;line-height:1.25;color:var(--text-1);overflow-wrap:anywhere}
 .rsv-detail__party{display:inline-flex;align-items:center;gap:6px;margin:0;font-size:13.5px;color:var(--text-2)}
-.rsv-detail__facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 18px;margin:0}
-.rsv-detail__fact{min-width:0}
-.rsv-detail__fact:first-child,.rsv-detail__fact--wide{grid-column:1 / -1}
-.rsv-detail__fact dt{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--text-3)}
-.rsv-detail__fact dd{margin:3px 0 0;font-size:14px;line-height:1.45;color:var(--text-1);font-variant-numeric:tabular-nums}
 .rsv-detail__tables{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 0;padding:0;list-style:none}
 .rsv-detail__phone{unicode-bidi:isolate;text-align:left}
 [dir="rtl"] .rsv-detail__phone{text-align:right}
@@ -16631,18 +16517,15 @@ html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !importan
 /* Touch: every reservation control reaches 44px (the date steps and the
    Today button match the 40px segmented switch beside them). */
 @media (pointer:coarse){
-  .tb-date__step{width:40px;height:40px}
-  .tb-date__pick,.tb-date__today{min-height:40px}
-  .tb-pick{height:46px}
-  .tb-reset,.tb-bk-more,.rsv-ed__preset,.rsv-tchip--btn{min-height:44px}
+  .tb-bk-more{min-height:44px}
   .rsv-detail__actions .btn{min-height:44px}
 }
 @media (prefers-reduced-motion:reduce){
-  .tb-date__step,.tb-date__today,.tb-pick,.tb-reset,.tb-bk,.rsv-trow,.rsv-ed__preset{transition:none}
+  .tb-bk,.rsv-trow{transition:none}
 }
 
 @media (prefers-reduced-motion:reduce){
-  .tb-card,.tb-card__handle,.tb-card__manage,.tb-seg__opt,
+  .tb-card,.tb-card__handle,.tb-card__manage,
   .tb-status,.tb-status__track,.tb-status__thumb,
   .tb-switch__track,.tb-switch__thumb{transition:none}
 }
@@ -16678,102 +16561,170 @@ html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !importan
   .modal--rsv-ws .modal__foot .btn{flex:1 1 0;min-width:0}
 }
 
-/* Body: schedule → tables → guest. One column until there is room for two
-   regions; then booking information holds the start side and the table
-   picker the end side, both from the top. */
+/* Phase 129.5 — body. Booking information (Schedule, then Guest directly
+   under it) and the table picker. Narrow or short screens: ONE column in
+   the order schedule → tables → guest, and the body is the only scroller.
+   Wide and tall enough: two panes that fill the body — information at its
+   natural height (scrolling on its own only if it ever must), and the
+   picker whose head stays put while only its tile grid scrolls. */
 .rsv-ws{display:grid;gap:18px;grid-template-columns:minmax(0,1fr);align-content:start}
-.rsv-ws__banner{grid-column:1 / -1}
-.rsv-ws__sec{min-width:0;display:flex;flex-direction:column;gap:12px}
-.rsv-ws__title{display:flex;align-items:center;gap:8px;margin:0;min-height:32px}
+.rsv-ws__banner{grid-column:1 / -1;order:0;display:flex;flex-direction:column;gap:8px}
+.rsv-ws__session{flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 14px}
+.rsv-ws__session .rsv-ed__error-text{flex:1 1 280px}
+.rsv-ws__info{display:contents}
+.rsv-ws__sched{order:1}
+.rsv-ws__tables{order:2}
+.rsv-ws__guest{order:3}
+.rsv-ws__sec{min-width:0;display:flex;flex-direction:column;gap:10px}
+.rsv-ws__title{display:flex;align-items:center;gap:8px;margin:0;min-height:28px}
 .rsv-ws__title svg{flex:none;color:var(--gold-ink)}
 .rsv-ws__sched,.rsv-ws__tables{padding-bottom:18px;border-bottom:1px solid var(--border)}
 @media (min-width:1024px){
   .rsv-ws{
-    grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);column-gap:28px;row-gap:22px;
-    grid-template-areas:"banner banner" "sched tables" "guest tables"}
+    grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:28px;row-gap:16px;
+    grid-template-areas:"banner banner" "info tables"}
   .rsv-ws__banner{grid-area:banner}
-  .rsv-ws__sched{grid-area:sched}
-  .rsv-ws__guest{grid-area:guest}
+  .rsv-ws__info{grid-area:info;display:flex;flex-direction:column;gap:18px;min-width:0;align-self:start}
   .rsv-ws__tables{
-    grid-area:tables;align-self:start;padding-block:0;padding-inline:28px 0;border:0;border-inline-start:1px solid var(--border);
-    margin-inline-start:-1px}
+    grid-area:tables;align-self:start;padding-block:0;padding-inline:28px 0;border:0;
+    border-inline-start:1px solid var(--border);margin-inline-start:-1px}
+}
+@media (min-width:1024px) and (min-height:560px){
+  .modal--rsv-ws .modal__body{overflow:hidden;display:flex;flex-direction:column;padding-bottom:4px}
+  .rsv-ws{flex:1 1 auto;min-height:0;grid-template-rows:auto minmax(0,1fr)}
+  .rsv-ws__info{max-height:100%;overflow-y:auto;overscroll-behavior:contain;padding:2px;margin:-2px}
+  .rsv-ws__tables{align-self:stretch;min-height:0;display:flex;flex-direction:column}
+  .rsv-ws__tables .rsv-ws__grid{flex:1 1 auto;min-height:0;max-height:none;overflow-y:auto;overscroll-behavior:contain}
 }
 
-/* Schedule */
-.rsv-ws__when{display:grid;gap:12px;grid-template-columns:repeat(2,minmax(0,1fr))}
-.rsv-ws__f-day{grid-column:1 / -1}
-@container rsvws (min-width:520px){
-  .rsv-ws__when{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr)}
-  .rsv-ws__f-day{grid-column:auto}
-}
+/* Schedule: Date · Reservation time · Estimated duration — one row when
+   the information pane is wide enough, else date + time over duration. */
 .rsv-ws__sched{container:rsvws / inline-size}
-.rsv-ws__dur{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px 16px}
-.rsv-ws__dur-field{flex:0 1 170px;min-width:130px}
-.rsv-ws__presets-wrap{display:flex;flex-direction:column;gap:6px;min-width:0}
-.rsv-ws__presets-wrap .rsv-ed__presets{align-self:flex-start}
-.rsv-ws__when-msg{margin:0}
+.rsv-ws__when{display:grid;gap:10px 12px;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);align-items:stretch}
+.rsv-ws__when > .field{margin:0}
+.rsv-ws__f-dur{grid-column:1 / -1;min-width:0;display:flex;flex-direction:column}
+.rsv-ws__f-dur > .rsv-dur{flex:1 1 auto}
+@container rsvws (min-width:540px){
+  .rsv-ws__when{grid-template-columns:minmax(128px,1.15fr) minmax(104px,.85fr) auto}
+  .rsv-ws__f-dur{grid-column:auto}
+}
+.rsv-dur{
+  display:flex;gap:2px;padding:3px;min-height:44px;border-radius:var(--r-sm);
+  background:var(--surface-2);border:1px solid var(--border)}
+.rsv-dur__opt{
+  position:relative;flex:1 1 auto;display:grid;place-items:center;min-height:36px;padding:0 11px;
+  border-radius:calc(var(--r-sm) - 3px);cursor:pointer;white-space:nowrap;
+  font-size:13px;font-weight:600;color:var(--text-2);font-variant-numeric:tabular-nums;
+  transition:background-color .15s var(--ease),color .15s var(--ease)}
+.rsv-dur__opt input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.rsv-dur__opt:hover{color:var(--text-1)}
+.rsv-dur__opt.is-on{background:var(--gold-soft);color:var(--gold-ink);box-shadow:inset 0 0 0 1px var(--gold-line)}
+.rsv-dur__opt:has(input:focus-visible){outline:2px solid var(--gold);outline-offset:1px}
+.rsv-dur__opt.is-legacy span{text-decoration:underline dotted;text-underline-offset:3px}
+.rsv-ws__when-msg{margin:0;min-height:1.4em;font-size:12.5px;color:var(--text-3);font-variant-numeric:tabular-nums}
+.rsv-ws__when-msg.is-error{color:var(--canceled)}
 .rsv-ws .rsv-ed__past{margin:0}
 .rsv-ws input[type="number"],.rsv-ws .rsv-ed__native{color-scheme:dark}
 :root[data-appearance="light"] .rsv-ws input[type="number"],
 :root[data-appearance="light"] .rsv-ws .rsv-ed__native{color-scheme:light}
 
-/* Tables */
-.rsv-ws__tables-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}
-.rsv-ws__tables-head .rsv-ws__title{margin-inline-end:auto}
-.rsv-ws__count{font-size:12.5px;font-weight:600;color:var(--text-2);font-variant-numeric:tabular-nums}
+/* Guest: name and party together, phone beside them when there is room,
+   notes compact. */
+.rsv-ws__guest{container:rsvguest / inline-size}
+.rsv-ws__guest-row{display:grid;gap:10px 12px;grid-template-columns:minmax(0,1fr) 96px;align-items:start}
+.rsv-ws__f-phone{grid-column:1 / -1}
+@container rsvguest (min-width:540px){
+  .rsv-ws__guest-row{grid-template-columns:minmax(0,1.4fr) 96px minmax(0,1fr)}
+  .rsv-ws__f-phone{grid-column:auto}
+}
+.rsv-ws__guest .field{margin:0}
+.rsv-ws__guest .field__hint{margin-top:3px}
+.rsv-ws__party-label{display:inline-flex;align-items:center;gap:5px}
+.rsv-ws__party-label svg{color:var(--text-3)}
+.rsv-ws .rsv-ed__notes{min-height:0;height:auto}
+
+/* Tables: a fixed head (title, availability, selection, search) over the
+   tile grid. */
+.rsv-ws__tables{container:rsvtables / inline-size}
+.rsv-ws__thead{flex:none;display:flex;flex-direction:column;gap:8px;padding-bottom:10px}
+.rsv-ws__tables-head{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;min-width:0}
+.rsv-ws__avail{font-size:12.5px;line-height:1.45;color:var(--text-2);font-variant-numeric:tabular-nums}
+.rsv-ws__avail.is-unknown{color:var(--text-3)}
+.rsv-sel{position:relative;display:inline-flex;align-items:center;gap:6px;margin-inline-start:auto;min-width:0;max-width:100%}
+.rsv-sel__none{font-size:12.5px;color:var(--text-3)}
+.rsv-sel__btn{
+  display:inline-flex;align-items:center;gap:6px;min-width:0;max-width:260px;min-height:32px;padding:0 10px;
+  border-radius:999px;cursor:pointer;border:1px solid var(--gold-line);background:var(--gold-soft);color:var(--gold-ink);
+  font-family:var(--font-body);font-size:12.5px;font-weight:700}
+.rsv-sel__btn.has-conflict{border-color:var(--canceled)}
+.rsv-sel__btn:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.rsv-sel__count{flex:none;white-space:nowrap}
+.rsv-sel__sep{flex:none;color:var(--text-3)}
+.rsv-sel__nums{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;color:var(--text-2);font-variant-numeric:tabular-nums}
+.rsv-sel__btn svg{flex:none}
+.rsv-sel__panel{
+  position:absolute;top:calc(100% + 6px);inset-inline-end:0;z-index:30;
+  width:min(260px,calc(100vw - 40px));max-height:240px;overflow-y:auto;overscroll-behavior:contain;
+  margin:0;padding:6px;list-style:none;display:flex;flex-direction:column;gap:2px;
+  background:var(--surface-1);border:1px solid var(--border-strong);border-radius:var(--r-md);box-shadow:var(--shadow)}
+.rsv-sel__item{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:36px;padding-inline:10px 4px;border-radius:var(--r-sm)}
+.rsv-sel__item:hover{background:var(--surface-2)}
+.rsv-sel__label{display:inline-flex;align-items:center;gap:6px;min-width:0;font-size:13px;font-weight:600;color:var(--text-1)}
+.rsv-sel__tag{font-size:11px;font-weight:600;color:var(--text-3)}
+.rsv-sel__tag--warn{color:var(--canceled)}
+.rsv-sel__x{
+  flex:none;width:32px;height:32px;display:grid;place-items:center;border:0;border-radius:999px;cursor:pointer;
+  background:transparent;color:var(--text-2)}
+.rsv-sel__x:hover{background:var(--surface-3);color:var(--text-1)}
+.rsv-sel__x:focus-visible{outline:2px solid var(--gold);outline-offset:-2px}
 .rsv-ws__clear{
-  min-height:30px;padding:0 10px;border:1px solid var(--border);border-radius:999px;cursor:pointer;
+  min-height:32px;padding:0 10px;border:1px solid var(--border);border-radius:999px;cursor:pointer;
   background:transparent;color:var(--text-2);font-family:var(--font-body);font-size:12.5px;font-weight:600}
 .rsv-ws__clear:hover{color:var(--text-1);border-color:var(--border-strong)}
 .rsv-ws__clear:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
-.rsv-ws__avail{margin:-4px 0 0;font-size:12.5px;line-height:1.45;color:var(--text-2)}
-.rsv-ws__avail.is-unknown{color:var(--text-3)}
+.rsv-ws__warn{max-height:132px;overflow-y:auto;overscroll-behavior:contain}
 .rsv-ws .rsv-ed__conflicts-hint{margin:6px 0 0;font-size:12px;color:var(--text-2)}
-.rsv-ws__tsearch-x{
-  width:28px;height:28px;flex:none;display:grid;place-items:center;margin-inline-end:-6px;
-  border:0;border-radius:999px;cursor:pointer;background:transparent;color:var(--text-3)}
-.rsv-ws__tsearch-x:hover{color:var(--text-1);background:var(--surface-1)}
-.rsv-ws__tsearch-x:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
-.rsv-tchip__warn{color:var(--canceled)}
+.rsv-ws__search{margin:0}
+.rsv-ws__terr{margin:0}
 
-/* The picker: compact tiles. Below the two-region width the list is
-   bounded so the guest fields stay reachable, and it chains scrolling to
-   the page instead of trapping a thumb. */
+/* Tiles — the Staff Ordering table chips grown into a picker: the number
+   leads, a real custom name follows, then the reason a tile is or isn't
+   available, in words. 1 / 2 / 3 / 4 per row by the pane's width; never more. */
 .rsv-ws__grid{
-  display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(min(100%,168px),1fr));
-  /* min-content rows: inside the bounded scroll box "auto" rows were
-     squeezed to the tile's min-height and the state line spilled out. */
-  grid-auto-rows:min-content;align-content:start;max-height:min(46dvh,420px);overflow-y:auto;overscroll-behavior:auto;
+  display:grid;gap:8px;grid-template-columns:minmax(0,1fr);
+  grid-auto-rows:min-content;align-content:start;
   padding:2px;margin:-2px}
-@media (min-width:1024px){
-  .rsv-ws__grid{max-height:none;overflow:visible}
-}
+@container rsvtables (min-width:240px){.rsv-ws__grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@container rsvtables (min-width:420px){.rsv-ws__grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@container rsvtables (min-width:540px){.rsv-ws__grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .rsv-ws__none{grid-column:1 / -1}
 .rsv-tile{
-  position:relative;display:grid;grid-template-columns:18px minmax(0,1fr);align-items:start;gap:8px;
-  min-width:0;min-height:56px;padding:9px 10px;border-radius:var(--r-md);cursor:pointer;
-  background:var(--surface-2);border:1px solid var(--border);
+  position:relative;display:flex;flex-direction:column;gap:2px;min-width:0;min-height:58px;
+  padding:7px 9px 8px;border-radius:var(--r-sm);cursor:pointer;
+  background:var(--surface-2);border:1px solid var(--border);color:var(--text-2);
   transition:border-color .15s var(--ease),background-color .15s var(--ease)}
 .rsv-tile:hover{border-color:var(--border-strong)}
 .rsv-tile__box{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
 .rsv-tile:has(.rsv-tile__box:focus-visible){outline:2px solid var(--gold);outline-offset:2px}
+.rsv-tile__head{display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0}
+.rsv-tile__num{
+  font-size:17px;font-weight:700;line-height:1.2;color:var(--text-1);
+  font-variant-numeric:tabular-nums lining-nums;overflow-wrap:anywhere;min-width:0}
 .rsv-tile__check{
-  width:18px;height:18px;margin-top:1px;display:inline-grid;place-items:center;
+  flex:none;width:18px;height:18px;display:grid;place-items:center;
   border:1.5px solid var(--border-strong);border-radius:5px;color:var(--on-primary,#1a1405)}
-.rsv-tile__main{display:flex;flex-direction:column;gap:2px;min-width:0}
-.rsv-tile__num{font-size:13.5px;font-weight:700;color:var(--text-1)}
 /* The name is isolated (dir="auto") so its ellipsis falls at ITS end, but
    it keeps the page's edge: an Arabic name in the English UI stays left. */
-.rsv-tile__name{display:block;text-align:left;font-size:12px;color:var(--text-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rsv-tile__name{display:block;text-align:left;font-size:12px;line-height:1.35;color:var(--text-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 [dir="rtl"] .rsv-tile__name{text-align:right}
-.rsv-tile__meta{display:flex;flex-wrap:wrap;gap:4px 6px;min-width:0}
-.rsv-tile__meta:empty{display:none}
-.rsv-tile__state{font-size:11.5px;font-weight:600;color:var(--text-3);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.rsv-tile__meta{display:flex;flex-wrap:wrap;align-items:center;gap:3px 6px;min-width:0}
+.rsv-tile__state{font-size:11.5px;font-weight:600;line-height:1.35;color:var(--text-3);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .rsv-tile__tag{
-  display:inline-flex;align-items:center;padding:0 6px;border-radius:6px;line-height:1.5;
-  font-size:11px;font-weight:600;color:var(--text-3);border:1px dashed var(--border-strong)}
+  display:inline-flex;align-items:center;padding:0 5px;border-radius:5px;line-height:1.5;
+  font-size:10.5px;font-weight:600;color:var(--text-3);border:1px dashed var(--border-strong);white-space:nowrap}
 .rsv-tile.is-free .rsv-tile__state{color:var(--ready)}
 .rsv-tile.is-on{background:var(--gold-soft);border-color:var(--gold-line)}
+.rsv-tile.is-on .rsv-tile__num{color:var(--gold-ink)}
 .rsv-tile.is-on .rsv-tile__check{background:var(--gold);border-color:var(--gold)}
 .rsv-tile.is-on .rsv-tile__state{color:var(--gold-ink)}
 .rsv-tile.is-booked .rsv-tile__state{color:var(--canceled)}
@@ -16783,51 +16734,46 @@ html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !importan
 .rsv-tile.is-blocked .rsv-tile__box{cursor:not-allowed}
 .rsv-tile.is-blocked .rsv-tile__num{color:var(--text-2)}
 .rsv-tile.is-blocked .rsv-tile__check{border-color:transparent;color:var(--canceled)}
+.rsv-tile.is-gone{border-style:dashed;background:transparent}
+.rsv-tile.is-gone .rsv-tile__num{color:var(--text-2)}
+.rsv-tile.is-gone.is-on{background:color-mix(in srgb,var(--gold-soft) 60%,transparent)}
 
-/* Guest */
-.rsv-ws__guest-row{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
-@media (min-width:480px){
-  .rsv-ws__guest-row{grid-template-columns:minmax(0,1fr) minmax(110px,150px)}
+/* Cards — Phase 129.5: compact summaries, two side by side when the card
+   is wide enough (its own width, not the viewport's), one per row
+   otherwise. A lone booking keeps the compact width instead of stretching. */
+.tb-card__bookings{
+  container:tbbk / inline-size;
+  grid-column:1 / 4;grid-row:3;align-self:start;min-width:0;display:block;
+  padding-inline-start:8px;padding-block:0 2px}
+.tb-bks{display:grid;gap:6px;grid-template-columns:minmax(0,1fr);align-items:stretch}
+@container tbbk (min-width:300px){
+  .tb-bks{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
-.rsv-ws__party-label{display:inline-flex;align-items:center;gap:5px}
-.rsv-ws__party-label svg{color:var(--text-3)}
-
-/* Cards — guest leads, the whole party is spelled out, linked tables are named. */
-.tb-bk__guest{font-size:13.5px;font-weight:600;color:var(--text-1)}
+.tb-bks .tb-bk-more{grid-column:1 / -1;justify-self:start}
+.tb-bk{gap:1px;padding-block:6px;padding-inline:9px 8px}
+.tb-bk__top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 8px;min-width:0}
+.tb-bk__state{flex:none;font-size:11.5px;font-weight:700;color:var(--tone)}
+.tb-bk__time{display:block;font-size:12.5px;font-weight:600;line-height:1.35}
+.tb-bk__guest{
+  display:block;min-width:0;font-size:13px;font-weight:600;color:var(--text-1);
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tb-bk__party{
   display:inline-flex;align-items:center;gap:4px;flex:none;
   font-size:11.5px;font-weight:600;color:var(--text-2);white-space:nowrap}
 .tb-bk__party svg{color:var(--text-3)}
-.tb-bk__links{align-items:center;gap:5px;font-size:11.5px;font-weight:600;color:var(--text-3)}
+.tb-bk__links{display:flex;align-items:center;gap:4px;min-width:0;font-size:11.5px;font-weight:600;color:var(--text-3)}
 .tb-bk__links > svg{flex:none}
 .tb-bk__links-text{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-variant-numeric:tabular-nums}
 .tb-bk__links-more{flex:none;color:var(--text-2)}
 .tb-bk--completed .tb-bk__guest,.tb-bk--cancelled .tb-bk__guest,.tb-bk--noShow .tb-bk__guest{color:var(--text-2);font-weight:500}
-/* In a visual row that holds a custom name, booked cards keep the name
-   slot, so booking lists start on one line; rows without names stay compact. */
+/* In a visual row that holds a custom name, booked cards keep ONE line of
+   name slot so their bookings start together; rows without names stay compact. */
 .tb-card--rowname.tb-card--booked .tb-card__name--none{display:block}
-.tb-card--rowname.tb-card--booked .tb-card__name{min-height:calc(2em * 1.3)}
+.tb-card--rowname.tb-card--booked .tb-card__name{min-height:1.3em}
+.tb-card--booked{row-gap:4px}
 .tb-meta__guest{color:var(--gold-ink)}
 
-/* Cashier: one labelled action row. */
-.tb-card--readonly.tb-card--acts{grid-template-rows:auto minmax(0,1fr) auto}
-.tb-card--readonly.tb-card--acts.tb-card--booked{grid-template-rows:auto auto minmax(0,1fr) auto}
-.tb-card--readonly.tb-card--acts .tb-card__actions{grid-row:3}
-.tb-card--readonly.tb-card--acts.tb-card--booked .tb-card__actions{grid-row:4}
-.tb-card__reserve{
-  flex:0 1 auto;max-width:100%;min-height:38px;padding:0 14px;
-  display:inline-flex;align-items:center;gap:8px;border-radius:999px;cursor:pointer;
-  border:1px solid var(--border-strong);background:transparent;color:var(--text-1);
-  font-family:var(--font-body);font-size:13px;font-weight:700;white-space:nowrap;
-  transition:border-color .15s var(--ease),color .15s var(--ease)}
-.tb-card__reserve svg{color:var(--gold-ink)}
-.tb-card__reserve:hover:not(:disabled){border-color:var(--gold);color:var(--gold-ink)}
-.tb-card__reserve:focus-visible,.tb-card__reserve-icon:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
-.tb-card__reserve:disabled,.tb-card__reserve-icon:disabled{opacity:.45;cursor:not-allowed}
-.tb-card__reserve-icon{color:var(--gold-ink)}
-
 /* Details: duration beside When, lighter stamps, a quieter Cancel. */
-.rsv-detail__dur{display:block;margin-top:2px;font-size:12.5px;color:var(--text-2)}
 .rsv-detail__stamps{
   gap:2px 14px;padding-top:10px;border-top:1px solid var(--border);
   font-size:11px;color:var(--text-3);opacity:.85}
@@ -16835,11 +16781,132 @@ html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !importan
 .rsv-detail__group--close .btn--ghost:hover:not(:disabled){background:var(--canceled-soft);color:var(--canceled)}
 
 @media (pointer:coarse){
-  .rsv-ws__clear,.rsv-ws__tsearch-x{min-height:44px;min-width:44px}
-  .tb-card__reserve{min-height:44px}
-  .tb-card__actions .tb-card__reserve-icon{width:44px;height:44px}
-  .rsv-tile{min-height:60px}
+  .rsv-ws__clear{min-height:44px;min-width:44px}
 }
 @media (prefers-reduced-motion:reduce){
-  .rsv-tile,.tb-card__reserve,.rsv-ws__clear{transition:none}
+  .rsv-tile,.rsv-ws__clear{transition:none}
+}
+
+
+/* ═══ Phase 129.5 — reservations toolbar, filter panel and details ══════
+   Scoped to Tables & Access. The shared search field and the Revenue
+   period stepper are reused through their own markup and classes; nothing
+   below changes how either looks where it already lives. */
+/* Above the card grid: the toolbar animates in (its own stacking context),
+   and its filter panel and calendar must overlay the cards beneath. */
+.tb-toolbar--129{gap:10px 14px;margin-bottom:6px;position:relative;z-index:20;container:tbtool / inline-size}
+.tb-find{position:relative;flex:1 1 300px;max-width:520px;min-width:0}
+.tb-find .tb-search{max-width:none;width:100%;flex:none}
+.tb-find .menu-search__input{padding-right:80px}
+.tb-find .menu-search__clear{right:42px}
+[dir="rtl"] .tb-find .menu-search__input{padding-right:30px;padding-left:80px}
+[dir="rtl"] .tb-find .menu-search__clear{right:auto;left:42px}
+.tb-filter{position:absolute;top:0;bottom:0;right:0;display:flex;align-items:center}
+[dir="rtl"] .tb-filter{right:auto;left:0}
+.tb-filter__btn{
+  position:relative;width:38px;height:38px;display:grid;place-items:center;
+  border:1px solid transparent;border-radius:var(--r-sm);cursor:pointer;
+  background:transparent;color:var(--text-2);
+  transition:color .15s var(--ease),background-color .15s var(--ease),border-color .15s var(--ease)}
+.tb-filter__btn:hover{color:var(--text-1);background:var(--surface-2)}
+.tb-filter__btn.is-open{background:var(--surface-2);border-color:var(--border)}
+.tb-filter__btn.is-active{color:var(--gold-ink)}
+.tb-filter__btn:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
+.tb-filter__badge{
+  position:absolute;top:2px;inset-inline-end:1px;min-width:16px;height:16px;padding:0 4px;
+  display:grid;place-items:center;border-radius:999px;
+  background:var(--gold);color:var(--on-primary,#1a1405);
+  font-family:var(--font-body);font-size:10px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+.tb-filter__panel{
+  position:absolute;top:calc(100% + 6px);inset-inline-end:0;z-index:60;
+  width:min(320px,calc(100vw - 32px));max-height:min(520px,calc(100dvh - 140px));overflow-y:auto;overscroll-behavior:contain;
+  display:flex;flex-direction:column;gap:12px;padding:12px;
+  background:var(--surface-1);border:1px solid var(--border-strong);border-radius:var(--r-md);box-shadow:var(--shadow);
+  animation:calin .14s var(--ease) both}
+.tb-filter__group{margin:0;padding:0;border:0;min-width:0;display:flex;flex-direction:column;gap:6px}
+.tb-filter__group[disabled]{opacity:.55}
+.tb-filter__legend,.tb-filter__sub{
+  padding:0;margin:0 0 2px;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--text-3)}
+[dir="rtl"] .tb-filter__legend,[dir="rtl"] .tb-filter__sub{letter-spacing:0}
+.tb-filter__sub{margin-top:4px}
+.tb-filter__note{margin:0;font-size:12px;color:var(--text-2)}
+.tb-filter__seg{
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px;padding:3px;
+  border-radius:var(--r-sm);background:var(--surface-2);border:1px solid var(--border)}
+.tb-filter__list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
+.tb-filter__opt{
+  position:relative;display:flex;flex-direction:column;justify-content:center;min-width:0;min-height:36px;padding:3px 10px;
+  border-radius:calc(var(--r-sm) - 2px);border:1px solid transparent;cursor:pointer;
+  font-size:13px;font-weight:600;line-height:1.25;color:var(--text-2)}
+.tb-filter__seg .tb-filter__opt{align-items:center;text-align:center;padding-inline:6px}
+.tb-filter__list .tb-filter__opt{background:var(--surface-2)}
+.tb-filter__opt input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.tb-filter__opt:hover{color:var(--text-1)}
+.tb-filter__opt.is-on{background:var(--gold-soft);color:var(--gold-ink);border-color:var(--gold-line)}
+.tb-filter__opt:has(input:focus-visible){outline:2px solid var(--gold);outline-offset:1px}
+.tb-filter__opt.is-disabled{opacity:.5;cursor:not-allowed}
+.tb-filter__opt.is-disabled input{cursor:not-allowed}
+.tb-filter__opt-text{min-width:0;overflow-wrap:anywhere}
+.tb-filter__opt-hint{font-size:10.5px;font-weight:600;color:var(--text-3)}
+.tb-filter__foot{display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding-top:10px;border-top:1px solid var(--border)}
+.tb-filter__reset{
+  display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 12px;
+  border:1px solid var(--border-strong);border-radius:999px;cursor:pointer;background:transparent;
+  color:var(--text-1);font-family:var(--font-body);font-size:13px;font-weight:700}
+.tb-filter__reset:hover:not(:disabled){border-color:var(--gold);color:var(--gold-ink)}
+.tb-filter__reset:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.tb-filter__reset:disabled{opacity:.45;cursor:default}
+.tb-filter__reset-hint{margin:0;font-size:11.5px;color:var(--text-3)}
+
+/* The day: Revenue's stepper, one day at a time, future included. */
+.tb-day{flex:none}
+.tb-day .ad-cal{inset-inline-start:auto;inset-inline-end:0}
+/* Once the date control wraps under the search it starts its own row, so the
+   calendar opens from its start edge instead of running off-screen. */
+@container tbtool (max-width:527px){.tb-day .ad-cal{inset-inline-start:0;inset-inline-end:auto}}
+.tb-day__text{display:inline-flex;align-items:baseline;gap:6px}
+.tb-day__rel{color:var(--gold-ink);font-weight:700}
+
+/* Details: identity, then one aligned table of facts. */
+.rsv-detail{gap:14px}
+.rsv-detail__id{display:flex;flex-direction:column;gap:8px;min-width:0}
+.rsv-detail__chips{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}
+.rsv-detail__stored{font-size:12.5px;font-weight:600;color:var(--text-2)}
+.rsv-detail__chips .rsv-detail__party{font-size:13px;font-weight:600}
+.rsv-detail__party svg{color:var(--text-3)}
+.rsv-detail__table{
+  margin:0;display:grid;grid-template-columns:max-content minmax(0,1fr);
+  border:1px solid var(--border);border-radius:var(--r-md);overflow:hidden}
+.rsv-detail__row{display:contents}
+.rsv-detail__row > dt,.rsv-detail__row > dd{padding:9px 12px;border-top:1px solid var(--border);min-width:0}
+.rsv-detail__row:first-child > dt,.rsv-detail__row:first-child > dd{border-top:0}
+.rsv-detail__row > dt{font-size:12.5px;font-weight:600;color:var(--text-3);background:var(--surface-2);padding-inline-end:16px}
+.rsv-detail__row > dd{margin:0;font-size:14px;line-height:1.45;color:var(--text-1)}
+.rsv-detail__num{font-variant-numeric:tabular-nums}
+.rsv-detail__tbl{
+  display:inline-flex;align-items:center;gap:6px;min-height:24px;padding:0 9px;border-radius:999px;
+  border:1px solid var(--border-strong);font-size:12.5px;font-weight:600;color:var(--text-1)}
+.rsv-detail__tbl.is-gone{border-style:dashed;color:var(--text-2)}
+.rsv-detail__tbl-tag{font-size:11px;color:var(--text-3)}
+@container rsvdetail (max-width:380px){
+  .rsv-detail__table{grid-template-columns:minmax(0,1fr)}
+  .rsv-detail__row > dd{border-top:0;padding-top:0}
+  .rsv-detail__row > dt{background:none;padding-bottom:2px}
+}
+.modal--rsv-detail .modal__body{container:rsvdetail / inline-size}
+
+@media (pointer:coarse){
+  .tb-filter__btn{width:44px;height:44px}
+  .tb-filter__opt{min-height:44px}
+  .tb-filter__reset,.rsv-sel__btn{min-height:44px}
+  .rsv-sel__x{width:44px;height:44px}
+  .rsv-dur__opt{min-height:40px}
+  .tb-find .menu-search__input{padding-right:86px}
+  .tb-find .menu-search__clear{right:46px}
+  [dir="rtl"] .tb-find .menu-search__input{padding-right:30px;padding-left:86px}
+  [dir="rtl"] .tb-find .menu-search__clear{right:auto;left:46px}
+}
+@media (prefers-reduced-motion:reduce){
+  .tb-filter__panel{animation:none}
+  .tb-filter__btn,.rsv-dur__opt{transition:none}
 }

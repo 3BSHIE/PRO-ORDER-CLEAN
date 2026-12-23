@@ -40,6 +40,12 @@
 //        live tables, status requests bound to the revision staff saw,
 //        guest search eligibility, linked tables, duration, time-first
 //        availability that never claims "free" without a valid interval
+//   RS13 Phase 129.5: preset durations and the derived end (midnight, DST,
+//        adjacency, conflict preview = saved interval), legacy lengths kept
+//        and unchanged schedules resubmitting the exact stored instants,
+//        filter count / reset view / bounded card previews (read-only),
+//        edit-session identity: unavailable / missing / stale never save,
+//        a missing record never becomes a new booking
 //
 // Usage (from the repository root):
 //   npm run test:reservations
@@ -101,6 +107,9 @@ const D = await mod("src/lib/reservationData.js");
 const F = await mod("src/lib/reservationFilters.js");
 const T = await mod("src/lib/tableData.js");
 const P = await mod("src/lib/permissions.js");
+/* Phase 129.5 — loaded softly so a tree without it reports RS13 failures
+   instead of a setup error. */
+const SC = await mod("src/lib/reservationSchedule.js").catch(() => null);
 
 /* ── reporting ──────────────────────────────────────────────────────────── */
 let pass = 0, fail = 0;
@@ -816,6 +825,127 @@ section("RS12 strict instants, snapshot validation, history, revision capture, g
     check("availability: an unreadable store claims nothing", unr.get("tbl_2").state === "unknown");
     check("availability: an inverted interval claims nothing", F.tableAvailability(busy, ["tbl_2"], { startMs: e, endMs: s, readable: true }).get("tbl_2").state === "unknown");
   }
+}
+
+/* ═══ RS13 — Phase 129.5 refinements ══════════════════════════════════════ */
+section("RS13 duration presets, derived end, legacy lengths, filters, edit-session safety");
+check("reservationSchedule module is present", !!SC);
+check("card preview / filter helpers are present", typeof F.previewBookings === "function" && typeof F.activeFilterCount === "function" && typeof F.isDefaultTableView === "function");
+if (SC && typeof F.previewBookings === "function") {
+  const MS = 60000;
+  /* Presets and the default. */
+  check("presets are 60 / 90 / 120 / 180 minutes", JSON.stringify(SC.DURATION_PRESETS) === "[60,90,120,180]");
+  check("the default estimated duration is 90 minutes", SC.DEFAULT_DURATION_MINUTES === 90);
+  check("a new booking is offered exactly the presets", JSON.stringify(SC.durationChoices(null)) === JSON.stringify([60, 90, 120, 180].map((m) => ({ minutes: m, legacy: false }))));
+  const c75 = SC.durationChoices(75);
+  check("a legacy 75-minute booking keeps 75 as an extra choice, in order", JSON.stringify(c75.map((c) => c.minutes)) === "[60,75,90,120,180]" && c75.find((c) => c.minutes === 75).legacy === true, c75);
+  check("a preset-length booking adds nothing", SC.durationChoices(120).length === 4);
+  check("an invalid stored length adds nothing", SC.durationChoices(0).length === 4 && SC.durationChoices(24 * 60 + 1).length === 4 && SC.durationChoices(NaN).length === 4);
+
+  /* Derived end. */
+  const r1 = SC.resolveSchedule({ timeZone: TZ, day: "2026-12-24", time: "19:00", duration: 90 });
+  check("start + 90 min gives the end instant", r1.ok && r1.endMs - r1.startMs === 90 * MS && iso(r1.startMs) === amman("2026-12-24", "19:00") && !r1.preserved, r1);
+  for (const m of [60, 90, 120, 180]) {
+    const r = SC.resolveSchedule({ timeZone: TZ, day: "2026-12-24", time: "18:00", duration: m });
+    check(`preset ${m} min converts to exactly ${m} elapsed minutes`, r.ok && r.endMs - r.startMs === m * MS);
+  }
+  const late = SC.resolveSchedule({ timeZone: TZ, day: "2026-12-24", time: "23:30", duration: 90 });
+  check("a late booking ends on the next day (23:30 + 1 h 30 → 01:00)", late.ok && iso(late.endMs) === amman("2026-12-25", "01:00") && TM.dayKeyOf(TZ, late.endMs) === "2026-12-25");
+  check("a non-integer or out-of-range duration is refused", ["x", 0, -30, 90.5, 24 * 60 + 1].every((d) => SC.resolveSchedule({ timeZone: TZ, day: "2026-12-24", time: "19:00", duration: d }).reason === "duration"));
+  check("a malformed date or time is refused", SC.resolveSchedule({ timeZone: TZ, day: "2026-02-30", time: "19:00", duration: 90 }).ok === false && SC.resolveSchedule({ timeZone: TZ, day: "2026-12-24", time: "25:00", duration: 90 }).ok === false);
+
+  /* DST (Europe/London): spring gap, autumn overlap, elapsed time across a change. */
+  const LON = "Europe/London";
+  check("a start in the spring-forward gap is refused as nonexistent", SC.resolveSchedule({ timeZone: LON, day: "2026-03-29", time: "01:30", duration: 90 }).reason === "nonexistent");
+  check("a start in the autumn overlap is refused as ambiguous", SC.resolveSchedule({ timeZone: LON, day: "2026-10-25", time: "01:30", duration: 90 }).reason === "ambiguous");
+  const dst = SC.resolveSchedule({ timeZone: LON, day: "2026-03-29", time: "00:30", duration: 120 });
+  check("across the clock change the booking lasts real elapsed minutes (00:30 GMT + 2 h → 03:30 BST)", dst.ok && dst.endMs - dst.startMs === 120 * MS && TM.timeKeyOf(LON, dst.endMs) === "03:30", dst.ok && TM.timeKeyOf(LON, dst.endMs));
+
+  /* Unchanged schedules keep the stored instants exactly. */
+  const legacy = record({ id: "lg1", startAt: amman("2026-12-24", "19:00"), endAt: amman("2026-12-24", "20:15") });
+  const lgS = SC.scheduleOfRecord(legacy, TZ);
+  check("a stored 75-minute booking reads back as 19:00 for 75 minutes", lgS && lgS.day === "2026-12-24" && lgS.time === "19:00" && lgS.duration === 75, lgS);
+  const keep = SC.resolveSchedule({ timeZone: TZ, day: lgS.day, time: lgS.time, duration: lgS.duration, original: lgS });
+  check("an untouched legacy schedule resubmits the original instants (never snapped to 90)", keep.preserved && iso(keep.startMs) === legacy.startAt && iso(keep.endMs) === legacy.endAt);
+  const moved = SC.resolveSchedule({ timeZone: TZ, day: lgS.day, time: "20:00", duration: lgS.duration, original: lgS });
+  check("moving a legacy booking keeps its 75-minute length", moved.ok && !moved.preserved && moved.endMs - moved.startMs === 75 * MS);
+  const odd = { startAt: "2026-12-24T16:00:30.000Z", endAt: "2026-12-24T17:29:50.000Z" };
+  const oddS = SC.scheduleOfRecord(odd, TZ);
+  const oddKeep = SC.resolveSchedule({ timeZone: TZ, day: oddS.day, time: oddS.time, duration: oddS.duration, original: oddS });
+  check("seconds in stored instants survive an unchanged edit byte-for-byte", iso(oddKeep.startMs) === odd.startAt && iso(oddKeep.endMs) === odd.endAt);
+  const amb = { startAt: "2026-10-25T00:30:00.000Z", endAt: "2026-10-25T02:00:00.000Z" }; // 01:30 BST, the first of two
+  const ambS = SC.scheduleOfRecord(amb, LON);
+  const ambKeep = SC.resolveSchedule({ timeZone: LON, day: ambS.day, time: ambS.time, duration: ambS.duration, original: ambS });
+  check("a stored start inside a DST overlap stays editable when unchanged (instants preserved)", ambKeep.ok && iso(ambKeep.startMs) === amb.startAt && iso(ambKeep.endMs) === amb.endAt, ambKeep);
+  check("an unusable stored interval has no schedule", SC.scheduleOfRecord({ startAt: "x", endAt: "y" }, TZ) === null && SC.scheduleOfRecord({ startAt: amman("2026-12-24", "20:00"), endAt: amman("2026-12-24", "19:00") }, TZ) === null);
+
+  /* Preview = submission: the same interval decides availability and the write. */
+  reset({ rsvA: [record({ id: "busy1", tableIds: ["tbl_1"], startAt: amman("2026-12-24", "19:00"), endAt: amman("2026-12-24", "20:30") })] });
+  const listA = D.getReservationsState(A).list;
+  const at2030 = SC.resolveSchedule({ timeZone: TZ, day: "2026-12-24", time: "20:30", duration: 90 });
+  check("adjacent: a booking starting at the other's end is free (half-open)", F.tableAvailability(listA, ["tbl_1"], { startMs: at2030.startMs, endMs: at2030.endMs, readable: true }).get("tbl_1").state === "free");
+  const at1930 = SC.resolveSchedule({ timeZone: TZ, day: "2026-12-24", time: "19:30", duration: 60 });
+  const prev = F.tableAvailability(listA, ["tbl_1", "tbl_2"], { startMs: at1930.startMs, endMs: at1930.endMs, readable: true });
+  check("overlap: the preview flags the booked table and frees the other", prev.get("tbl_1").state === "conflict" && prev.get("tbl_2").state === "free");
+  const before13 = dump();
+  const sub = D.createReservation(A, input({ tableIds: ["tbl_1"], startAt: iso(at1930.startMs), endAt: iso(at1930.endMs) }), { now: NOW });
+  check("…and the save of that same interval is refused as a conflict, writing nothing", sub.ok === false && sub.reason === "conflict" && changedKeys(before13).length === 0);
+  const ok2 = D.createReservation(A, input({ tableIds: ["tbl_1"], startAt: iso(at2030.startMs), endAt: iso(at2030.endMs) }), { now: NOW });
+  check("…while the adjacent interval saves", ok2.ok === true);
+
+  /* Filters: count, reset view, read-only. */
+  check("no narrowing filter → count 0", F.activeFilterCount({ status: "all", booking: "all" }) === 0);
+  check("QR access and booking filter count once each", F.activeFilterCount({ status: "inactive", booking: "all" }) === 1 && F.activeFilterCount({ status: "active", booking: "noShow" }) === 2);
+  check("the default view is no search, all tables, all bookings, today", F.isDefaultTableView(F.DEFAULT_TABLE_VIEW) && JSON.stringify(F.DEFAULT_TABLE_VIEW) === JSON.stringify({ query: "", status: "all", booking: "all", day: null }));
+  check("search, a filter or another day each make Reset available", ["query", "status", "booking", "day"].every((k) => !F.isDefaultTableView({ ...F.DEFAULT_TABLE_VIEW, [k]: k === "query" ? "lina" : k === "day" ? "2026-12-25" : "inactive" })));
+  check("whitespace-only search is still the default view", F.isDefaultTableView({ ...F.DEFAULT_TABLE_VIEW, query: "   " }));
+
+  /* Card previews: bounded, chronological, matches first, hits never hidden. */
+  const day = [
+    record({ id: "p1", status: "completed", startAt: amman("2026-12-24", "12:00"), endAt: amman("2026-12-24", "13:00") }),
+    record({ id: "p2", status: "confirmed", startAt: amman("2026-12-24", "15:00"), endAt: amman("2026-12-24", "16:00") }),
+    record({ id: "p3", status: "arrived", startAt: amman("2026-12-24", "18:00"), endAt: amman("2026-12-24", "19:00") }),
+    record({ id: "p4", status: "confirmed", startAt: amman("2026-12-24", "20:00"), endAt: amman("2026-12-24", "21:00") }),
+  ];
+  const ctx = { now: NOW, isToday: true };
+  const readsBefore = dump(); ls.writes = 0;
+  const pv = F.previewBookings(day, { filter: "all", ctx });
+  check("previews are bounded to two with the rest counted", pv.shown.length === 2 && pv.hidden === 2);
+  check("an unfiltered day starts at the first open booking, in order", pv.shown.map((r) => r.id).join() === "p2,p3");
+  check("two bookings show both, nothing hidden", F.previewBookings(day.slice(0, 2), { filter: "all", ctx }).hidden === 0);
+  const arr = F.previewBookings(day, { filter: "arrived", ctx });
+  check("a narrowing filter's match leads and is marked", arr.shown[0].id === "p3" && arr.isMatch(arr.shown[0]) && !arr.isMatch(arr.shown[1]));
+  const hits = F.previewBookings(day, { filter: "all", ctx, guestHits: [day[0], day[2], day[3]] });
+  check("guest-search hits are never hidden, even past the bound", hits.shown.map((r) => r.id).join() === "p1,p3,p4" && hits.hidden === 1);
+  check("previews read only — nothing written", changedKeys(readsBefore).length === 0 && ls.writes === 0);
+
+  /* Edit session (§6): the draft's identity decides whether it may save. */
+  const base = { id: "e1", revision: 2 };
+  check("same record, same revision → ok", SC.editSessionStatus(base, { readable: true, live: { id: "e1", revision: 2 } }) === "ok");
+  check("unreadable store → unavailable (never 'free', never 'missing')", SC.editSessionStatus(base, { readable: false, live: null }) === "unavailable" && SC.editSessionStatus(base, { readable: false, live: { id: "e1", revision: 2 } }) === "unavailable");
+  check("record gone from a readable store → missing", SC.editSessionStatus(base, { readable: true, live: null }) === "missing");
+  check("a newer revision → stale", SC.editSessionStatus(base, { readable: true, live: { id: "e1", revision: 3 } }) === "stale");
+  check("a different record id never counts as this one", SC.editSessionStatus(base, { readable: true, live: { id: "e2", revision: 2 } }) === "missing");
+  check("a base without an integer revision is never ok", SC.editSessionStatus({ id: "e1" }, { readable: true, live: { id: "e1", revision: 2 } }) === "stale");
+
+  /* The data layer the editor saves through agrees, and refusals write nothing. */
+  const e1 = record({ id: "e1", revision: 2, startAt: amman("2026-12-24", "19:00"), endAt: amman("2026-12-24", "20:15") });
+  const draft = { tableIds: ["tbl_1"], guestName: "Draft Name", partySize: "3", phone: "", notes: "Draft note", startAt: e1.startAt, endAt: e1.endAt };
+  reset({ rsvA: "{\"corrupt\":" });
+  let b = dump();
+  const rU = D.updateReservation(A, "e1", draft, { expectedRevision: 2, now: NOW });
+  check("unreadable store: the save is refused and the malformed bytes stay", rU.reason === "storage_unavailable" && changedKeys(b).length === 0 && ls.getItem(rKey(A)) === "{\"corrupt\":");
+  reset({ rsvA: [record({ id: "other" })] });
+  b = dump();
+  const rM = D.updateReservation(A, "e1", draft, { expectedRevision: 2, now: NOW });
+  check("missing record: refused as not_found — it never becomes a new booking", rM.reason === "not_found" && changedKeys(b).length === 0 && storedR(A).length === 1);
+  reset({ rsvA: [{ ...e1, revision: 3, guestName: "Changed Elsewhere" }] });
+  b = dump();
+  const rS = D.updateReservation(A, "e1", draft, { expectedRevision: 2, now: NOW });
+  check("newer revision: refused as stale with the newer record returned, nothing written", rS.reason === "stale" && rS.current?.revision === 3 && changedKeys(b).length === 0);
+  reset({ rsvA: [e1] });
+  const rOk = D.updateReservation(A, "e1", draft, { expectedRevision: 2, now: NOW });
+  check("recovered at the same revision: a normal save, length and instants kept", rOk.ok && storedR(A)[0].revision === 3 && storedR(A)[0].endAt === e1.endAt && storedR(A)[0].guestName === "Draft Name");
 }
 
 if (outcomesFile) fs.writeFileSync(path.resolve(outcomesFile), JSON.stringify(outcomes, null, 2));

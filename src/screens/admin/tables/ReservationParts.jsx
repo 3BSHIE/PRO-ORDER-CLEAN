@@ -1,28 +1,28 @@
-import { useRef } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import {
-  CalendarDays, ChevronLeft, ChevronRight, ChevronDown, CalendarCheck, Users, Link2, Pencil,
-  UserCheck, CheckCheck, XCircle, UserX, Phone, StickyNote, Clock, AlertTriangle,
+  CalendarDays, ChevronLeft, ChevronRight, Users, Link2, Pencil, SlidersHorizontal, RotateCcw,
+  UserCheck, CheckCheck, XCircle, UserX, AlertTriangle,
 } from "lucide-react";
 import Button from "../../../components/ui/Button.jsx";
 import Modal from "../../../components/ui/Modal.jsx";
+import PeriodCalendar from "../PeriodCalendar.jsx";
 import { useDialogFocus } from "../categories/dialogFocus.js";
 import { useLanguage } from "../../../i18n/useLanguage.js";
 import { formatCounted } from "../../../i18n/counts.js";
 import {
-  dayKeyOf, formatClock, formatDayKey, formatDayAndClock, compareDayKeys,
+  dayKeyOf, formatClock, formatDayKey, formatDayAndClock, compareDayKeys, addDays,
 } from "../../../lib/reservationTime.js";
-import { reservationPhase, reservationMatchesFilter, linkedTables, durationMinutes } from "../../../lib/reservationFilters.js";
+import { reservationPhase, linkedTables, durationMinutes, previewBookings } from "../../../lib/reservationFilters.js";
 import { RESERVATION_STATUS as S, STATUS_TRANSITIONS } from "../../../lib/reservationStore.js";
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   Reservation pieces for Tables & Access (Phase 129.3).
+   Reservation pieces for Tables & Access (Phase 129.3, refined 129.4/129.5).
 
    Everything here READS. The only writes happen in the screen, through
    src/lib/reservationData.js, and only after a staff member presses a
-   button that says what it does.
+   button that says what it does. Filters, the day, the calendar and Reset
+   change what is SHOWN, never what is stored.
    ═══════════════════════════════════════════════════════════════════════ */
-
-export const PREVIEW_LIMIT = 2;
 
 const PHASE_KEY = {
   upcoming: ["reservations.phaseUpcoming", "Upcoming"],
@@ -67,91 +67,193 @@ export function useReservationText(timeZone) {
   return { t, language, phaseLabel, guests, tableLabel, range, day, durationText, tablesPhrase };
 }
 
-/* ── Toolbar: one day, with Previous / Next / Today ───────────────────── */
-export function DateControl({ dayKey, isToday, onChange, onToday, onStep }) {
+/* ── Toolbar: one service day — Phase 129.5 ───────────────────────────────
+   The Revenue Analytics window stepper (‹ date ›, the label opens the same
+   calendar popover), on its own classes, re-pointed at ONE reservation day:
+   both arrows always work and the calendar opens the future too, because
+   bookings are made ahead. Picking a day only changes what is shown. */
+export function ReservationDayNavigator({ dayKey, todayKey, onChange }) {
   const { t, language } = useLanguage();
-  const inputRef = useRef(null);
-  /* Back / forward in reading order. global.css already mirrors every
-     lucide chevron under [dir="rtl"], so no swap here. */
-  const Prev = ChevronLeft;
-  const Next = ChevronRight;
+  const [open, setOpen] = useState(false);
+  const triggerRef = useRef(null);
+  const closedAt = useRef(0);
+  const isToday = dayKey === todayKey;
+  const sameYear = dayKey.slice(0, 4) === todayKey.slice(0, 4);
+  const dateText = formatDayKey(dayKey, language, sameYear
+    ? { weekday: "short", day: "numeric", month: "short" }
+    : { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+  const fullDate = formatDayKey(dayKey, language, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+
+  const close = (refocus) => {
+    closedAt.current = Date.now();
+    setOpen(false);
+    if (refocus) requestAnimationFrame(() => triggerRef.current?.focus({ preventScroll: true }));
+  };
+
   return (
-    <div className="tb-date" role="group" aria-label={t("reservations.date", "Date")}>
-      <button type="button" className="tb-date__step" onClick={() => onStep(-1)} aria-label={t("reservations.prevDay", "Previous day")} title={t("reservations.prevDay", "Previous day")}>
-        <Prev size={16} strokeWidth={2.2} aria-hidden="true" />
+    <div className="ad-period ad-period--range tb-day" role="group" aria-label={t("reservations.date", "Date")}>
+      <button type="button" className="ad-period__arrow" onClick={() => onChange(addDays(dayKey, -1))} aria-label={t("reservations.prevDay", "Previous day")}>
+        <ChevronLeft size={15} strokeWidth={2.4} aria-hidden="true" />
       </button>
-      <label className={`tb-date__pick ${isToday ? "" : "is-set"}`}>
-        <CalendarDays size={15} strokeWidth={2.1} aria-hidden="true" className="tb-date__icon" />
-        <span className="tb-date__value" aria-hidden="true">
-          {isToday && <span className="tb-date__rel">{t("reservations.today", "Today")}</span>}
-          <span>{formatDayKey(dayKey, language, { weekday: "short", day: "numeric", month: "short" })}</span>
+      <button
+        ref={triggerRef}
+        type="button"
+        className="ad-period__label ad-period__label--pick tb-day__pick"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-label={`${isToday ? `${t("reservations.today", "Today")}, ` : ""}${fullDate} — ${t("reservations.chooseDate", "Choose date")}`}
+        onClick={() => { if (Date.now() - closedAt.current < 250) return; setOpen((o) => !o); }}
+      >
+        <span aria-live="polite" className="tb-day__text">
+          {isToday && <span className="tb-day__rel">{t("reservations.today", "Today")}</span>}
+          <span>{dateText}</span>
         </span>
-        <input
-          ref={inputRef}
-          type="date"
-          className="tb-date__input"
-          value={dayKey}
-          aria-label={t("reservations.chooseDate", "Choose date")}
-          onClick={(e) => { try { e.currentTarget.showPicker?.(); } catch { /* not supported */ } }}
-          onChange={(e) => { if (e.target.value) onChange(e.target.value); }}
-        />
-      </label>
-      <button type="button" className="tb-date__step" onClick={() => onStep(1)} aria-label={t("reservations.nextDay", "Next day")} title={t("reservations.nextDay", "Next day")}>
-        <Next size={16} strokeWidth={2.2} aria-hidden="true" />
+        <CalendarDays size={13} strokeWidth={2} aria-hidden="true" />
       </button>
-      {!isToday && (
-        <button type="button" className="tb-date__today" onClick={onToday}>
-          {t("reservations.today", "Today")}
-        </button>
+      <button type="button" className="ad-period__arrow" onClick={() => onChange(addDays(dayKey, 1))} aria-label={t("reservations.nextDay", "Next day")}>
+        <ChevronRight size={15} strokeWidth={2.4} aria-hidden="true" />
+      </button>
+      {open && (
+        <PeriodCalendar
+          type="day"
+          anchor={dayKey}
+          todayKey={todayKey}
+          allowFuture
+          todayLabel={t("reservations.today", "Today")}
+          dialogLabel={t("reservations.chooseDate", "Choose date")}
+          onPick={(key) => { close(true); onChange(key); }}
+          onClose={() => close(document.activeElement === document.body || !!document.activeElement?.closest?.(".ad-cal"))}
+        />
       )}
     </div>
   );
 }
 
-/* ── Toolbar: the booking filter, a labelled pill over a native select ─── */
-export function BookingFilterPick({ value, onChange, isToday, disabled }) {
+/* ── Toolbar: filters, inside the search field — Phase 129.5 ──────────────
+   A sliders icon at the search field's logical end opens one anchored
+   panel: QR access, the booking filter and Reset view. The icon carries a
+   small count when filters narrow the list, so no chip row is needed
+   outside. Every choice applies at once and nothing here writes. */
+const BOOKING_MAIN = [
+  ["all", "reservations.filterAll", "All tables"],
+  ["booked", "reservations.filterBooked", "With bookings"],
+  ["free", "reservations.filterFree", "No bookings"],
+  ["now", "reservations.filterNow", "Booked now"],
+];
+const BOOKING_STATUS = [
+  ["arrived", "reservations.filterArrived", "Arrived"],
+  ["completed", "reservations.filterCompleted", "Completed"],
+  ["cancelled", "reservations.filterCancelled", "Cancelled"],
+  ["noShow", "reservations.filterNoShow", "No-show"],
+];
+const QR_OPTIONS = [["all", "admin.filterAll", "All"], ["active", "admin.active", "Active"], ["inactive", "admin.inactive", "Inactive"]];
+
+export function TableFilterControl({
+  statusFilter, onStatus, bookingFilter, onBooking, showBookings, bookingsReadable, isToday, activeCount, canReset, onReset,
+}) {
   const { t } = useLanguage();
-  const main = [
-    ["all", t("reservations.filterAll", "All tables")],
-    ["booked", t("reservations.filterBooked", "With bookings")],
-    ["free", t("reservations.filterFree", "No bookings")],
-    ["now", isToday ? t("reservations.filterNow", "Booked now") : t("reservations.filterNowTodayOnly", "Booked now (today only)")],
-  ];
-  const statuses = [
-    ["arrived", t("reservations.filterArrived", "Arrived")],
-    ["completed", t("reservations.filterCompleted", "Completed")],
-    ["cancelled", t("reservations.filterCancelled", "Cancelled")],
-    ["noShow", t("reservations.filterNoShow", "No-show")],
-  ];
-  const current = [...main, ...statuses].find(([v]) => v === value)?.[1] ?? main[0][1];
-  return (
-    <label className={`tb-pick ${value !== "all" ? "is-set" : ""} ${disabled ? "is-disabled" : ""}`}>
-      <CalendarCheck size={15} strokeWidth={2.1} aria-hidden="true" className="tb-pick__icon" />
-      <span className="tb-pick__label" aria-hidden="true">{t("reservations.bookingsLabel", "Bookings")}</span>
-      <span className="tb-pick__value" aria-hidden="true">{current}</span>
-      <ChevronDown className="tb-pick__chev" size={14} strokeWidth={2.2} aria-hidden="true" />
-      <select
-        className="tb-pick__select"
-        value={value}
-        disabled={disabled}
-        aria-label={t("reservations.bookingFilter", "Filter by bookings")}
-        onChange={(e) => onChange(e.target.value)}
-      >
-        {main.map(([v, text]) => (
-          <option key={v} value={v} disabled={v === "now" && !isToday}>{text}</option>
-        ))}
-        <optgroup label={t("reservations.filterGroupStatus", "Booking status")}>
-          {statuses.map(([v, text]) => <option key={v} value={v}>{text}</option>)}
-        </optgroup>
-      </select>
+  const uid = useId();
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef(null);
+  const btnRef = useRef(null);
+  const panelRef = useRef(null);
+
+  const close = (refocus = true) => {
+    setOpen(false);
+    if (refocus) requestAnimationFrame(() => btnRef.current?.focus({ preventScroll: true }));
+  };
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onKey = (e) => { if (e.key === "Escape") { e.stopPropagation(); close(true); } };
+    const onDown = (e) => { if (rootRef.current && !rootRef.current.contains(e.target)) close(false); };
+    document.addEventListener("keydown", onKey, true);
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("touchstart", onDown);
+    const frame = requestAnimationFrame(() => {
+      (panelRef.current?.querySelector("input:checked:not(:disabled)") || panelRef.current?.querySelector("input,button"))?.focus({ preventScroll: true });
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      document.removeEventListener("keydown", onKey, true);
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("touchstart", onDown);
+    };
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const label = activeCount > 0
+    ? t("reservations.filtersActiveLabel", "Filters, {n} active").replace("{n}", activeCount)
+    : t("reservations.filtersButton", "Filters");
+  const radio = (name, value, current, onPick, text, disabled = false, hint = null) => (
+    <label key={value} className={`tb-filter__opt ${current === value ? "is-on" : ""} ${disabled ? "is-disabled" : ""}`}>
+      <input type="radio" name={name} value={value} checked={current === value} disabled={disabled} onChange={() => onPick(value)} />
+      <span className="tb-filter__opt-text">{text}</span>
+      {hint && <span className="tb-filter__opt-hint">{hint}</span>}
     </label>
+  );
+
+  return (
+    <div
+      className="tb-filter"
+      ref={rootRef}
+      /* Non-modal: Tab or Shift+Tab past either end simply moves on, and the
+         panel follows focus out instead of staying open behind it. */
+      onBlur={(e) => { if (open && e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) close(false); }}
+    >
+      <button
+        ref={btnRef}
+        type="button"
+        className={`tb-filter__btn ${activeCount > 0 ? "is-active" : ""} ${open ? "is-open" : ""}`}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-controls={open ? `${uid}-panel` : undefined}
+        aria-label={label}
+        title={t("reservations.filtersButton", "Filters")}
+        onClick={() => setOpen((o) => !o)}
+      >
+        <SlidersHorizontal size={16} strokeWidth={2.1} aria-hidden="true" />
+        {activeCount > 0 && <span className="tb-filter__badge" aria-hidden="true">{activeCount}</span>}
+      </button>
+      {open && (
+        <div ref={panelRef} id={`${uid}-panel`} className="tb-filter__panel" role="dialog" aria-modal="false" aria-label={t("reservations.filtersButton", "Filters")}>
+          <fieldset className="tb-filter__group">
+            <legend className="tb-filter__legend">{t("reservations.qrAccessGroup", "QR access")}</legend>
+            <div className="tb-filter__seg">
+              {QR_OPTIONS.map(([v, k, f]) => radio(`${uid}-qr`, v, statusFilter, onStatus, t(k, f)))}
+            </div>
+          </fieldset>
+          {showBookings && (
+            <fieldset className="tb-filter__group" disabled={!bookingsReadable}>
+              <legend className="tb-filter__legend">{t("reservations.bookingsLabel", "Bookings")}</legend>
+              {!bookingsReadable && <p className="tb-filter__note">{t("reservations.filterUnreadable", "Bookings can't be read right now.")}</p>}
+              <div className="tb-filter__list">
+                {BOOKING_MAIN.map(([v, k, f]) => radio(`${uid}-bk`, v, bookingFilter, onBooking, t(k, f),
+                  v === "now" && !isToday, v === "now" && !isToday ? t("reservations.todayOnly", "Today only") : null))}
+              </div>
+              <p className="tb-filter__sub" aria-hidden="true">{t("reservations.filterGroupStatus", "Booking status")}</p>
+              <div className="tb-filter__list" role="group" aria-label={t("reservations.filterGroupStatus", "Booking status")}>
+                {BOOKING_STATUS.map(([v, k, f]) => radio(`${uid}-bk`, v, bookingFilter, onBooking, t(k, f)))}
+              </div>
+            </fieldset>
+          )}
+          <div className="tb-filter__foot">
+            <button type="button" className="tb-filter__reset" disabled={!canReset} onClick={() => { onReset(); close(true); }}>
+              <RotateCcw size={14} strokeWidth={2.2} aria-hidden="true" />
+              {t("reservations.resetView", "Reset view")}
+            </button>
+            <p className="tb-filter__reset-hint">{t("reservations.resetViewHint", "Clears the search and filters and returns to today.")}</p>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
 
-/* ── One booking, as a compact button ──────────────────────────────────── */
-/* Phase 129.4 — the guest leads the second line, the whole party is spelled
-   out ("8 guests"), and the other tables of a multi-table booking are named
-   ("With Table 5", "With Tables 2, 5 +1") — the full list is in the details. */
+/* ── One booking, as a compact summary ─────────────────────────────────── */
+/* Phase 129.5 — a summary sized for a two-up grid: state and party on the
+   first line, the time on its own line (an overnight end keeps its date),
+   the guest, then the other tables of a multi-table booking. The button's
+   name carries everything, including tables beyond the "+N". */
 export const LINKED_LIMIT = 2;
 export function BookingEntry({ reservation, tableId, dayKey, now, timeZone, match, onOpen, labelForTable, numberForTable }) {
   const { t, phaseLabel, guests, range, tablesPhrase } = useReservationText(timeZone);
@@ -177,16 +279,14 @@ export function BookingEntry({ reservation, tableId, dayKey, now, timeZone, matc
       aria-label={aria}
       onClick={() => onOpen(reservation.id)}
     >
-      <span className="tb-bk__line">
+      <span className="tb-bk__top">
         <span className="tb-bk__state">{phaseLabel(phase)}</span>
-        <span className="tb-bk__time">{when}</span>
-      </span>
-      <span className="tb-bk__line tb-bk__line--sub">
-        <bdi className="tb-bk__guest">{reservation.guestName}</bdi>
         <span className="tb-bk__party"><Users size={12} strokeWidth={2.2} aria-hidden="true" />{guests(reservation.partySize)}</span>
       </span>
+      <span className="tb-bk__time">{when}</span>
+      <bdi className="tb-bk__guest">{reservation.guestName}</bdi>
       {links.all.length > 0 && (
-        <span className="tb-bk__line tb-bk__links">
+        <span className="tb-bk__links">
           <Link2 size={12} strokeWidth={2.2} aria-hidden="true" />
           <span className="tb-bk__links-text">{linkedText}</span>
           {links.more > 0 && <span className="tb-bk__links-more">{t("reservations.moreTablesShort", "+{n}").replace("{n}", links.more)}</span>}
@@ -197,67 +297,43 @@ export function BookingEntry({ reservation, tableId, dayKey, now, timeZone, matc
 }
 
 /**
- * The card's booking list for the chosen day: up to PREVIEW_LIMIT entries,
- * then "+N more" which opens the full list. Matches come first — a status
- * filter's matches, and (Phase 129.4) every booking whose guest matches the
- * page search, even one that would otherwise sit behind "+N more".
+ * The card's booking previews for the chosen day — at most two, side by
+ * side when the card is wide enough — then "+N more" for the full list.
+ * Matches lead (previewBookings), and a guest-search match is never hidden.
  */
 export function CardBookings({ bookings, tableId, tableLabel, dayKey, now, timeZone, filter, ctx, guestHits, onOpen, onMore, labelForTable, numberForTable }) {
   const { t, day } = useReservationText(timeZone);
   if (!bookings || bookings.length === 0) return null;
-  const narrowing = filter !== "all" && filter !== "free";
-  const hitIds = guestHits && guestHits.length ? new Set(guestHits.map((r) => r.id)) : null;
-  const isMatch = (r) => (hitIds ? hitIds.has(r.id) : narrowing && reservationMatchesFilter(r, filter, ctx));
-  let shown;
-  if (hitIds) {
-    /* Every guest match is shown; the rest of the preview keeps time order. */
-    const hits = bookings.filter((r) => hitIds.has(r.id));
-    const rest = bookings.filter((r) => !hitIds.has(r.id));
-    shown = [...hits, ...rest.slice(0, Math.max(0, PREVIEW_LIMIT - hits.length))];
-    if (bookings.length <= PREVIEW_LIMIT + 1) shown = [...hits, ...rest];
-  } else {
-    const ordered = narrowing
-      ? [...bookings.filter((r) => reservationMatchesFilter(r, filter, ctx)), ...bookings.filter((r) => !reservationMatchesFilter(r, filter, ctx))]
-      : bookings;
-    /* Truncating: keep chronological order, but start the window at the first
-       booking still open (confirmed or arrived), so a finished lunch never
-       hides the table that is seated now. The full day is one click away. */
-    shown = ordered;
-    if (ordered.length > PREVIEW_LIMIT + 1) {
-      let from = narrowing ? 0 : ordered.findIndex((r) => r.status === S.CONFIRMED || r.status === S.ARRIVED);
-      if (from < 0) from = ordered.length - PREVIEW_LIMIT;
-      from = Math.min(from, ordered.length - PREVIEW_LIMIT);
-      shown = ordered.slice(from, from + PREVIEW_LIMIT);
-    }
-  }
-  const hidden = bookings.length - shown.length;
+  const { shown, hidden, isMatch } = previewBookings(bookings, { filter, ctx, guestHits });
   return (
-    <div className="tb-card__bookings" role="group" aria-label={t("reservations.bookingsOnCard", "Reservations on {date}").replace("{date}", day(dayKey))}>
-      {shown.map((r) => (
-        <BookingEntry
-          key={r.id}
-          reservation={r}
-          tableId={tableId}
-          dayKey={dayKey}
-          now={now}
-          timeZone={timeZone}
-          match={isMatch(r)}
-          onOpen={onOpen}
-          labelForTable={labelForTable}
-          numberForTable={numberForTable}
-        />
-      ))}
-      {hidden > 0 && (
-        <button
-          type="button"
-          className="tb-bk-more"
-          data-focus-key={`more:${tableId}`}
-          aria-label={t("reservations.moreLabel", "Show all {n} reservations for {table}").replace("{n}", bookings.length).replace("{table}", tableLabel)}
-          onClick={onMore}
-        >
-          {t("reservations.moreCount", "+{n} more").replace("{n}", hidden)}
-        </button>
-      )}
+    <div className="tb-card__bookings">
+      <div className="tb-bks" role="group" aria-label={t("reservations.bookingsOnCard", "Reservations on {date}").replace("{date}", day(dayKey))}>
+        {shown.map((r) => (
+          <BookingEntry
+            key={r.id}
+            reservation={r}
+            tableId={tableId}
+            dayKey={dayKey}
+            now={now}
+            timeZone={timeZone}
+            match={isMatch(r)}
+            onOpen={onOpen}
+            labelForTable={labelForTable}
+            numberForTable={numberForTable}
+          />
+        ))}
+        {hidden > 0 && (
+          <button
+            type="button"
+            className="tb-bk-more"
+            data-focus-key={`more:${tableId}`}
+            aria-label={t("reservations.moreLabel", "Show all {n} reservations for {table}").replace("{n}", bookings.length).replace("{table}", tableLabel)}
+            onClick={onMore}
+          >
+            {t("reservations.moreCount", "+{n} more").replace("{n}", hidden)}
+          </button>
+        )}
+      </div>
     </div>
   );
 }
@@ -279,6 +355,11 @@ export function DayBookingsDialog({ title, dayKey, bookings, tableId, now, timeZ
 }
 
 /* ── One reservation: details and the actions its status allows ────────── */
+/* Phase 129.5 — an identity header (guest, the state that matters now, the
+   party) over ONE aligned fact table: Date, Time, Duration, Tables, then
+   Phone and Notes only when they exist. The stored lifecycle is spelled out
+   beside the state only where time has overtaken it ("Unresolved" is still
+   Confirmed, "Past end time" is still Arrived). Stamps stay last and quiet. */
 export function ReservationDetailModal({ reservation, now, timeZone, canAct, writable, onEdit, onStatus, onClose, labelForTable, isLiveTable }) {
   const { t, language, phaseLabel, guests, durationText } = useReservationText(timeZone);
   useDialogFocus(true);
@@ -296,22 +377,23 @@ export function ReservationDetailModal({ reservation, now, timeZone, canAct, wri
   const phase = reservationPhase(r, now);
   const allowed = STATUS_TRANSITIONS[r.status] || [];
   const open = allowed.length > 0;
-  const start = Date.parse(r.startAt);
+  const start = Date.parse(r.startAt), end = Date.parse(r.endAt);
   const startDay = dayKeyOf(timeZone, start);
+  const endDay = dayKeyOf(timeZone, end);
   const arriveTooEarly = compareDayKeys(startDay, dayKeyOf(timeZone, now)) > 0;
   const started = now >= start;
   const can = (s) => canAct && writable && allowed.includes(s);
   const statusText = r.status === S.CONFIRMED ? t("reservations.statusConfirmed", "Confirmed") : phaseLabel(r.status === S.ARRIVED ? "seated" : r.status);
+  /* "Upcoming" / "Booked now" already mean confirmed; only a state that
+     time has overtaken ("Unresolved", "Past end time") needs the stored one. */
+  const showStored = phase === "overdue" || phase === "overstay";
 
-  /* Two groups: closing actions hold the start edge, Edit and the forward
-     step hold the end. When the row is too narrow the main group stays on
-     top (wrap-reverse) and the closing actions drop below it. */
   const closing = [
     can(S.NO_SHOW) && started && (
       <Button key="noshow" variant="warn" icon={UserX} onClick={() => onStatus(S.NO_SHOW)}>{t("reservations.markNoShow", "No-show")}</Button>
     ),
-    /* Phase 129.4 — a quieter, still-red text action: it closes the booking
-       (after a confirmation), so it must never look like the primary step. */
+    /* A quieter, still-red text action: it closes the booking (after a
+       confirmation), so it must never look like the primary step. */
     can(S.CANCELLED) && (
       <Button key="cancel" variant="ghost" icon={XCircle} onClick={() => onStatus(S.CANCELLED)}>{t("reservations.cancelReservation", "Cancel Reservation")}</Button>
     ),
@@ -335,58 +417,47 @@ export function ReservationDetailModal({ reservation, now, timeZone, canAct, wri
 
   const stamp = (iso) => (Number.isFinite(Date.parse(iso)) ? formatDayAndClock(Date.parse(iso), language, timeZone) : "—");
   const minutes = durationMinutes(r);
+  const dateText = formatDayKey(startDay, language, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  const timeText = endDay === startDay
+    ? `${formatClock(start, language, timeZone)} – ${formatClock(end, language, timeZone)}`
+    : `${formatClock(start, language, timeZone)} – ${formatDayAndClock(end, language, timeZone)}`;
+  const row = (key, label, value, extra = "") => (
+    <div className={`rsv-detail__row ${extra}`} key={key}>
+      <dt>{label}</dt>
+      <dd>{value}</dd>
+    </div>
+  );
 
   return (
     <Modal open layered onClose={onClose} title={title} className="modal--rsv-detail" footer={footer}>
       <div className="rsv-detail">
-        <div className="rsv-detail__head">
-          <span className={`rsv-phase rsv-phase--${phase}`}>{phaseLabel(phase)}</span>
+        <div className="rsv-detail__id">
           <h4 className="rsv-detail__guest"><bdi>{r.guestName}</bdi></h4>
-          <p className="rsv-detail__party"><Users size={14} strokeWidth={2.2} aria-hidden="true" />{guests(r.partySize)}</p>
+          <div className="rsv-detail__chips">
+            <span className={`rsv-phase rsv-phase--${phase}`}>{phaseLabel(phase)}</span>
+            {showStored && (
+              <span className="rsv-detail__stored">{t("reservations.statusIs", "Status: {status}").replace("{status}", statusText)}</span>
+            )}
+            <span className="rsv-detail__party"><Users size={14} strokeWidth={2.2} aria-hidden="true" />{guests(r.partySize)}</span>
+          </div>
         </div>
 
-        <dl className="rsv-detail__facts">
-          <div className="rsv-detail__fact">
-            <dt><Clock size={14} strokeWidth={2.2} aria-hidden="true" />{t("reservations.when", "When")}</dt>
-            <dd>
-              {formatDayAndClock(start, language, timeZone)}{" – "}
-              {dayKeyOf(timeZone, Date.parse(r.endAt)) === startDay
-                ? formatClock(Date.parse(r.endAt), language, timeZone)
-                : formatDayAndClock(Date.parse(r.endAt), language, timeZone)}
-              {minutes != null && (
-                <span className="rsv-detail__dur">{t("reservations.durationValue", "Duration: {d}").replace("{d}", durationText(minutes))}</span>
-              )}
-            </dd>
-          </div>
-          <div className="rsv-detail__fact">
-            <dt><Link2 size={14} strokeWidth={2.2} aria-hidden="true" />{t("reservations.tables", "Tables")}</dt>
-            <dd>
-              <ul className="rsv-detail__tables">
-                {r.tableIds.map((id) => (
-                  <li key={id} className={`rsv-tchip ${isLiveTable(id) ? "" : "rsv-tchip--gone"}`}>
-                    <bdi>{labelForTable(id)}</bdi>
-                    {!isLiveTable(id) && <span className="rsv-tchip__tag">{t("reservations.removedTag", "Removed")}</span>}
-                  </li>
-                ))}
-              </ul>
-            </dd>
-          </div>
-          <div className="rsv-detail__fact">
-            <dt>{t("reservations.status", "Status")}</dt>
-            <dd>{statusText}</dd>
-          </div>
-          {r.phone && (
-            <div className="rsv-detail__fact">
-              <dt><Phone size={14} strokeWidth={2.2} aria-hidden="true" />{t("reservations.phoneLabel", "Phone")}</dt>
-              <dd dir="ltr" className="rsv-detail__phone">{r.phone}</dd>
-            </div>
-          )}
-          {r.notes && (
-            <div className="rsv-detail__fact rsv-detail__fact--wide">
-              <dt><StickyNote size={14} strokeWidth={2.2} aria-hidden="true" />{t("reservations.notesLabel", "Notes")}</dt>
-              <dd className="rsv-detail__notes"><bdi>{r.notes}</bdi></dd>
-            </div>
-          )}
+        <dl className="rsv-detail__table">
+          {row("date", t("reservations.date", "Date"), dateText)}
+          {row("time", t("reservations.time", "Time"), <span className="rsv-detail__num">{timeText}</span>)}
+          {minutes != null && row("dur", t("reservations.duration", "Duration"), durationText(minutes))}
+          {row("tables", t("reservations.tables", "Tables"), (
+            <ul className="rsv-detail__tables">
+              {r.tableIds.map((id) => (
+                <li key={id} className={`rsv-detail__tbl ${isLiveTable(id) ? "" : "is-gone"}`}>
+                  <bdi>{labelForTable(id)}</bdi>
+                  {!isLiveTable(id) && <span className="rsv-detail__tbl-tag">{t("reservations.removedTag", "Removed")}</span>}
+                </li>
+              ))}
+            </ul>
+          ))}
+          {r.phone && row("phone", t("reservations.phoneLabel", "Phone"), <span dir="ltr" className="rsv-detail__phone">{r.phone}</span>)}
+          {r.notes && row("notes", t("reservations.notesLabel", "Notes"), <bdi className="rsv-detail__notes">{r.notes}</bdi>, "rsv-detail__row--notes")}
         </dl>
 
         {!open && <p className="rsv-detail__closed">{t("reservations.closedNote", "This reservation is closed and kept for history.")}</p>}

@@ -96,6 +96,29 @@ Phase 129.4 added scenario RS12:
 Run against the 836676a sources, the new suite fails 22 checks, all in
 RS12.
 
+Phase 129.5 added scenario RS13 (`src/lib/reservationSchedule.js` plus the
+new helpers in `reservationFilters.js`):
+
+- the duration presets (60 / 90 / 120 / 180, default 90) and the derived
+  end: exact elapsed minutes, a late booking ending the next day, a DST
+  gap refused as nonexistent, an overlap refused as ambiguous, real
+  elapsed time across a clock change;
+- legacy lengths: a stored 75-minute booking is offered 75 as an extra
+  choice, never snapped; an unchanged schedule resubmits the stored
+  instants byte-for-byte (seconds, and a start inside a DST overlap);
+- preview = submission: the interval that marks a table booked is the one
+  the save refuses (nothing written), adjacency stays free;
+- the filter badge count, the default view Reset returns to, and bounded
+  card previews (two, chronological, matches first, guest hits never
+  hidden), all read-only;
+- edit-session identity: unreadable → unavailable, gone → missing, newer
+  revision → stale, only the same revision saves; the data layer refuses
+  the first three without writing, and a missing record never becomes a
+  new booking.
+
+Run against the a09ff13 sources, RS13 fails (the module and helpers do not
+exist there) while RS1–RS12 still pass 293 / 293.
+
 `test:tables` (Phase 129, `table-access.harness.mjs`) is also separate from
 the integrity runner. It protects `src/lib/tableData.js`:
 
@@ -183,7 +206,7 @@ Expected baseline:
 | Category write isolation | 52 | 386 / 386 |
 | Category availability and arrangement | 39 | 356 / 356 |
 | Tables and QR access (`test:tables`) | 13 | 169 / 169 |
-| Table reservations (`test:reservations`) | 12 | 293 / 293 |
+| Table reservations (`test:reservations`) | 13 | 343 / 343 |
 
 Phase 127.0 changed one category check, transparently: `C2` asserted that a
 blank emoji defaulted to "🍽️". The owner discontinued category emoji, so

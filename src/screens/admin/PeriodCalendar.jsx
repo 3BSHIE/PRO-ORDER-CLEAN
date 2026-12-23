@@ -29,6 +29,11 @@ import {
    ── FUTURE ──────────────────────────────────────────────────────────────
    Disabled, never hidden. A greyed-out date says "there is nothing there
    yet"; a missing one would read as a broken calendar.
+
+   Phase 129.5 — opt-in only: Tables & Access reuses this calendar for ONE
+   reservation day, where the future is real (bookings are made ahead), so
+   it passes `allowFuture` and its own labels. Without those props —
+   Revenue Analytics, the only other caller — nothing changes.
    ═══════════════════════════════════════════════════════════════════════ */
 
 const MONTH_GRID_COLUMNS = 3;
@@ -39,8 +44,11 @@ const MONTH_GRID_COLUMNS = 3;
  * @param {string} todayKey    — the restaurant's current trading date
  * @param {(key:string)=>void} onPick — receives a day key; the caller normalises
  * @param {()=>void} onClose
+ * @param {boolean} [allowFuture=false] — Phase 129.5 opt-in: future dates and months are selectable
+ * @param {string}  [todayLabel]        — opt-in label for the jump-to-today button
+ * @param {string}  [dialogLabel]       — opt-in accessible name of the popover
  */
-export default function PeriodCalendar({ type, anchor, todayKey, onPick, onClose }) {
+export default function PeriodCalendar({ type, anchor, todayKey, onPick, onClose, allowFuture = false, todayLabel, dialogLabel }) {
   const { t, language } = useLanguage();
   const rootRef = useRef(null);
 
@@ -88,12 +96,12 @@ export default function PeriodCalendar({ type, anchor, todayKey, onPick, onClose
         key,
         day: parts.day,
         outside: parts.month !== cursorParts.month || parts.year !== cursorParts.year,
-        future: key > todayKey,
+        future: !allowFuture && key > todayKey,
         today: key === todayKey,
         selected: key >= selectedRange.startKey && key <= selectedRange.endKey,
       };
     });
-  }, [isMonthLens, cursor, cursorParts.month, cursorParts.year, anchor, type, todayKey]);
+  }, [isMonthLens, cursor, cursorParts.month, cursorParts.year, anchor, type, todayKey, allowFuture]);
 
   /* ── Month grid ─────────────────────────────────────────────────────── */
   const months = useMemo(() => monthNames(language, "short"), [language]);
@@ -110,9 +118,9 @@ export default function PeriodCalendar({ type, anchor, todayKey, onPick, onClose
   };
 
   /* Paging forward is pointless past the month that contains today. */
-  const cursorIsCurrentMonth =
+  const cursorIsCurrentMonth = !allowFuture &&
     cursorParts.year === todayParts.year && cursorParts.month === todayParts.month;
-  const cursorYearIsCurrent = cursorParts.year === todayParts.year;
+  const cursorYearIsCurrent = !allowFuture && cursorParts.year === todayParts.year;
 
   const headLabel = isMonthLens
     ? String(cursorParts.year)
@@ -127,7 +135,7 @@ export default function PeriodCalendar({ type, anchor, todayKey, onPick, onClose
       ref={rootRef}
       role="dialog"
       aria-modal="false"
-      aria-label={t("admin.selectPeriod", "Select period")}
+      aria-label={dialogLabel || t("admin.selectPeriod", "Select period")}
     >
       <div className="ad-cal__head">
         <button
@@ -165,9 +173,9 @@ export default function PeriodCalendar({ type, anchor, todayKey, onPick, onClose
         >
           {months.map((name, i) => {
             const key = makeKey(cursorParts.year, i + 1, 1);
-            const future =
+            const future = !allowFuture && (
               cursorParts.year > todayParts.year ||
-              (cursorParts.year === todayParts.year && i + 1 > todayParts.month);
+              (cursorParts.year === todayParts.year && i + 1 > todayParts.month));
             const selected = key === selectedMonthKey;
             return (
               <button
@@ -223,7 +231,7 @@ export default function PeriodCalendar({ type, anchor, todayKey, onPick, onClose
         className="ad-cal__today"
         onClick={() => onPick(todayKey)}
       >
-        {t("admin.jumpToCurrent", "Current period")}
+        {todayLabel || t("admin.jumpToCurrent", "Current period")}
       </button>
     </div>
   );
