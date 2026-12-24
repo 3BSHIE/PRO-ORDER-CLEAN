@@ -17299,21 +17299,40 @@ html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !importan
 /* ── Header: the title row's trailing button ─────────────────────────────── */
 .st-head__row{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;min-width:0}
 .st-head__row .st-head__text{flex:1 1 auto}
-.st-head__preview{flex:none;margin-top:4px;gap:7px}
-.st-head__preview svg{color:var(--gold-ink)}
+/* Phase 130.1a — "Preview Experience": a premium launch control, not a
+   generic outline button. A primary-filled device badge beside the label on
+   a primary-tinted surface; icon-only (with its accessible name intact) on
+   the narrowest phones. */
+.st-head__preview{
+  flex:none;margin-top:2px;display:inline-flex;align-items:center;gap:10px;
+  min-height:44px;padding:5px 16px 5px 5px;padding-inline:5px 16px;cursor:pointer;
+  border-radius:14px;border:1px solid var(--gold-line);
+  background:color-mix(in srgb,var(--gold) 11%,var(--surface-1));
+  color:var(--text-1);font:650 14px/1.2 var(--font-body);letter-spacing:.005em;
+  box-shadow:0 1px 0 rgba(255,255,255,.04) inset,0 6px 18px rgba(0,0,0,.18);
+  transition:border-color .15s var(--ease),background-color .15s var(--ease),transform .15s var(--ease)}
+.st-head__preview:hover{border-color:var(--gold);background:color-mix(in srgb,var(--gold) 17%,var(--surface-1))}
+.st-head__preview:active{transform:translateY(1px)}
+.st-head__preview:focus-visible{outline:2px solid var(--gold-ring,var(--gold));outline-offset:3px}
+.st-head__preview-icon{
+  flex:none;width:34px;height:34px;border-radius:10px;display:grid;place-items:center;
+  background:var(--gold);color:var(--on-primary)}
+.st-head__preview-label{white-space:nowrap}
+:root[data-appearance="light"] .st-head__preview{box-shadow:0 4px 14px rgba(38,32,20,.10)}
 @media (max-width:600px){
-  .st-head__preview{padding:7px 12px}
+  .st-head__preview{min-height:42px;font-size:13px;gap:8px;padding-inline:4px 12px}
+  .st-head__preview-icon{width:32px;height:32px}
 }
 @media (max-width:420px){
-  .st-head__preview span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-  .st-head__preview{padding:8px;border-radius:999px}
+  .st-head__preview-label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  .st-head__preview{padding:4px;gap:0;border-radius:12px}
 }
 
 /* ── The Branding card: controls beside a bounded preview ────────────────── */
-.stb{padding:18px 20px;container:stb/inline-size}
+.stb{padding:16px 20px;container:stb/inline-size}
 .stb__grid{
-  display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,420px);
-  gap:22px;align-items:stretch}
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,400px);
+  gap:24px;align-items:start}
 .stb__controls{display:flex;flex-direction:column;gap:14px;min-width:0}
 .stb__block{display:flex;flex-direction:column;gap:6px;min-width:0}
 .stb__block-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
@@ -17322,32 +17341,30 @@ html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !importan
 .stb__pair .field{margin:0;min-width:0}
 .stb__hint{margin:0;font-size:12px;line-height:1.45;color:var(--text-3)}
 
-.stb__lockup{
-  display:flex;align-items:center;gap:12px;min-width:0;
-  padding:10px 12px;border-radius:var(--r-md);
-  background:var(--surface-2);border:1px solid var(--border)}
-.stb__mark{display:inline-flex;align-items:center;flex:none;height:26px}
-.stb__lockup-rule{width:1px;align-self:stretch;background:var(--border-strong);flex:none}
-.stb__logo{height:30px;width:auto;max-width:110px;border-radius:6px;flex:none;object-fit:contain}
-.stb__name{
-  min-width:0;font:600 15px/1.25 var(--font-display);color:var(--text-1);
-  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stb__swatches{display:flex;flex-wrap:wrap;gap:10px 12px;align-items:flex-start;min-width:0}
 
-.stb__reset{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:auto;
+.stb__reset{display:flex;align-items:center;gap:10px;flex-wrap:wrap;
   padding-top:10px;border-top:1px solid var(--border)}
 .stb__reset-btn{gap:6px;padding-inline:10px;color:var(--text-2)}
 .stb__reset-btn:not(:disabled){color:var(--text-1)}
 
 .stb__preview{display:flex;flex-direction:column;gap:8px;min-width:0;align-items:center}
-.stb__preview-label{align-self:stretch;margin:0}
-.stb__phone{
-  width:min(100%,390px);
-  height:clamp(340px,calc(100dvh - 386px),540px);
-  border-radius:22px;overflow:hidden;position:relative;
+/* Phase 130.1a — a short "Live preview" label with a live dot, above a
+   preview that takes its content's height (no inner scroll, no half card). */
+.stb__preview-label{
+  align-self:stretch;display:inline-flex;align-items:center;gap:7px;margin:0;
+  font:700 11px/1 var(--font-body);letter-spacing:.09em;text-transform:uppercase;color:var(--text-2)}
+.stb__preview-label::before{
+  content:"";width:7px;height:7px;border-radius:50%;flex:none;
+  background:var(--ready,#3fb950);box-shadow:0 0 0 3px color-mix(in srgb,var(--ready,#3fb950) 22%,transparent)}
+[dir="rtl"] .stb__preview-label{letter-spacing:0}
+.stb__live{
+  width:min(100%,390px);border-radius:22px;overflow:hidden;position:relative;
   border:1px solid var(--border-strong);
   box-shadow:0 14px 34px rgba(0,0,0,.28);
   background:var(--bg)}
-.stb__frame{display:block;width:100%;height:100%;border:0}
+:root[data-appearance="light"] .stb__live{box-shadow:0 12px 30px rgba(38,32,20,.14)}
+.stb__frame{display:block;width:100%;height:420px;border:0}
 
 /* The card, not the window, decides the layout: a 1024px window still has
    room for controls beside a slimmer phone (the pairs stack instead); only a
@@ -17356,12 +17373,13 @@ html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !importan
 @container stb (max-width:860px){
   .stb__grid{grid-template-columns:minmax(0,1fr) 320px;gap:18px}
   .stb__pair{gap:10px}
+  .stb__swatches{flex-direction:column}
   .stb__pair--fonts{grid-template-columns:minmax(0,1fr)}
   .stb__controls{gap:12px}
 }
 @container stb (max-width:600px){
   .stb__grid{grid-template-columns:minmax(0,1fr)}
-  .stb__phone{height:clamp(360px,62dvh,520px)}
+  .stb__swatches{flex-direction:row}
 }
 @container stb (min-width:420px) and (max-width:600px){
   .stb__pair--fonts{grid-template-columns:1fr 1fr;gap:12px}
@@ -17374,47 +17392,56 @@ html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !importan
 }
 
 /* ── Appearance switch ───────────────────────────────────────────────────── */
-.stsw{display:inline-flex;align-items:center;gap:8px}
+/* Phase 130.1a — still ONE role=switch; bigger, with clearer state words. */
+.stsw{display:inline-flex;align-items:center;gap:10px}
 .stsw__word{
-  display:inline-flex;align-items:center;gap:5px;padding:4px 2px;
+  display:inline-flex;align-items:center;gap:6px;padding:6px 2px;
   background:none;border:0;cursor:pointer;
-  font:600 12.5px/1 var(--font-body);color:var(--text-3)}
+  font:600 13.5px/1 var(--font-body);color:var(--text-3);transition:color .15s}
 .stsw:not(.stsw--on) .stsw__word:first-child,
 .stsw--on .stsw__word:last-child{color:var(--text-1)}
 .stsw__track{
-  position:relative;flex:none;width:46px;height:26px;padding:0;cursor:pointer;
+  position:relative;flex:none;width:60px;height:34px;padding:0;cursor:pointer;
   border-radius:999px;border:1px solid var(--border-strong);
   background:var(--surface-3);transition:background-color .18s var(--ease),border-color .18s}
 .stsw--on .stsw__track{background:var(--gold);border-color:var(--gold)}
 .stsw__thumb{
-  position:absolute;top:2px;inset-inline-start:2px;
-  width:20px;height:20px;border-radius:50%;
+  position:absolute;top:3px;inset-inline-start:3px;
+  width:26px;height:26px;border-radius:50%;
   display:grid;place-items:center;
-  background:var(--text-1);color:var(--bg);
+  background:var(--text-1);color:var(--bg);box-shadow:0 2px 6px rgba(0,0,0,.3);
   transition:inset-inline-start .18s var(--ease)}
-.stsw--on .stsw__thumb{inset-inline-start:22px;background:var(--on-primary);color:var(--gold)}
+.stsw--on .stsw__thumb{inset-inline-start:29px;background:var(--on-primary);color:var(--gold)}
 .stsw__track:focus-visible{outline:2px solid var(--gold-ring,var(--gold));outline-offset:3px}
 
-/* ── Colour field: swatch + readable HEX ─────────────────────────────────── */
-.stc{
-  display:flex;align-items:center;gap:8px;min-width:0;
-  padding:5px 6px 5px 5px;padding-inline:5px 8px;
-  border-radius:var(--r-sm);border:1px solid var(--border-strong);background:var(--surface-2);
-  transition:border-color .15s}
-.stc:focus-within{border-color:var(--gold)}
-.stc--error{border-color:var(--canceled)}
-.stc__swatch{
-  flex:none;width:32px;height:32px;border-radius:8px;cursor:pointer;
+/* ── Colour field: one compact swatch button (Phase 130.1a) ──────────────── */
+.stc-field{display:flex;flex-direction:column;gap:6px;min-width:0;max-width:100%}
+.stc-swatch{
+  display:inline-flex;align-items:center;gap:10px;min-height:44px;max-width:100%;
+  padding:5px 16px 5px 5px;padding-inline:5px 16px;cursor:pointer;text-align:start;
+  border-radius:12px;border:1px solid var(--border-strong);background:var(--surface-2);color:var(--text-1);
+  transition:border-color .15s var(--ease),background-color .15s var(--ease)}
+.stc-swatch:hover{border-color:var(--gold-line)}
+.stc-swatch[aria-expanded="true"]{border-color:var(--gold)}
+.stc-swatch:focus-visible{outline:2px solid var(--gold-ring,var(--gold));outline-offset:2px}
+.stc-swatch--error,.stc-swatch--error:hover{border-color:var(--canceled)}
+/* Two-tone safe border: a dark outer ring keeps white visible, a light inner
+   ring keeps black visible, on either appearance. */
+.stc-swatch__chip{
+  position:relative;flex:none;width:34px;height:34px;border-radius:9px;
   background:var(--stc-color);
-  border:1px solid rgba(127,127,127,.45);
-  box-shadow:inset 0 0 0 2px rgba(255,255,255,.12)}
-.stc__swatch:focus-visible{outline:2px solid var(--gold-ring,var(--gold));outline-offset:2px}
-.stc__hex{
-  flex:1 1 auto;min-width:0;width:100%;
-  background:transparent;border:0;outline:0;color:var(--text-1);
-  font:600 14px/1.2 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.04em;
-  text-transform:uppercase;text-align:start}
-[dir="rtl"] .stc__hex{text-align:end}
+  box-shadow:0 0 0 1px rgba(0,0,0,.6),inset 0 0 0 1.5px rgba(255,255,255,.7)}
+.stc-swatch__flag{
+  position:absolute;top:-6px;inset-inline-end:-6px;width:17px;height:17px;border-radius:50%;
+  display:grid;place-items:center;font:800 11px/1 var(--font-body);
+  background:var(--canceled);color:#fff;box-shadow:0 0 0 2px var(--surface-2)}
+.stc-swatch__text{display:flex;flex-direction:column;gap:3px;min-width:0}
+.stc-swatch__label{font:600 12px/1.15 var(--font-body);color:var(--text-2);white-space:nowrap}
+.stc-swatch__value{
+  font:700 13.5px/1.1 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.04em;
+  color:var(--text-1);text-align:start}
+[dir="rtl"] .stc-swatch__value{text-align:end}
+.stc-field__error{margin:0;max-width:300px}
 
 /* ── The popover shell (colour + font) ───────────────────────────────────── */
 .stp-pop{
@@ -17431,11 +17458,13 @@ html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !importan
 .stp-pop__scrim{position:fixed;inset:0;z-index:119;background:rgba(5,5,6,.45)}
 
 /* Colour popover */
-.stc-pop{width:272px}
+.stc-pop{width:280px}
 .stp-pop--sheet.stc-pop{width:auto}
-.stc-pop__body{display:flex;flex-direction:column;gap:12px;padding:12px}
+/* Phase 130.1a — one even inset on every side, so the plane never touches
+   or is clipped by the popover's top edge. */
+.stc-pop__body{display:flex;flex-direction:column;gap:12px;padding:14px}
 .stc-plane{
-  position:relative;height:148px;border-radius:10px;cursor:crosshair;touch-action:none;
+  position:relative;flex:none;height:140px;border-radius:10px;cursor:crosshair;touch-action:none;
   background:
     linear-gradient(to top,#000,rgba(0,0,0,0)),
     linear-gradient(to right,#fff,rgba(255,255,255,0)),
@@ -17504,73 +17533,169 @@ html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !importan
 .stf-search__input{
   flex:1 1 auto;min-width:0;height:36px;border:0;outline:0;background:transparent;
   color:var(--text-1);font:500 13.5px/1.2 var(--font-body)}
+/* Phase 130.1a — rows ~22% shorter (57 → 45px) and the list sized to six
+   whole rows; the list is the popup's one scroller (stp-pop--list), so a
+   short band shrinks the list rather than adding a second scrollbar. */
+.stp-pop--list{display:flex;flex-direction:column}
+.stp-pop--list .stf-pop__body{flex:1 1 auto;min-height:0}
 .stf-list{
-  list-style:none;margin:0;padding:0 6px 6px;
-  max-height:300px;overflow-y:auto;overscroll-behavior:contain}
-.stp-pop--sheet .stf-list{max-height:min(58dvh,420px)}
+  list-style:none;margin:0;padding:0 6px 6px;flex:1 1 auto;min-height:0;
+  max-height:calc(6 * 45px + 6px);overflow-y:auto;overscroll-behavior:contain}
+.stp-pop--sheet .stf-list{max-height:min(58dvh,calc(6 * 45px + 6px))}
 .stf-opt{
   display:grid;grid-template-columns:minmax(0,1fr) auto;
   grid-template-areas:"name kind" "ar ar";
-  column-gap:8px;row-gap:1px;align-items:baseline;
-  padding:7px 10px;border-radius:8px;cursor:pointer;
+  column-gap:8px;row-gap:0;align-items:baseline;
+  padding:4px 10px;border-radius:8px;cursor:pointer;
   border:1px solid transparent}
 .stf-opt:hover{background:var(--surface-2)}
 .stf-opt.is-active{background:var(--surface-2);border-color:var(--gold-line)}
 .stf-opt.is-selected .stf-opt__name{color:var(--gold-ink)}
 .stf-opt.is-selected::before{content:none}
-.stf-opt__name{grid-area:name;min-width:0;font-size:16px;line-height:1.3;color:var(--text-1);
+.stf-opt__name{grid-area:name;min-width:0;font-size:15px;line-height:18.75px;color:var(--text-1);
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .stf-opt__kind{grid-area:kind;font:600 10.5px/1 var(--font-body);letter-spacing:.06em;text-transform:uppercase;color:var(--text-3)}
 [dir="rtl"] .stf-opt__kind{letter-spacing:0}
-.stf-opt__ar{grid-area:ar;min-width:0;font-size:13px;line-height:1.5;color:var(--text-2);
+.stf-opt__ar{grid-area:ar;min-width:0;font-size:12px;line-height:16.25px;color:var(--text-2);
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:right}
 .stf-empty{margin:4px 14px 14px;font-size:13px;color:var(--text-3)}
 
-/* ── Preview frame and the Preview Menu workspace ────────────────────────── */
+/* ── Preview frame and the Preview Experience workspace (Phase 130.1a) ───── */
 .stp-frame{display:block;border:0;background:transparent}
 .modal.stp-workspace{
   --stp-h:min(92dvh,calc(100dvh - 48px));
-  width:min(96vw,1500px);max-width:min(96vw,1500px);
+  width:min(96vw,1560px);max-width:min(96vw,1560px);
   height:var(--stp-h);max-height:var(--stp-h);
   display:flex;flex-direction:column;overflow:hidden;padding:16px 18px}
 .modal.stp-workspace .modal__sticky{flex:none}
 .modal.stp-workspace .modal__head{margin-bottom:10px}
-.modal.stp-workspace .modal__body{flex:1 1 auto;min-height:0;display:flex}
-.stp-workspace__bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
-.stp-workspace__note{font-size:12px;color:var(--text-3);margin-inline-start:auto}
+.modal.stp-workspace .modal__body{flex:1 1 auto;min-height:0;display:flex;overflow:hidden}
 .stp-seg{display:inline-flex;padding:2px;border-radius:999px;background:var(--surface-2);border:1px solid var(--border)}
 .stp-seg__btn{
-  display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 12px;
+  display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 14px;
   border:0;border-radius:999px;cursor:pointer;background:transparent;
   color:var(--text-2);font:600 12.5px/1 var(--font-body)}
 .stp-seg__btn.is-on{background:var(--surface-1);color:var(--text-1);box-shadow:0 1px 3px rgba(0,0,0,.25)}
 .stp-seg__btn:focus-visible{outline:2px solid var(--gold-ring,var(--gold));outline-offset:2px}
-.stp-stage{
-  flex:1 1 auto;min-height:0;display:flex;justify-content:center;
-  border-radius:var(--r-md);background:var(--surface-2);border:1px solid var(--border);overflow:hidden}
-.stp-stage--desktop .stp-frame{width:100%;height:100%}
-.stp-stage--mobile{padding:14px 0}
-.stp-stage--mobile .stp-frame{
-  width:390px;max-width:calc(100% - 16px);height:100%;
-  border-radius:26px;border:1px solid var(--border-strong);box-shadow:0 14px 34px rgba(0,0,0,.3)}
+
+.stx__bar{display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap;margin-bottom:12px}
+.stx__notice{
+  margin:0;margin-inline-start:auto;display:inline-flex;align-items:center;gap:8px;min-width:0;
+  padding:6px 12px;border-radius:999px;background:var(--surface-2);border:1px solid var(--border);
+  font-size:12.5px;line-height:1.35;color:var(--text-2)}
+.stx__notice svg{flex:none;color:var(--gold-ink)}
+.stx__body{
+  flex:1 1 auto;min-width:0;min-height:0;width:100%;
+  display:grid;grid-template-columns:minmax(220px,25%) minmax(0,1fr);gap:14px;
+  padding:3px}  /* room for the focus ring inside the clipped body */
+/* Sized to its content (align-self:start), so 1fr rows make the four options
+   exactly equal without stretching them down the column. */
+.stx__selector{display:grid;grid-auto-rows:1fr;align-self:start;gap:8px;min-width:0;min-height:0}
+.stx__opt{
+  display:flex;align-items:center;gap:12px;min-width:0;min-height:76px;padding:12px 14px;
+  border-radius:14px;border:1px solid var(--border);background:var(--surface-2);
+  color:var(--text-1);text-align:start;cursor:pointer;
+  transition:border-color .15s var(--ease),background-color .15s var(--ease)}
+.stx__opt:hover{border-color:var(--gold-line)}
+.stx__opt.is-on{
+  border-color:var(--gold);background:color-mix(in srgb,var(--gold) 13%,var(--surface-2));
+  box-shadow:inset 0 0 0 1px var(--gold)}
+.stx__opt:focus-visible{outline:2px solid var(--gold-ring,var(--gold));outline-offset:2px}
+.stx__opt-icon{
+  flex:none;width:40px;height:40px;border-radius:11px;display:grid;place-items:center;
+  background:var(--surface-3);color:var(--text-2)}
+.stx__opt.is-on .stx__opt-icon{background:var(--gold);color:var(--on-primary)}
+.stx__opt-text{display:flex;flex-direction:column;gap:3px;min-width:0}
+.stx__opt-title{font:650 14px/1.25 var(--font-body)}
+.stx__opt-desc{font-size:12px;line-height:1.35;color:var(--text-3)}
+.stx__stage{
+  min-width:0;min-height:0;display:flex;overflow:hidden;
+  border-radius:var(--r-md);border:1px solid var(--border);
+  background:radial-gradient(120% 90% at 50% 0%,var(--surface-3),var(--surface-2) 60%)}
+.stx__room{flex:1 1 auto;min-width:0;min-height:0;position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden}
+
+/* Static device bodies. Sizes come from the measured fit (inline style); the
+   padding here is exactly the CHROME the workspace subtracts. */
+.stx-device{position:relative;flex:none;box-sizing:border-box}
+.stx-device__screen{position:relative;overflow:hidden;background:#000;direction:ltr}
+.stx-device__viewport{position:absolute;top:0;left:0;transform-origin:0 0}
+.stx-device__frame{width:100%;height:100%}
+.stx-device--phone{
+  padding:10px;border-radius:44px;background:#0c0c0f;
+  box-shadow:0 0 0 1px rgba(255,255,255,.09),0 0 0 3px #2a2a30,0 26px 60px rgba(0,0,0,.5)}
+.stx-device--phone .stx-device__screen{border-radius:34px}
+.stx-device--laptop{
+  padding:12px 12px 36px;border-radius:16px 16px 6px 6px;
+  background:linear-gradient(#18181c,#18181c) top/100% calc(100% - 22px) no-repeat;
+  filter:drop-shadow(0 22px 40px rgba(0,0,0,.42))}
+.stx-device--laptop::before{
+  content:"";position:absolute;inset:0 0 22px;border-radius:16px 16px 6px 6px;
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.08);pointer-events:none}
+.stx-device--laptop .stx-device__screen{border-radius:4px}
+.stx-device__base{
+  position:absolute;left:-12px;right:-12px;bottom:0;height:22px;border-radius:2px 2px 14px 14px;
+  background:linear-gradient(#d4d4da,#8f8f97)}
+.stx-device__base::after{
+  content:"";position:absolute;top:0;left:50%;width:18%;height:6px;transform:translateX(-50%);
+  border-radius:0 0 8px 8px;background:#76767e}
+.stx-device--monitor{
+  padding:12px 12px 58px;border-radius:12px;
+  background:linear-gradient(#141417,#141417) top/100% calc(100% - 46px) no-repeat;
+  filter:drop-shadow(0 22px 40px rgba(0,0,0,.42))}
+.stx-device--monitor .stx-device__screen{border-radius:3px}
+.stx-device__stand{position:absolute;left:50%;bottom:0;width:30%;height:46px;transform:translateX(-50%)}
+.stx-device__stand::before{
+  content:"";position:absolute;left:50%;top:0;width:22%;height:36px;transform:translateX(-50%);
+  background:linear-gradient(90deg,#55555c,#7b7b83 50%,#55555c)}
+.stx-device__stand::after{
+  content:"";position:absolute;left:0;right:0;bottom:0;height:10px;border-radius:6px 6px 3px 3px;
+  background:linear-gradient(#8a8a92,#5d5d64)}
+
+/* Constrained widths: the selector moves above the stage — four across, then
+   2×2 on phones — and the descriptions give way to the titles. */
+@media (max-width:899px){
+  .stx__body{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);gap:10px}
+  .stx__selector{grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:auto}
+  .stx__opt{min-height:52px;padding:8px 10px;gap:8px}
+  .stx__opt-icon{width:32px;height:32px;border-radius:9px}
+  .stx__opt-desc{display:none}
+  .stx__opt-title{font-size:13px}
+}
+@media (max-width:560px){
+  .stx__selector{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .stx__opt{min-height:46px}
+  .stx__notice{margin-inline-start:0;font-size:11.5px;border-radius:12px}
+}
+/* Short viewports (landscape phones, squat windows): height is the scarce
+   axis, so the workspace takes the whole screen and the selector becomes a
+   slim column BESIDE the stage — every vertical pixel goes to the device. */
+@media (max-height:520px){
+  .modal__overlay:has(> .modal.stp-workspace){padding:6px}
+  .modal.stp-workspace{--stp-h:calc(100dvh - 12px);padding:8px 12px 10px;border-radius:16px}
+  .modal.stp-workspace .modal__head{margin-bottom:4px}
+  .modal.stp-workspace .modal__title{font-size:16px}
+  .stx__bar{margin-bottom:6px;gap:6px 10px;flex-wrap:nowrap}
+  .stx__notice{font-size:11px;padding:4px 10px;border-radius:12px}
+  .stp-seg__btn{min-height:28px;padding:0 11px}
+  .stx__body{grid-template-columns:minmax(132px,19%) minmax(0,1fr);grid-template-rows:minmax(0,1fr);gap:8px}
+  .stx__selector{grid-template-columns:minmax(0,1fr);grid-auto-rows:auto;gap:6px}
+  .stx__opt{min-height:42px;padding:5px 8px;gap:8px;border-radius:12px}
+  .stx__opt-icon{width:28px;height:28px;border-radius:8px}
+  .stx__opt-desc{display:none}
+  .stx__opt-title{font-size:12px}
+}
 @media (max-width:639px){
   .modal.stp-workspace{width:100%;max-width:100%;height:94dvh;max-height:94dvh;padding:10px 12px 12px}
-  .stp-workspace__note{display:none}
-  .stp-stage--mobile{padding:0}
-  .stp-stage--mobile .stp-frame{max-width:100%;border-radius:0;border:0;box-shadow:none}
 }
 
 /* ── Inside the preview frame ────────────────────────────────────────────── */
 .stp-guest .app{min-height:100vh}
 .stp-guest--inline .app{min-height:0}
-.stp-guest__ribbon{
-  display:flex;align-items:center;justify-content:center;gap:6px;
-  padding:5px 12px;font:600 11px/1.3 var(--font-body);letter-spacing:.02em;
-  color:var(--text-2);background:var(--surface-2);border-bottom:1px solid var(--border)}
-.stp-guest__ribbon svg{color:var(--gold-ink);flex:none}
 .stp-guest__empty{margin:24px 0;color:var(--text-3);font-size:14px}
 .stp-guest--inline .topbar{position:static}
+.stp-guest--inline .stp-guest__empty{margin:8px 0 20px}
 @media (prefers-reduced-motion:reduce){
   .stsw__track,.stsw__thumb{transition:none}
   .stp-pop{animation:none}
+  .st-head__preview,.stc-swatch,.stx__opt{transition:none}
 }

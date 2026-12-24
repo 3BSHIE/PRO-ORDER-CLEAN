@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { intersectRects, placePopover } from "../../../lib/popoverPlacement.js";
+import { intersectRects, placePopover, revealDelta } from "../../../lib/popoverPlacement.js";
 
 /* ── One picker open at a time ─────────────────────────────────────────────
    Every Branding picker (both colours, both fonts) claims this slot when it
@@ -12,9 +12,10 @@ function claimSlot(close) {
   return () => { if (releaseCurrent === close) releaseCurrent = null; };
 }
 
-/* Under this width the picker is a bottom sheet rather than an anchored
-   popover: there is not enough room beside a trigger on a phone. */
-export const SHEET_QUERY = "(max-width: 600px)";
+/* Under this width — or, Phase 130.1a, on a viewport too short to hold the
+   picker beside its trigger (a landscape phone) — the picker is a bottom
+   sheet rather than an anchored popover. */
+export const SHEET_QUERY = "(max-width: 600px), (max-height: 520px)";
 
 /**
  * AnchoredPopover — Phase 130.1. The shared shell for the Branding pickers.
@@ -24,7 +25,16 @@ export const SHEET_QUERY = "(max-width: 600px)";
  * the caller's `bounds` (Settings passes the band between its sticky header
  * and its save bar), the popover hangs from its trigger, flips above when
  * there is no room below, scrolls inside when neither side fits, and closes
- * if its trigger is scrolled out of the usable area. Escape and a press
+ * if its trigger is scrolled out of the usable area.
+ *
+ * Phase 130.1a — `revealToFit`: when the picker fits in the usable band but
+ * not on either side of its trigger where the trigger currently sits, the
+ * page is scrolled ONCE, by the smallest amount, so it opens whole — no
+ * scrollbar inside the picker and no plane clipped at the top. Only when the
+ * band itself is too short does it fall back to a bounded height.
+ * `contentScrolls`: the picker's own list is the one scroller (the font
+ * list), so a bounded height shrinks the list instead of adding a second
+ * scrollbar around it. Escape and a press
  * outside close it and hand focus back to the trigger; Escape is taken in
  * the capture phase so a dialog behind it never hears that press.
  */
@@ -39,7 +49,10 @@ export default function AnchoredPopover({
   id,
   children,
   onKeyDown,
+  revealToFit = false,
+  contentScrolls = false,
 }) {
+  const revealed = useRef(false);
   const popRef = useRef(null);
   const [host, setHost] = useState(null);
   const [sheet, setSheet] = useState(() =>
@@ -87,26 +100,38 @@ export default function AnchoredPopover({
     pop.style.maxWidth = `${Math.max(0, area.right - area.left - gap * 2)}px`;
     pop.style.maxHeight = "";
     pop.style.overflowY = "";
-    const origin = pop.getBoundingClientRect();
-    const rect = anchor.getBoundingClientRect();
-    const p = placePopover({
+    let origin = pop.getBoundingClientRect();
+    let rect = anchor.getBoundingClientRect();
+    const rtl = getComputedStyle(anchor).direction === "rtl";
+    const compute = () => placePopover({
       anchor: rect,
       trigger: rect,
       size: { width: origin.width, height: origin.height },
       bounds: area,
-      rtl: getComputedStyle(anchor).direction === "rtl",
+      rtl,
       prefer: "start",
       gap,
     });
+    let p = compute();
+    if (p.maxHeight !== null && revealToFit && !revealed.current) {
+      revealed.current = true;
+      const delta = revealDelta(rect, origin.height, area, gap);
+      if (delta !== 0) {
+        window.scrollTo({ top: window.scrollY + delta, behavior: "instant" });
+        origin = pop.getBoundingClientRect();
+        rect = anchor.getBoundingClientRect();
+        p = compute();
+      }
+    }
     if (p.maxHeight !== null) {
       pop.style.maxHeight = `${p.maxHeight}px`;
-      pop.style.overflowY = "auto";
+      pop.style.overflowY = contentScrolls ? "hidden" : "auto";
     }
     pop.dataset.side = p.side;
     pop.style.left = `${p.x - origin.left}px`;
     pop.style.top = `${p.y - origin.top}px`;
     return !p.anchorOut;
-  }, [anchorRef, host, bounds, sheet]);
+  }, [anchorRef, host, bounds, sheet, revealToFit, contentScrolls]);
 
   useLayoutEffect(() => { place(); });
 
@@ -170,7 +195,7 @@ export default function AnchoredPopover({
       <div
         ref={popRef}
         id={id}
-        className={`stp-pop ${sheet ? "stp-pop--sheet" : ""} ${className}`.trim()}
+        className={`stp-pop ${sheet ? "stp-pop--sheet" : ""} ${contentScrolls ? "stp-pop--list" : ""} ${className}`.trim()}
         role={role}
         aria-labelledby={labelledBy}
         aria-label={labelledBy ? undefined : label}
@@ -182,3 +207,4 @@ export default function AnchoredPopover({
     host
   );
 }
+

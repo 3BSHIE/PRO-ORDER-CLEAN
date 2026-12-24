@@ -132,6 +132,105 @@ function resolveMethodLabel(t, paymentMethod) {
    category management, tables/QR management, backend.
    ═══════════════════════════════════════════════════════════════════════ */
 
+/* ── Phase 130.1a — presentational cards ─────────────────────────────────
+   The KPI card, the status card and the recent-order card, lifted out of the
+   screen's render so the Settings "Preview Experience" can draw the real
+   Overview from demo data. The screen renders exactly these, so its DOM is
+   unchanged. `action` is { onClick, props } or null — null draws the plain,
+   non-interactive card with no hover. */
+
+/* Phase 100.0 §12 — MINIMAL METRIC. The number is the strongest element,
+   the label sits under it, and a small icon marks the kind of figure. No
+   dot, no accent edge, no gradient, no heavy shadow. */
+export function KpiCardView({ stat, label, action }) {
+  const Icon = stat.icon;
+  const body = (
+    <>
+      <span className="ad-kpi__top">
+        <Icon className="ad-kpi__icon" size={15} strokeWidth={1.9} aria-hidden="true" />
+        {action && (
+          <ChevronRight className="ad-kpi__chevron" size={14} strokeWidth={2.2} aria-hidden="true" />
+        )}
+      </span>
+      <span className="ad-kpi__value">{stat.value}</span>
+      <span className="ad-kpi__label">{label}</span>
+    </>
+  );
+  if (!action) return <div className="card ad-kpi">{body}</div>;
+  return (
+    <button type="button" className="card ad-kpi ad-kpi--interactive" onClick={action.onClick} {...action.props}>
+      {body}
+    </button>
+  );
+}
+
+export function StatCardView({ stat, label, action, extraClass = "" }) {
+  if (action) {
+    return (
+      <button
+        type="button"
+        className={`card ad-stat ad-stat--interactive ${extraClass}`}
+        onClick={action.onClick}
+        {...action.props}
+      >
+        <span className={`ad-stat__dot ad-stat__dot--${stat.tone}`} />
+        <span className="ad-stat__value">{stat.value}</span>
+        <span className="ad-stat__label">{label}</span>
+        <ChevronRight className="ad-stat__chevron" size={14} strokeWidth={2.4} aria-hidden="true" />
+      </button>
+    );
+  }
+  /* Still static: Active Orders. Live Orders has no "active" tab - its
+     filters are All plus one per real status - so it is left alone. */
+  return (
+    <Card className={`ad-stat ${extraClass}`}>
+      <span className={`ad-stat__dot ad-stat__dot--${stat.tone}`} />
+      <span className="ad-stat__value">{stat.value}</span>
+      <span className="ad-stat__label">{label}</span>
+    </Card>
+  );
+}
+
+export function RecentOrderCard({ order, t, language }) {
+  const paymentLabel =
+    order.paymentStatus === "paid"
+      ? t("payment.paid", "Paid")
+      : t("payment.pendingAtTable", "Pending at table");
+  const paymentMethodLabel = resolveMethodLabel(t, order.paymentMethod);
+  return (
+    <Card className="ad-order">
+      <div className="ad-order__top">
+        {/* Phase 91.3 — this wrapper was unclassed, so it took the flex
+            default min-width:auto and could not shrink below the
+            min-content width of the customer name inside it. */}
+        <div className="ad-order__info">
+          <p className="ad-order__id">{order.orderId}</p>
+          <p className="ad-order__meta">
+            {/* Phase 112.0 — no table and no invented guest name:
+                a staff order names its channel instead. */}
+            {order.tableId
+              ? `${t("customer.yourTable", "Table")} #${order.tableNumber}`
+              : t("staffOrder.directOrder", "Direct Order")}
+            {order.customerName
+              ? ` · ${order.customerName}`
+              : ` · ${t("staffOrder.staffBadge", "Staff")}`}
+          </p>
+        </div>
+        <Badge tone={STATUS_BADGE_TONE[order.status] || "neutral"} dot>
+          {t(`status.${order.status}`, STATUS_LABEL[order.status] || order.status)}
+        </Badge>
+      </div>
+      <div className="ad-order__bottom">
+        <span className="ad-order__time">{formatDateTime(order.createdAt, language)}</span>
+        <span className="ad-order__payment">
+          {paymentMethodLabel} &middot; {paymentLabel}
+        </span>
+        <span className="ad-order__total">{fmtPrice(order.total)}</span>
+      </div>
+    </Card>
+  );
+}
+
 export default function AdminDashboardScreen({ restaurant, session, onSignOut, onNavigate }) {
   const [allOrders, setAllOrders] = useState(() => getCustomerOrders());
   const [toastVisible, setToastVisible] = useState(false);
@@ -555,133 +654,29 @@ export default function AdminDashboardScreen({ restaurant, session, onSignOut, o
      informational into a fake control (§13). If cardAction ever returns null
      the card degrades to a plain div with no hover at all. */
   function renderKpiCard(stat) {
-    const label = t(STAT_LABEL_KEY[stat.key], stat.label);
-    const Icon = stat.icon;
-    const action = cardAction(stat);
-
-    const body = (
-      <>
-        <span className="ad-kpi__top">
-          <Icon className="ad-kpi__icon" size={15} strokeWidth={1.9} aria-hidden="true" />
-          {action && (
-            <ChevronRight className="ad-kpi__chevron" size={14} strokeWidth={2.2} aria-hidden="true" />
-          )}
-        </span>
-        <span className="ad-kpi__value">{stat.value}</span>
-        <span className="ad-kpi__label">{label}</span>
-      </>
-    );
-
-    if (!action) {
-      return (
-        <div key={stat.key} className="card ad-kpi">{body}</div>
-      );
-    }
     return (
-      <button
+      <KpiCardView
         key={stat.key}
-        type="button"
-        className="card ad-kpi ad-kpi--interactive"
-        onClick={action.onClick}
-        {...action.props}
-      >
-        {body}
-      </button>
+        stat={stat}
+        label={t(STAT_LABEL_KEY[stat.key], stat.label)}
+        action={cardAction(stat)}
+      />
     );
   }
 
+  /* Phase 130.1a — the status row's four branches all drew the same card and
+     differed only in where it goes, which cardAction already answers in one
+     place; StatCardView draws it. Interactive cards stay real <button>s with
+     the same attributes; Active Orders' static card is unchanged. */
   function renderStatCard(stat, extraClass) {
-    const label = t(STAT_LABEL_KEY[stat.key], stat.label);
-    const isInteractive = INTERACTIVE_CARDS.includes(stat.key);
-
-    /* Interactive cards render as real <button>s carrying the same
-       `card ad-stat` classes, so they look identical to the static ones
-       while being keyboard-focusable and announced as buttons. */
-    if (isInteractive) {
-      return (
-        <button
-          key={stat.key}
-          type="button"
-          className={`card ad-stat ad-stat--interactive ${extraClass}`}
-          onClick={() => setOpenDetail(stat.key)}
-          aria-haspopup="dialog"
-        >
-          <span className={`ad-stat__dot ad-stat__dot--${stat.tone}`} />
-          <span className="ad-stat__value">{stat.value}</span>
-          <span className="ad-stat__label">{label}</span>
-          <ChevronRight
-            className="ad-stat__chevron"
-            size={14}
-            strokeWidth={2.4}
-            aria-hidden="true"
-          />
-        </button>
-      );
-    }
-
-    /* Phase 53 — status cards navigate to Live Orders with their filter
-       already applied. Rendered with the same button treatment the
-       drill-down cards already use, so the two kinds of interactive
-       card look and behave alike; a real <button> also gives Tab focus
-       and Enter/Space for free, with no mouse-only handler. No
-       aria-haspopup here - this navigates rather than opening a
-       dialog. */
-    /* Phase 95.1 — Staff Calls is a destination too, just not an order
-       filter. Same button treatment as the other three so the four cards
-       behave identically under mouse, keyboard and screen reader. */
-    if (stat.key === "staffCalls") {
-      return (
-        <button
-          key={stat.key}
-          type="button"
-          className={`card ad-stat ad-stat--interactive ${extraClass}`}
-          onClick={() => onNavigate("staffCalls")}
-          aria-label={t("admin.viewStaffCalls", "View staff calls")}
-        >
-          <span className={`ad-stat__dot ad-stat__dot--${stat.tone}`} />
-          <span className="ad-stat__value">{stat.value}</span>
-          <span className="ad-stat__label">{label}</span>
-          <ChevronRight className="ad-stat__chevron" size={14} strokeWidth={2.4} aria-hidden="true" />
-        </button>
-      );
-    }
-
-    const orderFilter = CARD_TO_ORDER_FILTER[stat.key];
-    if (orderFilter) {
-      const [ariaKey, ariaFallback] = FILTER_CARD_ARIA[stat.key];
-      return (
-        <button
-          key={stat.key}
-          type="button"
-          className={`card ad-stat ad-stat--interactive ${extraClass}`}
-          onClick={() => onNavigate("liveOrders", { ordersFilter: orderFilter })}
-          aria-label={t(ariaKey, ariaFallback)}
-        >
-          <span className={`ad-stat__dot ad-stat__dot--${stat.tone}`} />
-          <span className="ad-stat__value">{stat.value}</span>
-          <span className="ad-stat__label">{label}</span>
-          <ChevronRight
-            className="ad-stat__chevron"
-            size={14}
-            strokeWidth={2.4}
-            aria-hidden="true"
-          />
-        </button>
-      );
-    }
-
-    /* Still static: Active Orders. Live Orders has no "active" tab -
-       its filters are All plus one per real status - and Active is the
-       sum of Waiting Prep + Preparing + Ready. Sending it to "all"
-       would show delivered and canceled orders too, which is not what
-       the number counts, and inventing an active filter would be a new
-       filtering system this phase is not for. Left alone deliberately. */
     return (
-      <Card key={stat.key} className={`ad-stat ${extraClass}`}>
-        <span className={`ad-stat__dot ad-stat__dot--${stat.tone}`} />
-        <span className="ad-stat__value">{stat.value}</span>
-        <span className="ad-stat__label">{label}</span>
-      </Card>
+      <StatCardView
+        key={stat.key}
+        stat={stat}
+        label={t(STAT_LABEL_KEY[stat.key], stat.label)}
+        action={cardAction(stat)}
+        extraClass={extraClass}
+      />
     );
   }
 
@@ -854,46 +849,7 @@ export default function AdminDashboardScreen({ restaurant, session, onSignOut, o
       ) : (
         <div className="ad-orders anim-rise" style={{ animationDelay: "150ms" }}>
           {recentOrders.map((order) => {
-            const paymentLabel =
-              order.paymentStatus === "paid"
-                ? t("payment.paid", "Paid")
-                : t("payment.pendingAtTable", "Pending at table");
-            const paymentMethodLabel = resolveMethodLabel(t, order.paymentMethod);
-            return (
-              <Card key={order.orderId} className="ad-order">
-                <div className="ad-order__top">
-                  {/* Phase 91.3 — this wrapper was unclassed, so it took the flex
-                      default min-width:auto and could not shrink below the
-                      min-content width of the customer name inside it. One long
-                      unbreakable name was enough to push the status badge past
-                      the card and the page. It needs a name so the stylesheet
-                      can reach it. */}
-                  <div className="ad-order__info">
-                    <p className="ad-order__id">{order.orderId}</p>
-                    <p className="ad-order__meta">
-                      {/* Phase 112.0 — no table and no invented guest name:
-                          a staff order names its channel instead. */}
-                      {order.tableId
-                        ? `${t("customer.yourTable", "Table")} #${order.tableNumber}`
-                        : t("staffOrder.directOrder", "Direct Order")}
-                      {order.customerName
-                        ? ` · ${order.customerName}`
-                        : ` · ${t("staffOrder.staffBadge", "Staff")}`}
-                    </p>
-                  </div>
-                  <Badge tone={STATUS_BADGE_TONE[order.status] || "neutral"} dot>
-                    {t(`status.${order.status}`, STATUS_LABEL[order.status] || order.status)}
-                  </Badge>
-                </div>
-                <div className="ad-order__bottom">
-                  <span className="ad-order__time">{formatDateTime(order.createdAt, language)}</span>
-                  <span className="ad-order__payment">
-                    {paymentMethodLabel} &middot; {paymentLabel}
-                  </span>
-                  <span className="ad-order__total">{fmtPrice(order.total)}</span>
-                </div>
-              </Card>
-            );
+            return <RecentOrderCard key={order.orderId} order={order} t={t} language={language} />;
           })}
         </div>
       )}

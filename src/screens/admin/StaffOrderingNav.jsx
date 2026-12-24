@@ -39,8 +39,14 @@ import { DIRECT_ORDER_CONTEXT, formatTableNumber } from "../../lib/staffOrdering
    ═══════════════════════════════════════════════════════════════════════ */
 
 export default function StaffOrderingNav({ restaurantSlug, activeContext, onSelect }) {
-  const { t } = useLanguage();
   const { tables } = useTableData(restaurantSlug);
+  return <StaffOrderingNavView tables={tables} activeContext={activeContext} onSelect={onSelect} />;
+}
+
+/* Phase 130.1a — the section's markup, without the live table read, so the
+   Settings preview can draw the real Cashier sidebar from demo tables. */
+export function StaffOrderingNavView({ tables, activeContext, onSelect }) {
+  const { t } = useLanguage();
 
   const ordered = [...tables].sort(
     (a, b) =>

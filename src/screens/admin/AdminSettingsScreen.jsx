@@ -1,14 +1,13 @@
 import { useState, useEffect, useLayoutEffect, useRef, useCallback } from "react";
 import {
   Settings as SettingsIcon, Save, Undo2, Store, Palette, Clock3, Smile, HandHelping, Bell,
-  Phone, Mail, MapPin, Eye, RotateCcw,
+  Phone, Mail, MapPin, MonitorSmartphone, RotateCcw,
 } from "lucide-react";
 import Card    from "../../components/ui/Card.jsx";
 import Button  from "../../components/ui/Button.jsx";
 import Input   from "../../components/ui/Input.jsx";
 import Modal   from "../../components/ui/Modal.jsx";
 import Toast   from "../../components/ui/Toast.jsx";
-import BrandMarkStatic from "../../components/brand/BrandMarkStatic.jsx";
 import GoogleGlyph from "../../components/brand/GoogleGlyph.jsx";
 import AdminLayout from "./AdminLayout.jsx";
 import KitchenAlertsCard from "./KitchenAlertsCard.jsx";
@@ -49,7 +48,6 @@ import { prefersReducedMotion } from "../../lib/motion.js";
 import { resolveEnabledLanguages, coerceDefaultLanguage } from "../../i18n/language.js";
 import { SUPPORTED_CURRENCY } from "../../lib/format.js";
 import { can, PERMISSIONS } from "../../lib/permissions.js";
-import RestaurantLogo from "../../components/brand/RestaurantLogo.jsx";
 import { MAX_LOGO_EDGE, MAX_LOGO_BYTES } from "../../lib/restaurantLogoAssets.js";
 import ImageAssetField from "../../components/admin/ImageAssetField.jsx";
 import { ensureFontsLoaded } from "../../lib/fontLoader.js";
@@ -60,7 +58,6 @@ import {
   HEADING_FONTS,
   BODY_FONTS,
   fontFamiliesForSettings,
-  deriveBrandMarkColor,
 } from "../../lib/theme.js";
 import { restaurantDisplayName } from "../../lib/restaurantName.js";
 import ColorPickerField from "./settings/ColorPickerField.jsx";
@@ -68,7 +65,7 @@ import FontPickerField from "./settings/FontPickerField.jsx";
 import AppearanceSwitch from "./settings/AppearanceSwitch.jsx";
 import PreviewFrame from "./settings/PreviewFrame.jsx";
 import GuestMenuPreview from "./settings/GuestMenuPreview.jsx";
-import MenuPreviewWorkspace from "./settings/MenuPreviewWorkspace.jsx";
+import PreviewExperienceWorkspace from "./settings/PreviewExperienceWorkspace.jsx";
 
 /* ═══════════════════════════════════════════════════════════════════════════
    AdminSettingsScreen — Phase 23
@@ -163,7 +160,6 @@ function previewHex(value) {
   return `#${filled.slice(0, 6)}`;
 }
 
-const hexFieldId = (field) => `st-hex-${field}`;
 /* Phase 117.0 — so a blocked Save can put the cursor on the thing that
    blocked it, exactly as the colour and sound gates already do. */
 const GOOGLE_REVIEW_FIELD_ID = "st-google-review-url";
@@ -429,6 +425,16 @@ function SettingsEditor({ restaurant, session, onSignOut, onNavigate }) {
   const [pickerFocusToken, setPickerFocusToken] = useState(0);
   const [previewOpen, setPreviewOpen] = useState(false);
   const previewButtonRef = useRef(null);
+  /* Focus goes back to the header control AFTER the workspace has unmounted
+     (an effect runs post-commit), so the dialog can never pull it back in
+     and drop it on <body> as it leaves. */
+  const previewWasOpen = useRef(false);
+  useEffect(() => {
+    if (previewOpen) { previewWasOpen.current = true; return; }
+    if (!previewWasOpen.current) return;
+    previewWasOpen.current = false;
+    previewButtonRef.current?.focus({ preventScroll: true });
+  }, [previewOpen]);
   const hexText = (field) =>
     hexDraft[field] !== null && hexDraft[field] !== undefined ? hexDraft[field] : draft[field];
 
@@ -947,8 +953,11 @@ function SettingsEditor({ restaurant, session, onSignOut, onNavigate }) {
       const banner = BANNER_COPY[blocking.code] || BANNER_COPY.invalid_phone;
       setError(t(banner[0], banner[1]));
       setSaveOutcome(null);
-      if (blocking.code === "invalid_hex" && colorEntry[blocking.field] && !hexErrors[blocking.field]) {
-        focusField(blocking.section, `st-swatch-${blocking.field}`, blocking.field);
+      if (blocking.code === "invalid_hex") {
+        /* Phase 130.1a — every colour entry (HEX, RGB, HSL) lives inside the
+           picker now: reveal the swatch clear of the sticky bars, then reopen
+           its picker on the exact field that is wrong. */
+        focusField(blocking.section, blocking.focusId, blocking.field);
       } else {
         focusField(blocking.section, blocking.focusId);
       }
@@ -1136,17 +1145,21 @@ function SettingsEditor({ restaurant, session, onSignOut, onNavigate }) {
               <h1 className="ad-header__title st-head__title">{t("admin.restaurantSettings", "Restaurant Settings")}</h1>
               <p className="ad-header__subtitle st-head__sub">{t("admin.settingsSubtitle", "Customize your restaurant's identity, business details, and customer options.")}</p>
             </div>
-            {/* Phase 130.1 — the title row's reserved trailing space. Opens a
-                read-only guest menu preview of the current draft. */}
+            {/* Phase 130.1a — the title row's trailing space: "Preview
+                Experience" opens the four-experience workspace (guest, admin,
+                cashier, kitchen) over this page. No route change, no guard
+                prompt, nothing saved. */}
             <button
               ref={previewButtonRef}
               type="button"
-              className="btn btn--outline btn--sm st-head__preview"
+              className="st-head__preview"
               aria-haspopup="dialog"
               onClick={() => setPreviewOpen(true)}
             >
-              <Eye size={15} strokeWidth={2.1} aria-hidden="true" />
-              <span>{t("admin.previewMenu", "Preview Menu")}</span>
+              <span className="st-head__preview-icon" aria-hidden="true">
+                <MonitorSmartphone size={17} strokeWidth={2} />
+              </span>
+              <span className="st-head__preview-label">{t("admin.previewExperience", "Preview Experience")}</span>
             </button>
           </div>
           <nav ref={navRef} className="st-nav" aria-label={t("admin.settingsSectionsLabel", "Settings sections")}>
@@ -1342,18 +1355,8 @@ function SettingsEditor({ restaurant, session, onSignOut, onNavigate }) {
         <Card className="ad-settings__section stb">
           <div className="stb__grid">
             <div className="stb__controls">
-              {/* PRO·ORDER always appears together with the restaurant's own
-                  identity. The mark is the guest mark itself (the original
-                  artwork as a mask), filled with the draft's derived
-                  --brand-mark exactly as the menu fills it; the restaurant's
-                  logo is never recoloured. */}
-              <div className="stb__lockup" style={{ "--brand-mark": deriveBrandMarkColor(finalized.primaryColor) }}>
-                <span className="stb__mark"><BrandMarkStatic size={26} /></span>
-                <span className="stb__lockup-rule" aria-hidden="true" />
-                <RestaurantLogo src={draft.logoUrl} className="stb__logo" />
-                {guestName && <span className="stb__name">{guestName}</span>}
-              </div>
-
+              {/* Phase 130.1a — the identity strip is gone: the restaurant's
+                  logo and name live in Profile and in the live preview. */}
               <div className="stb__block">
                 <div className="stb__block-head">
                   <span className="field__label" id="st-appearance-label">{t("admin.appearance", "Appearance")}</span>
@@ -1367,7 +1370,8 @@ function SettingsEditor({ restaurant, session, onSignOut, onNavigate }) {
               </div>
 
               <div className="stb__block">
-                <div className="stb__pair">
+                <span className="field__label" id="st-colors-label">{t("admin.brandColors", "Brand colours")}</span>
+                <div className="stb__swatches" role="group" aria-labelledby="st-colors-label">
                   {["primaryColor", "accentColor"].map((field) => (
                     <ColorPickerField
                       key={field}
@@ -1427,8 +1431,11 @@ function SettingsEditor({ restaurant, session, onSignOut, onNavigate }) {
             </div>
 
             <div className="stb__preview">
-              <span className="field__label stb__preview-label">{t("admin.livePreview", "Live preview")}</span>
-              <div className="stb__phone">
+              <span className="stb__preview-label">{t("admin.livePreview", "Live preview")}</span>
+              {/* Phase 130.1a — sized to its content (autoHeight): the real
+                  header and two real product cards, never a clipped half
+                  card, never a scroller inside the page. */}
+              <div className="stb__live">
                 <PreviewFrame
                   className="stb__frame"
                   title={t("admin.previewFrameTitle", "Guest menu preview")}
@@ -1436,6 +1443,7 @@ function SettingsEditor({ restaurant, session, onSignOut, onNavigate }) {
                   language={resolveEnabledLanguages(finalized.languagesEnabled).includes(language) ? language : (resolveEnabledLanguages(finalized.languagesEnabled)[0] || "en")}
                   fontFamilies={pairingFamilies}
                   scrolling={false}
+                  autoHeight
                   inert
                 >
                   <GuestMenuPreview
@@ -1775,14 +1783,12 @@ function SettingsEditor({ restaurant, session, onSignOut, onNavigate }) {
       )}
 
       <Toast visible={toastVisible} message={toastMessage} onDone={() => setToastVisible(false)} />
-      {/* Phase 130.1 — mounted only while open. */}
+      {/* Phase 130.1a — mounted only while open, and keyed by restaurant so
+          a change of restaurant can never carry a preview across. */}
       {previewOpen && (
-        <MenuPreviewWorkspace
-          open
-          onClose={() => {
-            setPreviewOpen(false);
-            requestAnimationFrame(() => previewButtonRef.current?.focus({ preventScroll: true }));
-          }}
+        <PreviewExperienceWorkspace
+          key={slug}
+          onClose={() => setPreviewOpen(false)}
           settings={finalized}
           restaurantSlug={slug}
           restaurantName={guestName}

@@ -15,7 +15,8 @@
     "test:tables": "node tests/regression/table-access.harness.mjs",
     "test:reservations": "node tests/regression/reservations.harness.mjs",
     "test:settings": "node tests/regression/settings.harness.mjs",
-    "test:theme": "node tests/regression/theme-branding.harness.mjs"
+    "test:theme": "node tests/regression/theme-branding.harness.mjs",
+    "test:preview": "node tests/regression/preview-experience.harness.mjs"
   },
   "dependencies": {
     "html2canvas": "^1.4.1",

@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { LifeBuoy, ShoppingBag, Eye } from "lucide-react";
+import { useCallback, useMemo, useState } from "react";
+import { LifeBuoy, ShoppingBag } from "lucide-react";
 import Topbar from "../../../components/layout/Topbar.jsx";
 import Button from "../../../components/ui/Button.jsx";
 import BrandMarkStatic from "../../../components/brand/BrandMarkStatic.jsx";
@@ -10,6 +10,7 @@ import RestaurantIdentity from "../../customer/components/RestaurantIdentity.jsx
 import TableBadge from "../../customer/components/TableBadge.jsx";
 import MenuCover from "../../customer/components/MenuCover.jsx";
 import CustomerFooter from "../../customer/components/CustomerFooter.jsx";
+import RestaurantInfo from "../../customer/components/RestaurantInfo.jsx";
 import { GroupedView, ItemGrid } from "../../customer/components/ProductCard.jsx";
 import ZaatarEntry from "../../customer/ai/ZaatarEntry.jsx";
 import { LanguageOverrideContext, useLanguage, useLanguageOverride } from "../../../i18n/useLanguage.js";
@@ -34,10 +35,19 @@ import { isCategoryVisibleNow } from "../../../lib/categoryVisibility.js";
  * It is NOT the live route with a fake table. Nothing here reads or creates
  * a session, a table, a cart or an order, and nothing writes:
  *   · the menu comes from peekMenu (no first-use seeding) and getCustomLabels;
- *   · Call staff, My Orders, Ask Zaatar and product taps are inert and say
- *     so in the preview ribbon;
+ *   · Call staff, My Orders, Ask Zaatar, Restaurant Info and product taps
+ *     are inert (the workspace states this once; no ribbon repeats it);
  *   · the language switch moves only this preview's language;
- *   · links are swallowed, so the frame can never navigate.
+ *   · the footer's contact channels are rendered without hrefs at source,
+ *     and a capture guard swallows any link that might still appear — the
+ *     guard checks the target against ITS OWN document's Element, because
+ *     this tree is portalled into an iframe whose nodes are not instances of
+ *     the Admin window's Element (Phase 130.1a cross-realm fix).
+ *
+ * Phase 130.1a — `density="inline"` is the Branding card's compact live
+ * preview: the real header, cover, identity, categories and the first two
+ * real product cards of the first category (or an honest empty state),
+ * sized to its content so nothing is clipped and nothing scrolls.
  *
  * Rendered inside PreviewFrame, whose own document supplies a clean token
  * baseline, the appearance and the reading direction — so resetting the
@@ -70,9 +80,6 @@ function PreviewBody({ settings, restaurantSlug, restaurantName, density }) {
   const [query, setQuery] = useState("");
   const [activeCategory, setActiveCategory] = useState(null);
   const [coverVisible, setCoverVisible] = useState(false);
-  const [notice, setNotice] = useState(false);
-  const noticeTimer = useRef(0);
-  useEffect(() => () => clearTimeout(noticeTimer.current), []);
 
   /* Read once per mount. The preview is opened on demand and closed again;
      it does not follow live menu edits made in another tab. */
@@ -102,17 +109,21 @@ function PreviewBody({ settings, restaurantSlug, restaurantName, density }) {
   const searching = query.trim() !== "";
   const enabled = resolveEnabledLanguages(settings.languagesEnabled);
 
-  const inert = useCallback(() => {
-    setNotice(true);
-    clearTimeout(noticeTimer.current);
-    noticeTimer.current = setTimeout(() => setNotice(false), 2600);
-  }, []);
+  /* Real actions are off in the preview: every guest action lands here. */
+  const inert = useCallback(() => {}, []);
 
-  /* The frame must never navigate (footer contact links) or submit. */
+  /* The frame must never navigate or submit. e.target belongs to the
+     iframe's realm, so it is tested against that realm's Element. */
   const swallow = (e) => {
-    const a = e.target instanceof Element ? e.target.closest("a[href]") : null;
-    if (a) { e.preventDefault(); inert(); }
+    const el = e.target;
+    const RealmElement = el?.ownerDocument?.defaultView?.Element;
+    const a = RealmElement && el instanceof RealmElement ? el.closest("a[href]") : null;
+    if (a) e.preventDefault();
   };
+
+  const inline = density === "inline";
+  const firstCat = categories.find((c) => items.some((i) => i.categoryId === c.id)) || null;
+  const inlineItems = firstCat ? items.filter((i) => i.categoryId === firstCat.id).slice(0, 2) : [];
 
   const jump = (catId, el) => {
     setActiveCategory(catId);
@@ -129,14 +140,6 @@ function PreviewBody({ settings, restaurantSlug, restaurantName, density }) {
       onSubmitCapture={(e) => e.preventDefault()}
     >
       <div className="app">
-        <div className="stp-guest__ribbon" role="note">
-          <Eye size={13} strokeWidth={2.2} aria-hidden="true" />
-          <span aria-live="polite">
-            {notice
-              ? t("admin.previewInert", "Preview only — this action is turned off.")
-              : t("admin.previewRibbon", "Guest menu preview · ordering is turned off")}
-          </span>
-        </div>
         <Topbar
           left={
             <div className="menu-topbar-left">
@@ -181,15 +184,21 @@ function PreviewBody({ settings, restaurantSlug, restaurantName, density }) {
                 </p>
               </div>
             </div>
+            <RestaurantInfo
+              settings={settings}
+              restaurantName={restaurantName}
+              className="menu-header__info-btn"
+              preview
+            />
           </header>
 
-          <MenuSearchField
+          {!inline && <MenuSearchField
             value={query}
             onChange={setQuery}
             placeholder={t("customer.searchMenuPlaceholder", "Search menu…")}
             ariaLabel={t("customer.searchMenuPlaceholder", "Search menu…")}
             clearLabel={t("customer.clearSearch", "Clear search")}
-          />
+          />}
 
           {!searching && categories.length > 0 && (
             <nav className="menu-cats" aria-label={t("customer.menuWord", "Menu")}>
@@ -209,6 +218,22 @@ function PreviewBody({ settings, restaurantSlug, restaurantName, density }) {
             </nav>
           )}
 
+          {inline ? (
+            <>
+              <div className="menu-section-bar">
+                <h2 className="menu-section-title">
+                  {firstCat ? getLocalizedText(firstCat.name, language) : t("customer.menuWord", "Menu")}
+                </h2>
+                {firstCat && <span className="menu-section-count">{formatItemCount(t, items.filter((i) => i.categoryId === firstCat.id).length)}</span>}
+              </div>
+              {inlineItems.length === 0 ? (
+                <p className="stp-guest__empty">{t("admin.previewNoProducts", "Your menu has no products yet. Products appear here as you add them.")}</p>
+              ) : (
+                <ItemGrid items={inlineItems} onOpen={inert} customLabels={customLabels} />
+              )}
+            </>
+          ) : (
+          <>
           <div className="menu-section-bar">
             <h2 className="menu-section-title">
               {searching ? formatResultCount(t, items.length, query.trim()) : t("customer.menuWord", "Menu")}
@@ -226,7 +251,9 @@ function PreviewBody({ settings, restaurantSlug, restaurantName, density }) {
             <GroupedView items={items} categories={categories} onOpen={inert} customLabels={customLabels} />
           )}
 
-          {density === "full" && <CustomerFooter />}
+          <CustomerFooter showContact inertLinks />
+          </>
+          )}
         </main>
       </div>
     </div>

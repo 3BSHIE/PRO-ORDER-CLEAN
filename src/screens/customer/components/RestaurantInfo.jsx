@@ -229,7 +229,7 @@ function RestaurantInfoSheet({ settings, restaurantName, onClose }) {
  *   and read as part of the main hierarchy. The sheet it opens, and the rule
  *   about when it exists at all, are identical in both variants.
  */
-export default function RestaurantInfo({ settings, restaurantName, className = "", variant = "label" }) {
+export default function RestaurantInfo({ settings, restaurantName, className = "", variant = "label", preview = false }) {
   const { t } = useLanguage();
   const [open, setOpen] = useState(false);
 
@@ -239,6 +239,18 @@ export default function RestaurantInfo({ settings, restaurantName, className = "
 
   const isIcon = variant === "icon";
   const label = t("customer.restaurantInfo", "Restaurant info");
+
+  /* Phase 130.1a — the Settings preview shows the entry point exactly where
+     the live rule puts it, as a picture: no handler, no sheet, no portal into
+     the Admin's document, no scroll lock. */
+  if (preview) {
+    return (
+      <span className={`rinfo-btn ${isIcon ? "rinfo-btn--icon" : ""} ${className}`} aria-hidden="true">
+        <Info size={isIcon ? 19 : 14} strokeWidth={2.2} aria-hidden="true" />
+        {!isIcon && <span className="rinfo-btn__label">{label}</span>}
+      </span>
+    );
+  }
 
   return (
     <>

@@ -38,7 +38,7 @@ import { PLATFORM_CONTACT } from "../../../data/platformContact.js";
  *   had, and each later unit can opt in when its own review says so (§35) —
  *   rather than this phase silently changing four screens nobody looked at.
  */
-export default function CustomerFooter({ showContact = false }) {
+export default function CustomerFooter({ showContact = false, inertLinks = false }) {
   const { t } = useLanguage();
 
   return (
@@ -60,7 +60,7 @@ export default function CustomerFooter({ showContact = false }) {
         <ul className="cust-footer__contact">
           {PLATFORM_CONTACT.map((entry) => (
             <li key={entry.id} className="cust-footer__contact-item">
-              <ContactRow entry={entry} t={t} />
+              <ContactRow entry={entry} t={t} inert={inertLinks} />
             </li>
           ))}
         </ul>
@@ -76,7 +76,7 @@ const ICONS = { phone: Phone, mail: Mail, instagram: Instagram };
  * text when it does not — which is how the placeholder phone number avoids
  * becoming a tel: link full of X characters (§31).
  */
-function ContactRow({ entry, t }) {
+function ContactRow({ entry, t, inert = false }) {
   const Icon = ICONS[entry.icon] ?? Mail;
   const label = t(entry.labelKey, entry.labelFallback);
 
@@ -90,7 +90,10 @@ function ContactRow({ entry, t }) {
     </>
   );
 
-  if (!entry.href) {
+  /* Phase 130.1a — `inert` (the Settings preview) renders every channel as
+     text: there is no href to follow, so nothing in the preview can navigate,
+     dial, mail or open a window. */
+  if (!entry.href || inert) {
     /* The icon is decorative and the value is not self-describing, so the
        channel name has to reach assistive tech some other way (§43). */
     return (

@@ -24,8 +24,17 @@ const CHANNEL_NAMES = {
 const CHANNEL_FALLBACK = { rgb: ["Red", "Green", "Blue"], hsl: ["Hue", "Saturation", "Lightness"] };
 
 /**
- * ColorPickerField — Phase 130.1. One Branding colour: a swatch that opens
- * the picker, and the colour's HEX beside it, readable and editable in place.
+ * ColorPickerField — Phase 130.1, compacted in 130.1a.
+ *
+ * Closed, a Branding colour is one compact swatch button (a 44px target with
+ * a two-tone safe border, so black and white both stay visible) that names
+ * the field and its exact colour: "Primary Color, #C8A96A. Open colour
+ * picker". All HEX / RGB / HSL entry lives inside the picker.
+ *
+ * An invalid colour is never hidden by closing the picker: the swatch keeps
+ * an error mark and an anchored message below it (linked by
+ * aria-describedby), and a blocked Save reopens this picker on the exact
+ * field that is wrong (the Settings screen passes focusEntryToken).
  *
  * The draft model is the Settings screen's, unchanged:
  *   · `hexText` is what the owner typed (HEX); `onHexText` keeps it verbatim
@@ -37,8 +46,8 @@ const CHANNEL_FALLBACK = { rgb: ["Red", "Green", "Blue"], hsl: ["Hue", "Saturati
  *     last valid colour stays on screen and nothing is ever rounded into a
  *     different, "nearby" colour.
  *
- * Opening the picker or switching format never changes the colour: both only
- * display the current one.
+ * Opening the picker, closing it or switching format never changes the
+ * colour: all three only display the current one.
  */
 export default function ColorPickerField({
   field,
@@ -57,8 +66,8 @@ export default function ColorPickerField({
 }) {
   const { t } = useLanguage();
   const swatchRef = useRef(null);
-  const hexId = `st-hex-${field}`;
-  const errorId = `${hexId}-error`;
+  const swatchId = `st-swatch-${field}`;
+  const errorId = `${swatchId}-error`;
   const popId = `st-colorpop-${field}`;
   const shown = normalizeHexText(color) || "#888888";
   const entryError = entry
@@ -73,37 +82,32 @@ export default function ColorPickerField({
     .replace("{value}", shown.toUpperCase());
 
   return (
-    <div className="field mm-field stc-field">
-      <span className="field__label" id={`${hexId}-label`}>{label}</span>
-      <div className={`stc ${message ? "stc--error" : ""}`}>
-        <button
-          ref={swatchRef}
-          id={`st-swatch-${field}`}
-          type="button"
-          className="stc__swatch"
-          style={{ "--stc-color": shown }}
-          aria-label={openLabel}
-          aria-haspopup="dialog"
-          aria-expanded={open}
-          aria-controls={open ? popId : undefined}
-          onClick={() => onOpenChange(!open)}
-        />
-        <input
-          id={hexId}
-          type="text"
-          className={`stc__hex ${error ? "is-invalid" : ""}`}
-          value={hexText ?? ""}
-          spellCheck="false"
-          autoComplete="off"
-          dir="ltr"
-          maxLength={9}
-          aria-label={`${label} HEX`}
-          aria-invalid={message ? "true" : undefined}
-          aria-describedby={message ? errorId : undefined}
-          onChange={(e) => onHexText(e.target.value)}
-        />
-      </div>
-      {message && <p className="th-color__error" id={errorId}>{message}</p>}
+    <div className="stc-field">
+      <button
+        ref={swatchRef}
+        id={swatchId}
+        type="button"
+        className={`stc-swatch${message ? " stc-swatch--error" : ""}`}
+        aria-label={openLabel}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-controls={open ? popId : undefined}
+        aria-describedby={message ? errorId : undefined}
+        onClick={() => onOpenChange(!open)}
+      >
+        <span className="stc-swatch__chip" style={{ "--stc-color": shown }} aria-hidden="true">
+          {message && <span className="stc-swatch__flag">!</span>}
+        </span>
+        <span className="stc-swatch__text" aria-hidden="true">
+          <span className="stc-swatch__label">{label}</span>
+          <span className="stc-swatch__value" dir="ltr">{shown.toUpperCase()}</span>
+        </span>
+      </button>
+      {message && (
+        <p className="th-color__error stc-field__error" id={errorId}>
+          <span className="sr-only">{label}: </span>{message}
+        </p>
+      )}
       {open && (
         <AnchoredPopover
           id={popId}
@@ -111,6 +115,7 @@ export default function ColorPickerField({
           bounds={bounds}
           onClose={() => onOpenChange(false)}
           className="stc-pop"
+          revealToFit
           label={t("admin.colorPickerTitle", "{label} colour").replace("{label}", label)}
         >
           <PickerBody
@@ -246,19 +251,29 @@ function PickerBody({ field, label, color, hexText, hexError, entry, entryError,
 
   const invalid = entry && entry.format === format ? parseChannels(format, entry.values).invalid : [false, false, false];
   const chanRefs = useRef([]);
+  const hexRef = useRef(null);
+  /* A blocked Save reopens the picker on what is wrong: the first invalid
+     RGB/HSL channel, or — Phase 130.1a, now that HEX lives only here — the
+     HEX field itself. */
   useEffect(() => {
-    if (!focusEntryToken || !entry) return;
-    setFormat(entry.format);
+    if (!focusEntryToken || (!entry && !hexError)) return;
+    if (entry) setFormat(entry.format);
+    else setFormat("hex");
     const id = requestAnimationFrame(() => {
-      const bad = parseChannels(entry.format, entry.values).invalid.findIndex(Boolean);
-      chanRefs.current[Math.max(0, bad)]?.focus({ preventScroll: true });
+      if (entry) {
+        const bad = parseChannels(entry.format, entry.values).invalid.findIndex(Boolean);
+        chanRefs.current[Math.max(0, bad)]?.focus({ preventScroll: true });
+      } else {
+        hexRef.current?.focus({ preventScroll: true });
+        hexRef.current?.select?.();
+      }
     });
     return () => cancelAnimationFrame(id);
   }, [focusEntryToken]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* First focus goes to the plane, so the arrow keys work at once. */
   useEffect(() => {
-    if (focusEntryToken && entry) return;
+    if (focusEntryToken && (entry || hexError)) return;
     const id = requestAnimationFrame(() => planeRef.current?.focus({ preventScroll: true }));
     return () => cancelAnimationFrame(id);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -324,6 +339,7 @@ function PickerBody({ field, label, color, hexText, hexError, entry, entryError,
         </div>
         {format === "hex" ? (
           <input
+            ref={hexRef}
             id={`st-hexpop-${field}`}
             className={`stc-entry__hex ${hexError ? "is-invalid" : ""}`}
             type="text"

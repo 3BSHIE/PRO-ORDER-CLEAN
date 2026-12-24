@@ -47,7 +47,7 @@ import { restaurantDisplayName } from "../../lib/restaurantName.js";
    permission helper for "what is my own role called", and every real
    authorization on this screen still goes through canViewPage. An unknown
    role falls back to the Admin wording rather than rendering an empty slot. */
-const ROLE_LABEL = {
+export const ROLE_LABEL = {
   admin:   ["admin.adminRole", "Admin"],
   cashier: ["admin.cashierRole", "Cashier"],
 };
@@ -96,7 +96,7 @@ export const ADMIN_NAV_ITEMS = [
 /* Translation keys for each nav item's visible label, keyed by item.key.
    "menu" reuses customer.menu since it's the identical word "Menu" already
    translated for the customer-facing back button. */
-const NAV_ITEM_KEY = {
+export const NAV_ITEM_KEY = {
   overview: "admin.overview",
   liveOrders: "admin.liveOrders",
   staffCalls: "staff.staffCalls",
@@ -106,6 +106,77 @@ const NAV_ITEM_KEY = {
   feedback: "feedback.feedback",
   settings: "admin.restaurantSettings",
 };
+
+
+/* ── Phase 130.1a — the shell's presentational pieces ────────────────────
+   Extracted verbatim from AdminLayout's JSX so the Settings "Preview
+   Experience" can draw the real Admin/Cashier chrome from demo data without
+   mounting AdminLayout itself (which polls staff calls, reads live settings
+   and can play sounds). AdminLayout renders exactly these, so the DOM of the
+   live shell is unchanged. Both are pure: props in, markup out. */
+export function AdminTopbarIdentity({ roleLabel }) {
+  return (
+    <div className="ad-topbar-identity">
+      {/* §11 — the system's anchor, deliberately small. PRO·ORDER is the
+          thing doing the managing; the venue being managed is now named
+          at the top of the sidebar instead of here (§10). */}
+      <BrandMarkStatic size={20} className="ad-topbar-mark" />
+      <span className="ad-topbar-divider" aria-hidden="true" />
+      {/* §10 — the role, in the slot the restaurant name used to hold.
+          Slightly more present than the old derived badge but still a
+          label on the chrome, not a headline: no pill, no fill, no
+          border. */}
+      <span className="ad-topbar-role">{roleLabel}</span>
+    </div>
+  );
+}
+
+export function AdminSidebar({ name, logoUrl, items, activeKey, openCallCount = 0, onItem, navLabel, t, children }) {
+  return (
+    <aside className="ad-sidebar">
+      {/* §5 — the venue being managed, from the same live settings source
+          the header used to read, so a rename still lands here with no
+          extra plumbing. Nothing is invented: RestaurantIdentity renders
+          the logo only when one exists and is a safe URL, and falls back
+          to a name-only treatment otherwise. No avatar, no subtitle, no
+          version string. */}
+      <div className="ad-sidebar__identity">
+        <RestaurantIdentity name={name} logoUrl={logoUrl} variant="compact" />
+      </div>
+
+      <nav className="ad-sidebar__nav" aria-label={navLabel}>
+        {items.map((item) => {
+          const isActive = activeKey === item.key;
+          return (
+            <button
+              key={item.key}
+              type="button"
+              className={`ad-sidebar__item ${isActive ? "ad-sidebar__item--active" : ""}`}
+              aria-current={isActive ? "page" : undefined}
+              onClick={() => onItem?.(item)}
+            >
+              {/* §3 — the active indicator. A rail on the INLINE-START
+                  edge, so RTL mirrors it with no second rule. It scales
+                  rather than appearing, which is what makes the change
+                  read as movement without moving the row itself. */}
+              <span className="ad-sidebar__rail" aria-hidden="true" />
+              <item.icon className="ad-sidebar__icon" size={16} strokeWidth={1.9} />
+              <span className="ad-sidebar__label">
+                {t(NAV_ITEM_KEY[item.key], item.label)}
+              </span>
+              {item.key === "staffCalls" && openCallCount > 0 && (
+                <span className="ad-nav__count">{openCallCount}</span>
+              )}
+              {!item.active && <span className="ad-nav__soon">{t("admin.soon", "Soon")}</span>}
+            </button>
+          );
+        })}
+      </nav>
+
+      {children}
+    </aside>
+  );
+}
 
 /**
  * AdminLayout — shared chrome for every admin/cashier page: topbar (logo,
@@ -270,20 +341,7 @@ export default function AdminLayout({
            The bar spans the window now, so its three zones sit ~20px from the
            window edges instead of 160px in from them. */
         className="topbar--admin"
-        left={
-          <div className="ad-topbar-identity">
-            {/* §11 — the system's anchor, deliberately small. PRO·ORDER is the
-                thing doing the managing; the venue being managed is now named
-                at the top of the sidebar instead of here (§10). */}
-            <BrandMarkStatic size={20} className="ad-topbar-mark" />
-            <span className="ad-topbar-divider" aria-hidden="true" />
-            {/* §10 — the role, in the slot the restaurant name used to hold.
-                Slightly more present than the old derived badge but still a
-                label on the chrome, not a headline: no pill, no fill, no
-                border. */}
-            <span className="ad-topbar-role">{roleLabel}</span>
-          </div>
-        }
+        left={<AdminTopbarIdentity roleLabel={roleLabel} />}
         /* §10 — the centre zone is gone. It named the current page, which the
            sidebar's active item now states far more clearly and in a place the
            eye is already going. Leaving both meant the chrome said the page
@@ -345,50 +403,16 @@ export default function AdminLayout({
           Phase 130.0 — Restaurant Settings joins them, so its in-page
           section bar and two-region Profile line up with Tables & Access. */}
       <div className={`ad-shell ${activeKey === "menu" || activeKey === "categories" || activeKey === "feedback" || activeKey === "tables" || activeKey === "settings" ? "ad-shell--wide" : ""}`}>
-        <aside className="ad-sidebar">
-          {/* §5 — the venue being managed, from the same live settings source
-              the header used to read, so a rename still lands here with no
-              extra plumbing. Nothing is invented: RestaurantIdentity renders
-              the logo only when one exists and is a safe URL, and falls back
-              to a name-only treatment otherwise. No avatar, no subtitle, no
-              version string. */}
-          <div className="ad-sidebar__identity">
-            <RestaurantIdentity
-              name={restaurantDisplayName(settings, restaurant.name)}
-              logoUrl={settings.logoUrl}
-              variant="compact"
-            />
-          </div>
-
-          <nav className="ad-sidebar__nav" aria-label={t("admin.overview", "Overview")}>
-            {visibleNavItems.map((item) => {
-              const isActive = activeKey === item.key;
-              return (
-                <button
-                  key={item.key}
-                  type="button"
-                  className={`ad-sidebar__item ${isActive ? "ad-sidebar__item--active" : ""}`}
-                  aria-current={isActive ? "page" : undefined}
-                  onClick={() => handleNavClick(item)}
-                >
-                  {/* §3 — the active indicator. A rail on the INLINE-START
-                      edge, so RTL mirrors it with no second rule. It scales
-                      rather than appearing, which is what makes the change
-                      read as movement without moving the row itself. */}
-                  <span className="ad-sidebar__rail" aria-hidden="true" />
-                  <item.icon className="ad-sidebar__icon" size={16} strokeWidth={1.9} />
-                  <span className="ad-sidebar__label">
-                    {t(NAV_ITEM_KEY[item.key], item.label)}
-                  </span>
-                  {item.key === "staffCalls" && openCalls.length > 0 && (
-                    <span className="ad-nav__count">{openCalls.length}</span>
-                  )}
-                  {!item.active && <span className="ad-nav__soon">{t("admin.soon", "Soon")}</span>}
-                </button>
-              );
-            })}
-          </nav>
-
+        <AdminSidebar
+          name={restaurantDisplayName(settings, restaurant.name)}
+          logoUrl={settings.logoUrl}
+          items={visibleNavItems}
+          activeKey={activeKey}
+          openCallCount={openCalls.length}
+          onItem={handleNavClick}
+          navLabel={t("admin.overview", "Overview")}
+          t={t}
+        >
           {/* Phase 112.0 — ordering, for the roles that take orders. Gated on
               the capability rather than on the role, like every other door in
               this shell: a session without it simply has no section here. */}
@@ -399,7 +423,7 @@ export default function AdminLayout({
               onSelect={(contextId) => onNavigate("staffOrdering", { staffContext: contextId })}
             />
           )}
-        </aside>
+        </AdminSidebar>
 
       <main className="container container--admin ad-shell__main">
 

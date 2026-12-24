@@ -29,7 +29,7 @@ import { restaurantDisplayName } from "../../lib/restaurantName.js";
    Canceled is not a place work sits, it is an event that interrupts work, and
    it is handled by the alert panel instead. Delivered never belonged here —
    it is the floor's job, not the kitchen's. */
-const BOARD_COLUMNS = [
+export const BOARD_COLUMNS = [
   { status: "received",  label: "Received",  tone: "received"  },
   { status: "preparing", label: "Preparing", tone: "preparing" },
   { status: "ready",     label: "Ready",     tone: "ready"     },
@@ -593,7 +593,9 @@ function TabbedBoard({ ordersByStatus, activeTab, onTabChange, now, updatingOrde
 }
 
 /* ── One board column, on a viewport wide enough for three ───────────────── */
-function BoardColumn({ column, orders, now, updatingOrderId, enterKinds, onAdvance }) {
+/* Phase 130.1a — exported for the Settings preview, which renders the real
+   column and ticket components from demo orders with a fixed `now`. */
+export function BoardColumn({ column, orders, now, updatingOrderId, enterKinds, onAdvance }) {
   const { t } = useLanguage();
   return (
     <section className="kb-column">

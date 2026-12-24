@@ -71,7 +71,7 @@ const STATUS_BADGE_TONE = {
    than intersecting, which is what the tab metaphor already promised. That
    keeps the smallest mechanism §5 asks for — a predicate per key — instead of
    a second filtering system layered on top of this one. */
-const FILTER_TABS = [
+export const FILTER_TABS = [
   { key: "all",       label: "All" },
   { key: "today",     label: "Today" },
   { key: "active",    label: "Active" },
@@ -108,7 +108,7 @@ const FILTER_PREDICATE = {
 /* Translation keys for each filter tab's visible label, keyed by tab.key.
    Everything except "all" reuses the existing status.* keys since the
    English text is identical. */
-const FILTER_TAB_KEY = {
+export const FILTER_TAB_KEY = {
   all: "common.all",
   today: "admin.filterToday",
   active: "admin.filterActive",
@@ -1371,7 +1371,9 @@ export default function AdminLiveOrdersScreen({ restaurant, session, onSignOut, 
 }
 
 /* ── One live order card (collapsed summary + expandable details) ───────── */
-function LiveOrderCard({
+/* Phase 130.1a — exported for the Settings preview (demo orders, no-op
+   actions). Pure: everything it does goes through the callbacks it is given. */
+export function LiveOrderCard({
   order, expanded, onToggle, isUpdating, onMarkDelivered, onCancelOrder, onMarkAsPaid, onPrint, isNew,
   /* Phase 112.1 — combining, without a mode. The card is draggable and
      droppable only while it is genuinely eligible, and the same operation

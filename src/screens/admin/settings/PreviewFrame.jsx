@@ -33,6 +33,12 @@ import { ensureFontsLoaded } from "../../../lib/fontLoader.js";
  *                                       takes focus, clicks or the reading
  *                                       cursor (the full workspace is the
  *                                       interactive preview)
+ * @param {boolean}  [props.overlayScrollbar] a phone: the page scrolls with no
+ *                                       desktop scrollbar taking layout width
+ *                                       (Phase 130.1a), as on a real phone
+ * @param {boolean}  [props.autoHeight]  the frame takes its content's height
+ *                                       (Phase 130.1a inline preview): no
+ *                                       inner scroll and no clipped card
  */
 export default function PreviewFrame({
   appearance,
@@ -41,6 +47,8 @@ export default function PreviewFrame({
   title,
   scrolling = true,
   inert = false,
+  autoHeight = false,
+  overlayScrollbar = false,
   className = "",
   frameRef,
   children,
@@ -90,7 +98,40 @@ export default function PreviewFrame({
     html.style.overflow = scrolling ? "" : "hidden";
     doc.body.style.overflow = scrolling ? "" : "hidden";
     doc.body.inert = inert;
-  }, [doc, appearance, language, scrolling, inert]);
+    html.style.scrollbarWidth = overlayScrollbar ? "none" : "";
+  }, [doc, appearance, language, scrolling, inert, overlayScrollbar]);
+
+  /* Phase 130.1a — follow the rendered content's height. Measured on the
+     portal's root element, so the frame's own viewport never feeds back into
+     what is measured. */
+  useEffect(() => {
+    if (!doc || !autoHeight || typeof ResizeObserver === "undefined") return undefined;
+    const frame = ref.current;
+    let raf = 0;
+    /* The portal's root is usually a display:contents theme wrapper with no
+       box of its own; measure the first descendant that has one. */
+    const boxed = () => {
+      let el = doc.body.firstElementChild;
+      while (el && el.getBoundingClientRect().height === 0 && el.firstElementChild) el = el.firstElementChild;
+      return el;
+    };
+    const measure = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        const el = boxed();
+        if (!el || !frame) return;
+        const h = Math.ceil(el.getBoundingClientRect().height);
+        if (h > 0 && frame.style.height !== `${h}px`) frame.style.height = `${h}px`;
+      });
+    };
+    const ro = new ResizeObserver(measure);
+    ro.observe(doc.body);
+    const watch = () => { const el = boxed(); if (el) ro.observe(el); measure(); };
+    const mo = new MutationObserver(watch);
+    mo.observe(doc.body, { childList: true });
+    watch();
+    return () => { cancelAnimationFrame(raf); ro.disconnect(); mo.disconnect(); };
+  }, [doc, autoHeight]);
 
   const fontKey = fontFamilies.join(",");
   useEffect(() => {

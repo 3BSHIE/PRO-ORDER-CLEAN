@@ -108,3 +108,21 @@ export function placePopover({ anchor, trigger, size, bounds, rtl = false, prefe
 
   return { x, y, side, align, width, maxHeight, anchorOut };
 }
+
+/* Phase 130.1a — additive; nothing above changes.
+   How far to scroll the page so a popover of `height` fits wholly below (or
+   else above) its trigger inside `area`. 0 when it cannot fit either way or
+   already fits. Positive scrolls down. */
+export function revealDelta(trigger, height, area, gap = 8) {
+  const top = area.top + gap;
+  const bottom = area.bottom - gap;
+  if (height + (trigger.bottom - trigger.top) + gap > bottom - top) return 0;
+  const below = trigger.bottom + gap + height - bottom;   // scroll down by this
+  const above = trigger.top - gap - height - top;         // negative: scroll up
+  if (below <= 0 || above >= 0) return 0;                 // already fits a side
+  const options = [];
+  if (below > 0 && trigger.top - below >= top) options.push(Math.ceil(below));
+  if (above < 0 && trigger.bottom - above <= bottom) options.push(Math.floor(above));
+  if (!options.length) return 0;
+  return options.reduce((a, b) => (Math.abs(b) < Math.abs(a) ? b : a));
+}

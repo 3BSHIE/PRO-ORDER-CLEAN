@@ -141,8 +141,8 @@ export const FIELD_IDS = {
   coverImageUrl: "st-cover",
   googleReviewUrl: "st-google-review-url",
   languages: "st-default-language",
-  primaryColor: "st-hex-primaryColor",
-  accentColor: "st-hex-accentColor",
+  primaryColor: "st-swatch-primaryColor",
+  accentColor: "st-swatch-accentColor",
 };
 
 const CONTACT_RULES = [

@@ -73,6 +73,8 @@ export default function FontPickerField({ id, label, role, value, options, onCha
           onClose={close}
           className="stf-pop"
           labelledBy={`${id}-label`}
+          revealToFit
+          contentScrolls
         >
           <FontList
             id={id}
