@@ -1,4 +1,4 @@
-import { useState, useEffect, useLayoutEffect, useRef } from "react";
+import { useState, useEffect, useLayoutEffect, useRef, useCallback } from "react";
 import {
   Settings as SettingsIcon, Save, Undo2, Store, Palette, Clock3, Smile, HandHelping, Bell,
   Phone, Mail, MapPin,
@@ -236,12 +236,14 @@ const COVER_ERROR_COPY = {
 
 /* Phase 130.0a — where height is scarce the sticky block keeps only the
    section navigation on screen (the title scrolls away under the top bar):
-   on a phone, and wherever the full block would take more than this share
-   of the window's height (a short laptop window, a wrapped header at
-   ~1024px, a phone held sideways). Compact mode never changes the block's
-   size, only its offset, so the decision cannot feed back on itself. */
+   on a phone, and wherever the pinned chrome — Admin top bar + this block +
+   the save bar — would take more than this share of the window's height (a
+   short laptop window, a phone held sideways). Compact mode never changes
+   the block's size, only its offset, so the decision cannot feed back on
+   itself. Phase 130.0b — measured against all pinned chrome now that the
+   block is always two rows. */
 const COMPACT_HEAD_QUERY = "(max-width: 600px)";
-const COMPACT_HEAD_SHARE = 0.15;
+const COMPACT_CHROME_SHARE = 0.32;
 
 const STORE_LABEL = {
   settings: ["admin.storeSettings", "restaurant settings"],
@@ -597,7 +599,9 @@ function SettingsEditor({ restaurant, session, onSignOut, onNavigate }) {
       const top = bar ? Math.round(bar.getBoundingClientRect().height) : 0;
       const nav = navRef.current;
       const height = head.offsetHeight;
-      const isCompact = compact.matches || height > window.innerHeight * COMPACT_HEAD_SHARE;
+      const saveBar = document.querySelector(".ad-settings__save-bar");
+      const chrome = top + height + (saveBar ? saveBar.offsetHeight : 0);
+      const isCompact = compact.matches || chrome > window.innerHeight * COMPACT_CHROME_SHARE;
       const collapse = isCompact && nav ? nav.offsetTop : 0;
       setStick((prev) =>
         prev.top === top && prev.collapse === collapse && prev.height === height
@@ -640,6 +644,18 @@ function SettingsEditor({ restaurant, session, onSignOut, onNavigate }) {
     const bar = document.querySelector(".ad-settings__save-bar");
     return window.innerHeight - (bar ? bar.getBoundingClientRect().height : 0);
   };
+
+  /* Phase 130.0b — where an image field's URL popover may open: this page's
+     content column (the sticky block spans exactly that width), between the
+     visible sticky header and the save bar. Never over the Admin sidebar. */
+  const popoverBounds = useCallback(() => {
+    const head = headRef.current;
+    if (!head) return null;
+    const r = head.getBoundingClientRect();
+    const bar = document.querySelector(".ad-settings__save-bar");
+    const bottom = bar ? bar.getBoundingClientRect().top : window.innerHeight;
+    return { left: r.left, right: r.right, top: Math.max(r.bottom, 0), bottom };
+  }, []);
 
   /* Keyboard focus moving down the form must never land under the sticky
      header or the save bar: the browser honours the scroll port's
@@ -1093,9 +1109,10 @@ function SettingsEditor({ restaurant, session, onSignOut, onNavigate }) {
     <AdminLayout restaurant={restaurant} session={session} onSignOut={onSignOut} activeKey="settings" onNavigate={onNavigate}>
       {/* ── Phase 130.0a — the sticky header: title, context line and the
           six-destination section navigation, as ONE block under the Admin
-          top bar. Where the row is wide enough the navigation sits beside
-          the title; otherwise it wraps beneath it (flex-wrap decides from
-          real widths, so Arabic and larger text reflow on their own). The
+          top bar. Phase 130.0b — always two rows: the title row, then the
+          navigation in its own full-width row starting at the content
+          column's edge, so it never moves sideways when the title is tucked
+          away. The title row's trailing space is intentionally empty. The
           links are ordinary in-page links with real targets; activating one
           scrolls, it never routes, writes or prompts. */}
       <div
@@ -1186,6 +1203,7 @@ function SettingsEditor({ restaurant, session, onSignOut, onNavigate }) {
                     actionsLayout="icons"
                     controlId={FIELD_IDS.logoUrl}
                     error={fieldError("logoUrl")}
+                    popoverBounds={popoverBounds}
                     hint={warnHint(fieldWarning("logoUrl"))}
                   />
                 </div>
@@ -1205,6 +1223,8 @@ function SettingsEditor({ restaurant, session, onSignOut, onNavigate }) {
                     actionsLayout="icons"
                     controlId={FIELD_IDS.coverImageUrl}
                     error={fieldError("coverImageUrl")}
+                    popoverBounds={popoverBounds}
+                    popoverAlign="end"
                     hint={warnHint(fieldWarning("coverImageUrl")) || t("admin.menuCoverHint", "Shown behind the welcome area at the top of your menu.")}
                   />
                 </div>
@@ -1254,20 +1274,24 @@ function SettingsEditor({ restaurant, session, onSignOut, onNavigate }) {
               {/* Phase 117.0 — the review link keeps its hint, its id and its
                   validation. Phase 130.0a — it carries the app's existing,
                   unmodified Google "G" (GoogleGlyph, Phase 117.1) so it is
-                  unmistakable at a glance; no rating, no count, no request. */}
-              <ContactField
-                id={GOOGLE_REVIEW_FIELD_ID}
-                icon={GoogleGlyph}
-                label={t("admin.googleReviewUrl", "Google Review Link")}
-                value={draft.googleReviewUrl}
-                placeholder="https://g.page/r/…/review"
-                inputMode="url"
-                spellCheck="false"
-                ltr
-                error={googleReviewError ? t("admin.googleReviewInvalid", "Enter a valid Google review link.") : null}
-                hint={t("admin.googleReviewHint", "Optional. Paste the direct review link from your Google Business Profile.")}
-                onChange={(e) => setField("googleReviewUrl", e.target.value)}
-              />
+                  unmistakable at a glance; no rating, no count, no request.
+                  Phase 130.0b — its own group at the lower end of Contact,
+                  level with Description (CSS auto margin, nothing measured). */}
+              <div className="st-prof__review">
+                <ContactField
+                  id={GOOGLE_REVIEW_FIELD_ID}
+                  icon={GoogleGlyph}
+                  label={t("admin.googleReviewUrl", "Google Review Link")}
+                  value={draft.googleReviewUrl}
+                  placeholder="https://g.page/r/…/review"
+                  inputMode="url"
+                  spellCheck="false"
+                  ltr
+                  error={googleReviewError ? t("admin.googleReviewInvalid", "Enter a valid Google review link.") : null}
+                  hint={t("admin.googleReviewHint", "Optional. Paste the direct review link from your Google Business Profile.")}
+                  onChange={(e) => setField("googleReviewUrl", e.target.value)}
+                />
+              </div>
             </section>
           </div>
         </Card>

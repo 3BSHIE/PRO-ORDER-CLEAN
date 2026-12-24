@@ -12,6 +12,7 @@ import {
   saveImageAsset,
   useImageAssetSrc,
 } from "../../lib/imageAssets.js";
+import { intersectRects, placePopover } from "../../lib/popoverPlacement.js";
 
 /**
  * ImageAssetField — Phase 115.0
@@ -58,6 +59,11 @@ import {
  *   hint            — optional one-line hint, shown only when there is no error
  *   previewAlt      — alt text for the preview image
  *   actionsLayout   — "text" (default) or "icons". Phase 126.1d, opt-in.
+ *   popoverBounds   — optional () => {left,top,right,bottom} | null, in
+ *                     viewport pixels: the area the URL popover must stay
+ *                     inside. Phase 130.0b, opt-in; only Settings passes it.
+ *   popoverAlign    — optional "start" (default) | "end": which edge of the
+ *                     tools the URL popover hangs from first. Phase 130.0b.
  *
  * ── THE ICON LAYOUT (Phase 126.1d) ───────────────────────────────────────
  * The Product editor asked for a larger picture and the three actions as one
@@ -119,6 +125,8 @@ export default function ImageAssetField({
      from a typed URL — and a message to show under it. */
   controlId,
   error: fieldError = null,
+  popoverBounds,
+  popoverAlign = "start",
 }) {
   const { t } = useLanguage();
   const fileRef = useRef(null);
@@ -311,6 +319,8 @@ export default function ImageAssetField({
           label={urlLabel}
           anchorRef={toolsRef}
           triggerRef={urlBtnRef}
+          bounds={popoverBounds}
+          align={popoverAlign}
           onClose={() => setShowUrl(false)}
         >
           <input
@@ -452,8 +462,19 @@ function focusAfter(el) {
  * there is no room below, and clamped inside the dialog's box so it can never
  * run off a narrow screen. Its inline-start edge lines up with the picture's,
  * which is the left edge in English and the right edge in Arabic.
+ *
+ * Phase 130.0b — the geometry now lives in popoverPlacement.js. The usable
+ * area is the VISIBLE viewport (visualViewport: pinch zoom, an on-screen
+ * keyboard) ∩ the host's box, but only when the host HAS a box: Settings
+ * portals into `.restaurant-theme`, which is display:contents, and clamping
+ * to its 0×0 rect is what pinned the popover over the sidebar. A screen can
+ * narrow the area further (`bounds`). Tools near the inline-end edge get a
+ * popover aligned by its end edge, still hanging from them. If neither side
+ * has room it takes the roomier one and scrolls inside. If the button leaves
+ * the usable area while it is open (scrolled under a sticky bar), it closes
+ * rather than float over another section.
  */
-function UrlPopover({ id, inputId, label, anchorRef, triggerRef, onClose, children }) {
+function UrlPopover({ id, inputId, label, anchorRef, triggerRef, bounds, align, onClose, children }) {
   const popRef = useRef(null);
   const labelId = `${id}-label`;
   const [host, setHost] = useState(null);
@@ -463,36 +484,48 @@ function UrlPopover({ id, inputId, label, anchorRef, triggerRef, onClose, childr
     setHost(anchor?.closest('[role="dialog"]') || anchor?.closest(".restaurant-theme") || document.body);
   }, [anchorRef]);
 
+  /* Returns false when the button has left the usable area. */
   const place = useCallback(() => {
     const pop = popRef.current;
     const anchor = anchorRef.current;
     const trigger = triggerRef.current;
-    if (!pop || !anchor || !trigger || !host) return;
+    if (!pop || !anchor || !trigger || !host) return true;
+    const vv = window.visualViewport;
+    const view = vv
+      ? { left: vv.offsetLeft, top: vv.offsetTop, right: vv.offsetLeft + vv.width, bottom: vv.offsetTop + vv.height }
+      : { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
+    const area = intersectRects(
+      view,
+      host === document.body ? null : host.getBoundingClientRect(),
+      bounds ? bounds() : null
+    ) || view;
+    const gap = 8;
+    /* Measured at the containing block's origin, at the width it may have. */
     pop.style.left = "0px";
     pop.style.top = "0px";
+    pop.style.maxWidth = `${Math.max(0, area.right - area.left - gap * 2)}px`;
+    pop.style.maxHeight = "";
+    pop.style.overflowY = "";
     const origin = pop.getBoundingClientRect();
-    const a = anchor.getBoundingClientRect();
-    const tr = trigger.getBoundingClientRect();
-    const hb = host === document.body ? null : host.getBoundingClientRect();
-    const gap = 8;
-    const minX = Math.max(0, hb ? hb.left : 0) + gap;
-    const maxX = Math.min(window.innerWidth, hb ? hb.right : window.innerWidth) - gap;
-    const minY = Math.max(0, hb ? hb.top : 0) + gap;
-    const maxY = Math.min(window.innerHeight, hb ? hb.bottom : window.innerHeight) - gap;
-    const rtl = getComputedStyle(anchor).direction === "rtl";
-
-    let x = rtl ? a.right - origin.width : a.left;
-    x = Math.max(minX, Math.min(x, maxX - origin.width));
-    let y = tr.bottom + gap;
-    let side = "bottom";
-    if (y + origin.height > maxY && tr.top - gap - origin.height >= minY) {
-      y = tr.top - gap - origin.height;
-      side = "top";
+    const p = placePopover({
+      anchor: anchor.getBoundingClientRect(),
+      trigger: trigger.getBoundingClientRect(),
+      size: { width: origin.width, height: origin.height },
+      bounds: area,
+      rtl: getComputedStyle(anchor).direction === "rtl",
+      prefer: align,
+      gap,
+    });
+    if (p.maxHeight !== null) {
+      pop.style.maxHeight = `${p.maxHeight}px`;
+      pop.style.overflowY = "auto";
     }
-    pop.dataset.side = side;
-    pop.style.left = `${x - origin.left}px`;
-    pop.style.top = `${y - origin.top}px`;
-  }, [anchorRef, triggerRef, host]);
+    pop.dataset.side = p.side;
+    pop.dataset.align = p.align;
+    pop.style.left = `${p.x - origin.left}px`;
+    pop.style.top = `${p.y - origin.top}px`;
+    return !p.anchorOut;
+  }, [anchorRef, triggerRef, host, bounds, align]);
 
   /* Every render, so a hint appearing inside it re-places it at once. */
   useLayoutEffect(() => { place(); });
@@ -505,13 +538,24 @@ function UrlPopover({ id, inputId, label, anchorRef, triggerRef, onClose, childr
   useEffect(() => {
     if (!host) return undefined;
     let frame = 0;
-    const follow = () => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(place);
-    };
     const inside = (node) =>
       popRef.current?.contains(node) || triggerRef.current?.contains(node);
     const giveBack = () => triggerRef.current?.focus({ preventScroll: true });
+    /* Re-placed on scroll, resize and layout changes. A button that has been
+       scrolled out of the usable area closes the popover; focus goes back to
+       it only if focus was inside, and never scrolls the page. */
+    const follow = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        if (place()) return;
+        const hadFocus = popRef.current?.contains(document.activeElement);
+        onClose();
+        if (hadFocus) giveBack();
+      });
+    };
+    const vv = window.visualViewport;
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(follow);
+    ro?.observe(document.documentElement);
 
     /* Capture phase on window, so this runs before the dialog's own Escape
        listener and stopping it there means the editor never hears it. */
@@ -540,13 +584,18 @@ function UrlPopover({ id, inputId, label, anchorRef, triggerRef, onClose, childr
 
     window.addEventListener("scroll", follow, true);
     window.addEventListener("resize", follow);
+    vv?.addEventListener("resize", follow);
+    vv?.addEventListener("scroll", follow);
     window.addEventListener("keydown", onKey, true);
     window.addEventListener("mousedown", onDown, true);
     window.addEventListener("focusin", onFocus, true);
     return () => {
       cancelAnimationFrame(frame);
+      ro?.disconnect();
       window.removeEventListener("scroll", follow, true);
       window.removeEventListener("resize", follow);
+      vv?.removeEventListener("resize", follow);
+      vv?.removeEventListener("scroll", follow);
       window.removeEventListener("keydown", onKey, true);
       window.removeEventListener("mousedown", onDown, true);
       window.removeEventListener("focusin", onFocus, true);

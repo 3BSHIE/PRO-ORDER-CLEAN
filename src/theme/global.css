@@ -14630,6 +14630,12 @@ button{font-family:var(--font-body)}
    there would let whatever it covers show through the curve. */
 .img-pop[data-side="bottom"]{border-start-start-radius:4px}
 .img-pop[data-side="top"]{border-end-start-radius:4px}
+/* Phase 130.0b — aligned by its end edge (tools near the inline end), the
+   nearly-square corner moves to that side so it still hangs from them. */
+.img-pop[data-side="bottom"][data-align="end"]{
+  border-start-start-radius:var(--r-md);border-start-end-radius:4px}
+.img-pop[data-side="top"][data-align="end"]{
+  border-end-start-radius:var(--r-md);border-end-end-radius:4px}
 .img-pop .field__hint{text-wrap:pretty}
 
 /* ── Phase 126.1d / 126.1f / 126.1g — Zaatar knowledge ─────────────────
@@ -17002,22 +17008,23 @@ html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !importan
    from the measured Admin top bar. In the compact mode (short window or
    phone) the same element sticks higher by the title's height, so only the
    navigation remains on screen and the title is hidden while it sits under
-   the translucent bar. Nothing here changes size while scrolling. */
+   the translucent bar. Nothing here changes size while scrolling.
+   Phase 130.0b — two rows at EVERY width: title and context line above, the
+   section strip in its own full-width row below, starting at the content
+   column's inline-start edge. The links therefore sit in the same place at
+   the top, mid-page and at the end, whether the title shows or is tucked
+   away. The trailing space of the title row is left empty on purpose. */
 .st-sticky{
   position:sticky;z-index:40;
   background:var(--bg);border-bottom:1px solid var(--border);
   margin:0 0 6px}
 .st-sticky--compact.st-sticky--stuck .st-head__text{visibility:hidden}
-.st-head{
-  display:flex;flex-wrap:wrap;align-items:flex-end;
-  column-gap:32px;row-gap:6px;padding:16px 0 0}
-/* flex-basis 0 with the title kept on one line: the row only wraps when the
-   title itself and the whole navigation cannot share it. */
-.st-head__text{flex:1 1 0;padding-bottom:12px}
-.st-head__title{white-space:nowrap;margin-bottom:4px}
+.st-head{display:flex;flex-direction:column;padding:16px 0 0}
+.st-head__text{padding-bottom:10px;min-width:0}
+.st-head__title{margin-bottom:4px}
 .st-head__sub{max-width:62ch}
 
-.st-nav{flex:none;max-width:100%;min-width:0}
+.st-nav{width:100%;min-width:0}
 .st-nav__strip{
   list-style:none;margin:0;padding:0;
   display:flex;gap:2px;min-width:0;
@@ -17040,11 +17047,14 @@ html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !importan
 .st-nav__link--current::after{
   content:"";position:absolute;inset-inline:10px;bottom:0;height:2px;
   border-radius:2px 2px 0 0;background:var(--gold)}
+/* The first destination's icon lines up with the title, the section
+   headings and the form edges; its underline follows its ink. */
+.st-nav__item:first-child .st-nav__link{padding-inline-start:0}
+.st-nav__item:first-child .st-nav__link--current::after{inset-inline-start:0}
 .st-nav__link:focus-visible{outline:2px solid var(--gold);outline-offset:-2px}
-/* Mid widths: slightly tighter links so the navigation can still share the
-   title's row down to ~1280px; below that it wraps beneath the title. */
-@media (max-width:1380px){
-  .st-head{column-gap:24px}
+/* Narrower content columns: slightly tighter links, so all six usually fit
+   before the strip has to scroll sideways. */
+@media (max-width:1180px){
   .st-nav__link{padding:0 9px;gap:6px;font-size:13px}
 }
 @media (prefers-reduced-motion:reduce){
@@ -17072,7 +17082,7 @@ html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !importan
 .st-prof{padding:16px 18px}
 .st-prof__grid{
   display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
-  align-items:start}
+  align-items:stretch}
 .st-prof__region{display:flex;flex-direction:column;gap:12px;min-width:0}
 .st-prof__region:first-child{padding-inline-end:24px}
 .st-prof__region + .st-prof__region{
@@ -17085,12 +17095,22 @@ html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !importan
    the sidebar open at ~1024px the card is ~730px wide, where two columns
    would squeeze the image row; stacked, each region gets the full width. */
 .st-prof{container:st-prof / inline-size}
+/* Phase 130.0b — the regions stretch to the row (the hairline between them
+   now reaches the bottom), and Contact's Google review group is pushed to
+   its lower end by an auto margin, so it finishes level with Description
+   when Identity is the taller column. When Contact is taller (warnings,
+   errors, wrapped Arabic) the auto margin is simply zero: the group keeps
+   its minimum gap and the card grows. No heights are measured. */
+.st-prof__review{
+  margin-top:auto;padding-top:14px;
+  border-top:1px solid var(--border)}
 @container st-prof (max-width:780px){
   .st-prof__grid{grid-template-columns:minmax(0,1fr);row-gap:18px}
   .st-prof__region:first-child{padding-inline-end:0}
   .st-prof__region + .st-prof__region{
     padding-inline-start:0;border-inline-start:0;
     padding-top:16px;border-top:1px solid var(--border)}
+  .st-prof__review{margin-top:4px}
 }
 
 /* ── Phase 130.0a — the image row: a square logo and a wide Menu Cover ───
@@ -17110,26 +17130,32 @@ html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !importan
 .st-prof__image{min-width:0}
 .st-prof .img-field__preview{width:var(--st-img);height:var(--st-img)}
 .st-prof .img-field__img{max-width:calc(100% - 10px);max-height:calc(100% - 10px)}
-.st-prof .img-field__tools{width:var(--st-img);justify-content:space-between}
+/* Phase 130.0b — each picture owns its tools: the logo's are centred under
+   the logo, the cover's sit at the cover's inline-end edge, with the cover
+   hint filling the space at its start. The gap between the two groups is
+   the logo's own margin plus the column gap plus the hint. */
+.st-prof .img-field__tools{width:var(--st-img);justify-content:center;gap:8px}
 .st-prof__image--cover .img-field__row{align-items:stretch}
 .st-prof__image--cover .img-field__preview{width:100%;height:var(--st-img)}
 .st-prof__image--cover .img-field__img{
   width:100%;height:100%;max-width:none;max-height:none;
   object-fit:cover;object-position:center}
-.st-prof__image--cover .img-field__tools{width:auto;justify-content:flex-start}
+.st-prof__image--cover .img-field__tools{width:auto;justify-content:flex-end}
 .st-prof .img-field .field__hint{max-width:none}
 .st-prof__image--logo .img-field .field__hint{max-width:var(--st-img)}
-/* The cover's tools sit at the start of a wide row, so its one-line hint
-   (or a warning / error) takes the free space beside them instead of a row
-   of its own. display:contents flattens the field's row into this grid;
-   the preview and the tools keep their own elements, refs and behaviour. */
+/* The cover's tools sit at the inline-END of the wide row and its one-line
+   hint (or a warning / error) takes the free space at the start, instead of
+   a row of its own. display:contents flattens the field's row into this
+   grid; the preview and the tools keep their own elements, refs and
+   behaviour, and grid columns are logical, so Arabic mirrors it. */
 .st-prof__image--cover .img-field{
-  display:grid;grid-template-columns:auto minmax(0,1fr);
+  display:grid;grid-template-columns:minmax(0,1fr) auto;
   column-gap:14px;row-gap:8px;align-items:center}
 .st-prof__image--cover .img-field > .field__label,
 .st-prof__image--cover .img-field__preview{grid-column:1 / -1}
 .st-prof__image--cover .img-field__row{display:contents}
-.st-prof__image--cover .img-field > .field__hint{grid-column:2;margin:0;line-height:1.4}
+.st-prof__image--cover .img-field__tools{grid-column:2;grid-row:3}
+.st-prof__image--cover .img-field > .field__hint{grid-column:1;grid-row:3;margin:0;line-height:1.4}
 @container st-region (max-width:380px){
   .st-prof__images{grid-template-columns:minmax(0,1fr)}
   .st-prof__image--cover .img-field__preview{height:auto;aspect-ratio:3/1}
