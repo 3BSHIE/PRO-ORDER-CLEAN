@@ -16996,54 +16996,74 @@ html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !importan
    .st-prof, so the Product and Category editors are untouched.
    ═══════════════════════════════════════════════════════════════════════════ */
 
-.st-head{padding-bottom:14px}
+/* ── Phase 130.0a — one continuous page under a sticky header ────────────
+   The six sections are all in the document; the header block (title,
+   context line, navigation) is ONE sticky element whose `top` is written
+   from the measured Admin top bar. In the compact mode (short window or
+   phone) the same element sticks higher by the title's height, so only the
+   navigation remains on screen and the title is hidden while it sits under
+   the translucent bar. Nothing here changes size while scrolling. */
+.st-sticky{
+  position:sticky;z-index:40;
+  background:var(--bg);border-bottom:1px solid var(--border);
+  margin:0 0 6px}
+.st-sticky--compact.st-sticky--stuck .st-head__text{visibility:hidden}
+.st-head{
+  display:flex;flex-wrap:wrap;align-items:flex-end;
+  column-gap:32px;row-gap:6px;padding:16px 0 0}
+/* flex-basis 0 with the title kept on one line: the row only wraps when the
+   title itself and the whole navigation cannot share it. */
+.st-head__text{flex:1 1 0;padding-bottom:12px}
+.st-head__title{white-space:nowrap;margin-bottom:4px}
+.st-head__sub{max-width:62ch}
 
-/* Inactive panels stay mounted so no draft or card state is lost; [hidden]
-   must win over .ad-settings__group's own display. */
-.st-panel[hidden]{display:none !important}
-.ad-settings__group.st-panel + .ad-settings__group.st-panel{margin-top:0}
-.st-panel__hint{margin:0 0 10px}
-
-/* ── The section bar ─────────────────────────────────────────────────────
-   A row of quiet tabs on a hairline. The selected one is named by colour,
-   weight, its icon and a 2px gold rule — never by colour alone, and it is
-   also aria-selected. Below the width that fits six, the strip scrolls
-   sideways inside itself (the page never does), and the script keeps the
-   selected tab in view. */
-.st-tabs{margin:0 0 16px;border-bottom:1px solid var(--border);min-width:0}
-.st-tabs__strip{
+.st-nav{flex:none;max-width:100%;min-width:0}
+.st-nav__strip{
+  list-style:none;margin:0;padding:0;
   display:flex;gap:2px;min-width:0;
   overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;
   scrollbar-width:none}
-.st-tabs__strip::-webkit-scrollbar{display:none}
-.st-tab{
-  position:relative;flex:none;
+.st-nav__strip::-webkit-scrollbar{display:none}
+.st-nav__item{flex:none;display:flex}
+.st-nav__link{
+  position:relative;
   display:inline-flex;align-items:center;gap:8px;
-  min-height:44px;padding:0 14px;margin:0;
-  border:0;border-radius:var(--r-sm) var(--r-sm) 0 0;background:none;
+  min-height:44px;padding:0 12px;
+  border-radius:var(--r-sm) var(--r-sm) 0 0;
   color:var(--text-2);font:600 13.5px/1.2 var(--font-body);
-  white-space:nowrap;cursor:pointer;
+  white-space:nowrap;text-decoration:none;cursor:pointer;
   transition:color .15s,background-color .15s}
-.st-tab svg{flex:none;color:var(--text-3);transition:color .15s}
-.st-tab:hover{color:var(--text-1);background:var(--surface-2)}
-.st-tab--active{color:var(--text-1)}
-.st-tab--active svg{color:var(--gold)}
-.st-tab--active::after{
+.st-nav__link svg{flex:none;color:var(--text-3);transition:color .15s}
+.st-nav__link:hover{color:var(--text-1);background:var(--surface-2)}
+.st-nav__link--current{color:var(--text-1)}
+.st-nav__link--current svg{color:var(--gold)}
+.st-nav__link--current::after{
   content:"";position:absolute;inset-inline:10px;bottom:0;height:2px;
   border-radius:2px 2px 0 0;background:var(--gold)}
-.st-tab:focus-visible{outline:2px solid var(--gold);outline-offset:-2px}
-/* Mid widths (sidebar + ~730px of content at 1024): a little less padding
-   so all six fit without scrolling; below that the strip scrolls. */
-@media (max-width:1180px){
-  .st-tab{padding:0 10px;gap:7px}
+.st-nav__link:focus-visible{outline:2px solid var(--gold);outline-offset:-2px}
+/* Mid widths: slightly tighter links so the navigation can still share the
+   title's row down to ~1280px; below that it wraps beneath the title. */
+@media (max-width:1380px){
+  .st-head{column-gap:24px}
+  .st-nav__link{padding:0 9px;gap:6px;font-size:13px}
 }
+@media (prefers-reduced-motion:reduce){
+  .st-nav__link,.st-nav__link svg{transition:none}
+}
+
+/* Sections: a real heading each, one rhythm down the page. The heading is
+   a focus target for the navigation (tabindex=-1), so its programmatic
+   focus shows no ring of its own. */
+.ad-settings__group.st-section + .ad-settings__group.st-section{margin-top:34px}
+.st-section__title{width:fit-content;max-width:100%}
+.st-section__title:focus{outline:none}
+.st-section__title:focus-visible{outline:2px solid var(--gold);outline-offset:4px;border-radius:4px}
+.st-section:last-of-type{padding-bottom:8px}
+
 /* Unsaved work in a section: a small amber dot; a blocking problem: red.
    Both carry visually hidden text, so the dot is never the only signal. */
 .st-tab__mark{flex:none;width:7px;height:7px;border-radius:50%;background:var(--preparing)}
 .st-tab__mark--error{background:var(--canceled)}
-@media (prefers-reduced-motion:reduce){
-  .st-tab,.st-tab svg{transition:none}
-}
 
 /* ── Profile: Identity | Contact ─────────────────────────────────────────
    Two regions side by side, a hairline between them, each a simple column
@@ -17061,7 +17081,11 @@ html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !importan
   margin:0;font:700 11.5px/1.3 var(--font-body);
   letter-spacing:.06em;text-transform:uppercase;color:var(--text-3)}
 [dir="rtl"] .st-prof__title{letter-spacing:0;text-transform:none;font-size:12.5px}
-@media (max-width:860px){
+/* Phase 130.0a — decided by the CARD's own width, not the viewport: with
+   the sidebar open at ~1024px the card is ~730px wide, where two columns
+   would squeeze the image row; stacked, each region gets the full width. */
+.st-prof{container:st-prof / inline-size}
+@container st-prof (max-width:780px){
   .st-prof__grid{grid-template-columns:minmax(0,1fr);row-gap:18px}
   .st-prof__region:first-child{padding-inline-end:0}
   .st-prof__region + .st-prof__region{
@@ -17069,19 +17093,48 @@ html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !importan
     padding-top:16px;border-top:1px solid var(--border)}
 }
 
-/* Logo and cover side by side, each a bounded preview with its three tools
-   spanning exactly the preview's width — the Product editor's control. The
-   cover preview is wider (≈16:9), because that is the shape guests see. */
-.st-prof__images{display:flex;flex-wrap:wrap;align-items:flex-start;gap:12px 22px}
+/* ── Phase 130.0a — the image row: a square logo and a wide Menu Cover ───
+   One aligned row: the logo is a square, the cover takes all the remaining
+   width at the SAME height, so the row has no dead space beside it. The
+   height follows the row's own width (container units) and stays inside
+   the range where three 38px tools still fit under the logo. The logo is
+   contained on the chequerboard (transparency shows); the cover is a real
+   crop preview, as the guest menu crops it. Below ~460px of row the cover
+   drops under the logo at full width. Scoped to .st-prof: the Product and
+   Category editors keep their own geometry. */
+.st-prof__region{container:st-region / inline-size}
+.st-prof__images{
+  --st-img:clamp(130px,27cqi,150px);
+  display:grid;grid-template-columns:auto minmax(0,1fr);
+  gap:12px 16px;align-items:start}
 .st-prof__image{min-width:0}
-.st-prof .img-field__preview{width:130px;height:84px}
-.st-prof .img-field__img{max-width:122px;max-height:76px}
-.st-prof .img-field__tools{width:130px;justify-content:space-between}
-.st-prof__image--cover .img-field__preview{width:150px}
-.st-prof__image--cover .img-field__img{max-width:142px}
-.st-prof__image--cover .img-field__tools{width:150px}
-.st-prof .img-field .field__hint{max-width:150px}
-.st-prof__desc .mm-textarea{min-height:76px;resize:vertical}
+.st-prof .img-field__preview{width:var(--st-img);height:var(--st-img)}
+.st-prof .img-field__img{max-width:calc(100% - 10px);max-height:calc(100% - 10px)}
+.st-prof .img-field__tools{width:var(--st-img);justify-content:space-between}
+.st-prof__image--cover .img-field__row{align-items:stretch}
+.st-prof__image--cover .img-field__preview{width:100%;height:var(--st-img)}
+.st-prof__image--cover .img-field__img{
+  width:100%;height:100%;max-width:none;max-height:none;
+  object-fit:cover;object-position:center}
+.st-prof__image--cover .img-field__tools{width:auto;justify-content:flex-start}
+.st-prof .img-field .field__hint{max-width:none}
+.st-prof__image--logo .img-field .field__hint{max-width:var(--st-img)}
+/* The cover's tools sit at the start of a wide row, so its one-line hint
+   (or a warning / error) takes the free space beside them instead of a row
+   of its own. display:contents flattens the field's row into this grid;
+   the preview and the tools keep their own elements, refs and behaviour. */
+.st-prof__image--cover .img-field{
+  display:grid;grid-template-columns:auto minmax(0,1fr);
+  column-gap:14px;row-gap:8px;align-items:center}
+.st-prof__image--cover .img-field > .field__label,
+.st-prof__image--cover .img-field__preview{grid-column:1 / -1}
+.st-prof__image--cover .img-field__row{display:contents}
+.st-prof__image--cover .img-field > .field__hint{grid-column:2;margin:0;line-height:1.4}
+@container st-region (max-width:380px){
+  .st-prof__images{grid-template-columns:minmax(0,1fr)}
+  .st-prof__image--cover .img-field__preview{height:auto;aspect-ratio:3/1}
+}
+.st-prof__desc .mm-textarea{min-height:64px;resize:vertical}
 
 /* Contact rows: label above, a small leading icon inside the field. */
 .st-cfield{gap:6px}
@@ -17116,4 +17169,78 @@ html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !importan
 @media (max-width:520px){
   .ad-settings__save-actions{width:100%;margin-inline-start:0;flex-wrap:nowrap}
   .ad-settings__save-bar .ad-settings__save-actions .btn{width:auto;flex:1 1 0;min-width:0;padding-inline:10px}
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   PHASE 130.0a — GUEST MENU: THE RESTAURANT'S COVER BEHIND THE WELCOME AREA
+
+   The saved cover photo sits BEHIND the existing welcome header (identity,
+   table badge, greeting, Restaurant Info, Ask Zaatar) at that header's own
+   height. It is absolutely positioned, so it adds no height; it reaches the
+   container's gutters so a phone shows it edge to edge; and it is MASKED
+   toward the bottom (and toward both sides on wide screens), so what shows
+   through at its edges is the page's real background — no seam, no band —
+   well before the search field and the category strip. A theme-aware scrim
+   (the page's own --bg) protects the text, densest on the inline-start
+   where the copy is, lighter toward the mascot. Only present when
+   MenuCover renders; otherwise the header is untouched.
+   ═══════════════════════════════════════════════════════════════════════════ */
+.menu-header{position:relative;isolation:isolate}
+.menu-cover{
+  position:absolute;z-index:-1;
+  inset-block:0;inset-inline:-20px;
+  overflow:hidden;pointer-events:none;
+  opacity:0;transition:opacity .45s var(--ease);
+  -webkit-mask-image:linear-gradient(to bottom,#000 0%,#000 46%,transparent 100%);
+          mask-image:linear-gradient(to bottom,#000 0%,#000 46%,transparent 100%)}
+.menu-cover--ready{opacity:1}
+.menu-cover__img{
+  display:block;width:100%;height:100%;
+  object-fit:cover;object-position:center 45%;
+  user-select:none}
+.menu-cover::after{
+  content:"";position:absolute;inset:0;
+  background:linear-gradient(to right,
+    color-mix(in srgb,var(--bg) 82%,transparent) 0%,
+    color-mix(in srgb,var(--bg) 68%,transparent) 55%,
+    color-mix(in srgb,var(--bg) 50%,transparent) 100%)}
+[dir="rtl"] .menu-cover::after{
+  background:linear-gradient(to left,
+    color-mix(in srgb,var(--bg) 82%,transparent) 0%,
+    color-mix(in srgb,var(--bg) 68%,transparent) 55%,
+    color-mix(in srgb,var(--bg) 50%,transparent) 100%)}
+/* Wider than the container: the photo stops at the container's edge, so
+   both sides fade out instead of ending in a hard vertical line. */
+@media (min-width:1041px){
+  .menu-cover{
+    -webkit-mask-image:
+      linear-gradient(to bottom,#000 0%,#000 46%,transparent 100%),
+      linear-gradient(to right,transparent 0%,#000 9%,#000 91%,transparent 100%);
+    -webkit-mask-composite:source-in;
+            mask-image:
+      linear-gradient(to bottom,#000 0%,#000 46%,transparent 100%),
+      linear-gradient(to right,transparent 0%,#000 9%,#000 91%,transparent 100%);
+            mask-composite:intersect}
+}
+/* Over a photo the two quiet support lines take the primary ink, so they
+   hold their contrast on bright, dark and busy pictures alike (measured on
+   a bright, busy fixture: the secondary ink fell to ~2.5:1 at its worst
+   pixel). Size and weight still keep them below the guest's name. */
+.menu-header--cover .menu-header__meta,
+.menu-header--cover .menu-header__prompt{color:var(--text-1)}
+/* The two header controls carry their own theme-coloured backing while a
+   cover shows, so they stay legible wherever they land on the photograph
+   (the scrim thins toward the far edge, and on a phone the controls sit
+   right on it). Their tint, border and text are unchanged. */
+.menu-header--cover .menu-header__info-btn{
+  background:color-mix(in srgb,var(--bg) 90%,transparent)}
+.menu-header--cover .zaatar-cta--hero{
+  background:linear-gradient(var(--gold-soft),var(--gold-soft)),
+    color-mix(in srgb,var(--bg) 90%,transparent)}
+.menu-header--cover .zaatar-cta--hero:hover{
+  background:linear-gradient(color-mix(in srgb,var(--gold) 18%,transparent),
+    color-mix(in srgb,var(--gold) 18%,transparent)),
+    color-mix(in srgb,var(--bg) 90%,transparent)}
+@media (prefers-reduced-motion:reduce){
+  .menu-cover{transition:none}
 }

@@ -1,7 +1,7 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useLayoutEffect, useRef } from "react";
 import {
   Settings as SettingsIcon, Save, Undo2, Store, Palette, Clock3, Smile, HandHelping, Bell,
-  Phone, Mail, MapPin, Star,
+  Phone, Mail, MapPin,
 } from "lucide-react";
 import Card    from "../../components/ui/Card.jsx";
 import Button  from "../../components/ui/Button.jsx";
@@ -9,6 +9,7 @@ import Input   from "../../components/ui/Input.jsx";
 import Modal   from "../../components/ui/Modal.jsx";
 import Toast   from "../../components/ui/Toast.jsx";
 import Logo    from "../../components/brand/Logo.jsx";
+import GoogleGlyph from "../../components/brand/GoogleGlyph.jsx";
 import AdminLayout from "./AdminLayout.jsx";
 import KitchenAlertsCard from "./KitchenAlertsCard.jsx";
 import StaffCallAlertsCard from "./StaffCallAlertsCard.jsx";
@@ -44,6 +45,7 @@ import { deleteImageAsset, IMAGE_ERROR } from "../../lib/imageAssets.js";
 import { applyAppearance } from "../../lib/appearance.js";
 import { resolveAppearance, APPEARANCE_DARK, APPEARANCE_LIGHT } from "../../lib/theme.js";
 import { useLanguage } from "../../i18n/useLanguage.js";
+import { prefersReducedMotion } from "../../lib/motion.js";
 import { resolveEnabledLanguages, coerceDefaultLanguage } from "../../i18n/language.js";
 import { SUPPORTED_CURRENCY } from "../../lib/format.js";
 import { can, PERMISSIONS } from "../../lib/permissions.js";
@@ -231,6 +233,15 @@ const COVER_ERROR_COPY = {
   [IMAGE_ERROR.DECODE]: ["admin.imageDecodeError", "That file could not be read as an image."],
   [IMAGE_ERROR.STORAGE]: ["admin.imageStorageError", "The image could not be stored on this device. The previous image is unchanged."],
 };
+
+/* Phase 130.0a — where height is scarce the sticky block keeps only the
+   section navigation on screen (the title scrolls away under the top bar):
+   on a phone, and wherever the full block would take more than this share
+   of the window's height (a short laptop window, a wrapped header at
+   ~1024px, a phone held sideways). Compact mode never changes the block's
+   size, only its offset, so the decision cannot feed back on itself. */
+const COMPACT_HEAD_QUERY = "(max-width: 600px)";
+const COMPACT_HEAD_SHARE = 0.15;
 
 const STORE_LABEL = {
   settings: ["admin.storeSettings", "restaurant settings"],
@@ -503,7 +514,7 @@ function SettingsEditor({ restaurant, session, onSignOut, onNavigate }) {
     return copy ? t(copy[0], copy[1]) : null;
   };
   const fieldWarning = (field) =>
-    warningFor(field) ? t("admin.legacyValueWarning", "This saved value doesn't look valid. Correct it when you can.") : null;
+    warningFor(field) ? t("admin.legacyValueWarning", "Saved value looks invalid. Please correct it.") : null;
   const errorSections = new Set(validation.errors.filter(errorVisible).map((e) => e.section));
   const markTouched = (field) =>
     setTouched((prev) => (prev.has(field) ? prev : new Set(prev).add(field)));
@@ -559,54 +570,262 @@ function SettingsEditor({ restaurant, session, onSignOut, onNavigate }) {
     };
   }, [slug]);
 
-  /* ── Focus after the owning section has rendered ───────────────────────
-     A Save blocked by a field in another section switches to it first; the
-     field is focused here, after that render, and only if it is actually
-     on screen. */
+  /* ── Phase 130.0a — one continuous page, sticky header, jump navigation ─
+     Every section is rendered in the normal document flow; the navigation
+     only scrolls the window (the Admin shell's real scroll root) and follows
+     where the reader is. Nothing here writes, validates or touches a draft.
+
+     The title + navigation block is ONE sticky element under the Admin top
+     bar. Where height is scarce (a short window, a phone) it sticks with a
+     negative offset equal to the title's height, so only the navigation
+     stays on screen — the same element, no second header, no layout change
+     while scrolling. Offsets are measured, never hard-coded. */
+  const headRef = useRef(null);
+  const navRef = useRef(null);
+  const stripRef = useRef(null);
+  const [stick, setStick] = useState({ top: 0, collapse: 0, height: 0 });
+  const stickRef = useRef(stick);
+  stickRef.current = stick;
+  const [stuck, setStuck] = useState(false);
+
+  useLayoutEffect(() => {
+    const head = headRef.current;
+    if (!head) return undefined;
+    const bar = document.querySelector(".topbar");
+    const compact = window.matchMedia(COMPACT_HEAD_QUERY);
+    const measure = () => {
+      const top = bar ? Math.round(bar.getBoundingClientRect().height) : 0;
+      const nav = navRef.current;
+      const height = head.offsetHeight;
+      const isCompact = compact.matches || height > window.innerHeight * COMPACT_HEAD_SHARE;
+      const collapse = isCompact && nav ? nav.offsetTop : 0;
+      setStick((prev) =>
+        prev.top === top && prev.collapse === collapse && prev.height === height
+          ? prev
+          : { top, collapse, height });
+    };
+    measure();
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    ro?.observe(head);
+    if (bar) ro?.observe(bar);
+    compact.addEventListener?.("change", measure);
+    window.addEventListener("resize", measure);
+    return () => {
+      ro?.disconnect();
+      compact.removeEventListener?.("change", measure);
+      window.removeEventListener("resize", measure);
+    };
+  }, []);
+
+  /* Stuck or not (compact mode only): the title is hidden once the block
+     has fully settled at its raised offset, i.e. while the title sits under
+     the translucent top bar. Visibility only — no size change, so it can
+     never feed back into the scroll position. Read from the element's own
+     position by the scroll handler below. */
+  function updateStuck() {
+    const head = headRef.current;
+    const { top, collapse } = stickRef.current;
+    const next = !!head && collapse > 0 && window.scrollY > 0 &&
+      head.getBoundingClientRect().top <= top - collapse + 0.5;
+    setStuck((prev) => (prev === next ? prev : next));
+  }
+
+  /* Where the visible sticky header ends, and where the sticky save bar
+     begins — the band in which a section heading or a field is clear. */
+  const headerBottom = () => {
+    const { top, collapse, height } = stickRef.current;
+    return top - collapse + height;
+  };
+  const footerTop = () => {
+    const bar = document.querySelector(".ad-settings__save-bar");
+    return window.innerHeight - (bar ? bar.getBoundingClientRect().height : 0);
+  };
+
+  /* Keyboard focus moving down the form must never land under the sticky
+     header or the save bar: the browser honours the scroll port's
+     scroll-padding when it brings a focused control into view. Set only
+     while this page is mounted, and restored exactly. */
+  useEffect(() => {
+    const root = document.documentElement;
+    const prevTop = root.style.scrollPaddingTop;
+    const prevBottom = root.style.scrollPaddingBottom;
+    return () => {
+      root.style.scrollPaddingTop = prevTop;
+      root.style.scrollPaddingBottom = prevBottom;
+    };
+  }, []);
+  useEffect(() => {
+    const root = document.documentElement;
+    root.style.scrollPaddingTop = `${Math.max(0, headerBottom()) + 12}px`;
+    root.style.scrollPaddingBottom = `${Math.max(0, window.innerHeight - footerTop()) + 12}px`;
+  });
+
+  /* Which section is the reader in? The last one whose heading has crossed
+     a line just under the sticky header. Near the end of the page that
+     line slides down toward the save bar, so a short final section (or two)
+     still becomes current instead of being unreachable by scrolling. */
+  function pickSection() {
+    const els = SETTINGS_SECTIONS
+      .map((s) => document.getElementById(`st-section-${s.id}`))
+      .filter(Boolean);
+    if (!els.length) return SETTINGS_SECTIONS[0].id;
+    const base = headerBottom() + 24;
+    const floor = footerTop() - 24;
+    const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
+    const remaining = maxScroll - window.scrollY;
+    const ramp = Math.min(window.innerHeight * 0.6, 480);
+    let line = base;
+    if (maxScroll > 0 && remaining < ramp) {
+      line = base + Math.max(0, floor - base) * (1 - Math.max(0, remaining) / ramp);
+    }
+    let current = els[0];
+    for (const el of els) if (el.getBoundingClientRect().top <= line) current = el;
+    return current.dataset.section;
+  }
+
+  /* A jump pins the chosen section until its scroll has settled, then until
+     the reader scrolls again. A wheel, touch, key or scrollbar press during
+     the movement releases it at once, so manual scrolling always wins. */
+  const spyLock = useRef(null); // { id, target, settledY: number | null }
+  const settleFrame = useRef(0);
+  const spySchedule = useRef(() => {});
+  useEffect(() => {
+    let frame = 0;
+    const compute = () => {
+      frame = 0;
+      updateStuck();
+      const lock = spyLock.current;
+      if (lock) {
+        if (lock.settledY === null) return;
+        if (Math.abs(window.scrollY - lock.settledY) <= 2) return;
+        spyLock.current = null;
+      }
+      const next = pickSection();
+      setActiveSection((prev) => (prev === next ? prev : next));
+    };
+    const schedule = () => { if (!frame) frame = requestAnimationFrame(compute); };
+    spySchedule.current = schedule;
+    const interrupt = () => {
+      if (spyLock.current && spyLock.current.settledY === null) {
+        spyLock.current = null;
+        cancelAnimationFrame(settleFrame.current);
+        schedule();
+      }
+    };
+    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", schedule);
+    for (const name of ["wheel", "touchstart", "mousedown"]) {
+      window.addEventListener(name, interrupt, { passive: true });
+    }
+    window.addEventListener("keydown", interrupt);
+    schedule();
+    return () => {
+      cancelAnimationFrame(frame);
+      cancelAnimationFrame(settleFrame.current);
+      window.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", schedule);
+      for (const name of ["wheel", "touchstart", "mousedown"]) {
+        window.removeEventListener(name, interrupt);
+      }
+      window.removeEventListener("keydown", interrupt);
+    };
+  }, []);
+
+  function settleLock(lock) {
+    cancelAnimationFrame(settleFrame.current);
+    const deadline = Date.now() + 2600;
+    let lastY = Number.NaN;
+    let still = 0;
+    const tick = () => {
+      if (spyLock.current !== lock) return;
+      const y = Math.round(window.scrollY);
+      still = y === lastY ? still + 1 : 0;
+      lastY = y;
+      if (still >= 3 || Date.now() > deadline) {
+        /* Arrived where the jump was going? Then keep the chosen section.
+           Moved somewhere else on the way (any other scroll won)? Then
+           follow the real position instead. */
+        if (Math.abs(window.scrollY - lock.target) <= 4) {
+          lock.settledY = window.scrollY;
+        } else {
+          spyLock.current = null;
+          spySchedule.current();
+        }
+        return;
+      }
+      settleFrame.current = requestAnimationFrame(tick);
+    };
+    settleFrame.current = requestAnimationFrame(tick);
+  }
+
+  function scrollWindowTo(y, smooth) {
+    const max = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+    const top = Math.min(max, Math.max(0, Math.round(y)));
+    try {
+      window.scrollTo({ top, behavior: smooth && !prefersReducedMotion() ? "smooth" : "auto" });
+    } catch {
+      window.scrollTo(0, top);
+    }
+    return top;
+  }
+
+  /* An in-page jump: no hash, no history entry, no route, no guard. Focus
+     moves to the section's heading (without a second scroll) so keyboard
+     and screen-reader users continue from where they landed. */
+  function jumpToSection(id) {
+    const el = document.getElementById(`st-section-${id}`);
+    if (!el) return;
+    setActiveSection(id);
+    const target = scrollWindowTo(window.scrollY + el.getBoundingClientRect().top - headerBottom() - 12, true);
+    const lock = { id, target, settledY: null };
+    spyLock.current = lock;
+    settleLock(lock);
+    document.getElementById(`st-section-${id}-title`)?.focus({ preventScroll: true });
+  }
+
+  /* A blocking field anywhere on the page: brought clear of the sticky
+     header and the save bar, focused, and its section made current. */
+  function revealField(el, section) {
+    const r = el.getBoundingClientRect();
+    const top = headerBottom() + 16;
+    const bottom = footerTop() - 16;
+    if (r.top < top || r.bottom > bottom) {
+      const room = Math.max(0, bottom - top - r.height);
+      scrollWindowTo(window.scrollY + r.top - top - room / 3, false);
+    }
+    el.focus({ preventScroll: true });
+    if (section) {
+      setActiveSection(section);
+      spyLock.current = { id: section, target: window.scrollY, settledY: window.scrollY };
+    }
+  }
+
+  /* ── Focus after the error has rendered ────────────────────────────────
+     The field's message may change the layout, so it is revealed after
+     that render rather than from the click handler. */
   useEffect(() => {
     if (!pendingFocus) return;
     const el = document.getElementById(pendingFocus.id);
-    if (el && el.getClientRects().length > 0) {
-      el.focus({ preventScroll: true });
-      el.scrollIntoView({ block: "center", behavior: "auto" });
-    }
+    if (el && el.getClientRects().length > 0) revealField(el, pendingFocus.section);
     setPendingFocus(null);
-  }, [pendingFocus, activeSection]);
+  }, [pendingFocus]);
 
   function focusField(section, id) {
-    setActiveSection(section);
-    setPendingFocus({ id, at: Date.now() });
+    setPendingFocus({ id, section, at: Date.now() });
   }
 
-  /* Keep the selected tab in view inside the scrolling strip on small
-     screens — adjusted on the strip itself, never the page. */
-  const stripRef = useRef(null);
+  /* Keep the current destination in view inside the navigation strip when
+     it scrolls sideways — adjusted on the strip itself, never the page. */
   useEffect(() => {
     const strip = stripRef.current;
-    const tab = strip?.querySelector('[aria-selected="true"]');
-    if (!strip || !tab) return;
+    const link = strip?.querySelector('[aria-current="location"]');
+    if (!strip || !link || strip.scrollWidth <= strip.clientWidth) return;
     const s = strip.getBoundingClientRect();
-    const r = tab.getBoundingClientRect();
-    const pad = 12;
+    const r = link.getBoundingClientRect();
+    const pad = 16;
     if (r.left < s.left + pad) strip.scrollLeft -= s.left + pad - r.left;
     else if (r.right > s.right - pad) strip.scrollLeft += r.right - (s.right - pad);
-  }, [activeSection]);
-
-  function onTabKey(event) {
-    const ids = SETTINGS_SECTIONS.map((s) => s.id);
-    const index = ids.indexOf(activeSection);
-    const rtl = document.documentElement.dir === "rtl";
-    let next = null;
-    if (event.key === "ArrowRight") next = index + (rtl ? -1 : 1);
-    else if (event.key === "ArrowLeft") next = index + (rtl ? 1 : -1);
-    else if (event.key === "Home") next = 0;
-    else if (event.key === "End") next = ids.length - 1;
-    if (next === null) return;
-    event.preventDefault();
-    const id = ids[(next + ids.length) % ids.length];
-    setActiveSection(id);
-    document.getElementById(`st-tab-${id}`)?.focus();
-  }
+  }, [activeSection, stick]);
 
   /* ── Images: release only what provably nothing points at ──────────────
      keepRefs === null means the committed state is not known for certain,
@@ -839,27 +1058,94 @@ function SettingsEditor({ restaurant, session, onSignOut, onNavigate }) {
         ? ""
         : " ad-settings__dirty--clean";
 
-  const panel = (id) => ({
-    id: `st-panel-${id}`,
-    role: "tabpanel",
-    "aria-labelledby": `st-tab-${id}`,
-    hidden: activeSection !== id,
-    className: "ad-settings__group st-panel",
+  /* Phase 130.0a — every section is in the page at once: a labelled
+     region with a real heading the navigation can land on. */
+  const sectionProps = (id) => ({
+    id: `st-section-${id}`,
+    "data-section": id,
+    "aria-labelledby": `st-section-${id}-title`,
+    className: "ad-settings__group st-section",
   });
+  const sectionHead = (id, hintKey, hintFallback) => {
+    const section = SETTINGS_SECTIONS.find((s) => s.id === id);
+    return (
+      <header className="ad-settings__group-head st-section__head">
+        <h2 id={`st-section-${id}-title`} className="ad-settings__group-title st-section__title" tabIndex={-1}>
+          {t(section.labelKey, section.fallback)}
+        </h2>
+        <p className="ad-settings__group-hint">{t(hintKey, hintFallback)}</p>
+      </header>
+    );
+  };
+
+  /* An unchanged-but-invalid saved image value: an amber note under the
+     preview, never blocking, never hidden to make the columns line up. */
+  const warnHint = (text) => (text ? <span className="st-hint--warn">{text}</span> : null);
 
   const descriptionField = (
     <label className="field mm-field st-prof__desc">
       <span className="field__label">{t("admin.restaurantDescription", "Restaurant Description")}</span>
-      <textarea className="mm-textarea" value={draft.description} onChange={(e) => setField("description", e.target.value)} rows={3} />
+      <textarea className="mm-textarea" value={draft.description} onChange={(e) => setField("description", e.target.value)} rows={2} />
     </label>
   );
 
   return (
     <AdminLayout restaurant={restaurant} session={session} onSignOut={onSignOut} activeKey="settings" onNavigate={onNavigate}>
-      <header className="ad-header anim-rise st-head">
-        <h1 className="ad-header__title">{t("admin.restaurantSettings", "Restaurant Settings")}</h1>
-        <p className="ad-header__subtitle">{t("admin.settingsSubtitle", "Customize your restaurant's identity, business details, and customer options.")}</p>
-      </header>
+      {/* ── Phase 130.0a — the sticky header: title, context line and the
+          six-destination section navigation, as ONE block under the Admin
+          top bar. Where the row is wide enough the navigation sits beside
+          the title; otherwise it wraps beneath it (flex-wrap decides from
+          real widths, so Arabic and larger text reflow on their own). The
+          links are ordinary in-page links with real targets; activating one
+          scrolls, it never routes, writes or prompts. */}
+      <div
+        ref={headRef}
+        className={`st-sticky${stick.collapse ? " st-sticky--compact" : ""}${stuck ? " st-sticky--stuck" : ""}`}
+        style={{ top: `${stick.top - stick.collapse}px` }}
+      >
+        <header className="ad-header anim-rise st-head">
+          <div className="st-head__text">
+            <h1 className="ad-header__title st-head__title">{t("admin.restaurantSettings", "Restaurant Settings")}</h1>
+            <p className="ad-header__subtitle st-head__sub">{t("admin.settingsSubtitle", "Customize your restaurant's identity, business details, and customer options.")}</p>
+          </div>
+          <nav ref={navRef} className="st-nav" aria-label={t("admin.settingsSectionsLabel", "Settings sections")}>
+            <ul className="st-nav__strip" ref={stripRef}>
+              {SETTINGS_SECTIONS.map((section) => {
+                const Icon = SECTION_ICONS[section.id];
+                const current = section.id === activeSection;
+                const hasError = errorSections.has(section.id);
+                const hasChanges = dirtySections.has(section.id);
+                return (
+                  <li key={section.id} className="st-nav__item">
+                    <a
+                      href={`#st-section-${section.id}`}
+                      className={`st-nav__link${current ? " st-nav__link--current" : ""}`}
+                      aria-current={current ? "location" : undefined}
+                      onClick={(event) => {
+                        if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                        event.preventDefault();
+                        jumpToSection(section.id);
+                      }}
+                    >
+                      <Icon size={16} strokeWidth={1.8} aria-hidden="true" />
+                      <span className="st-nav__label">{t(section.labelKey, section.fallback)}</span>
+                      {(hasError || hasChanges) && (
+                        <span className={`st-tab__mark${hasError ? " st-tab__mark--error" : ""}`}>
+                          <span className="sr-only">
+                            {hasError
+                              ? t("admin.settingsTabHasError", "Needs attention")
+                              : t("admin.settingsTabUnsaved", "Unsaved changes")}
+                          </span>
+                        </span>
+                      )}
+                    </a>
+                  </li>
+                );
+              })}
+            </ul>
+          </nav>
+        </header>
+      </div>
 
       {committed.unavailable.length > 0 && (
         <p className="ad-settings__error" role="alert">
@@ -868,51 +1154,9 @@ function SettingsEditor({ restaurant, session, onSignOut, onNavigate }) {
         </p>
       )}
 
-      {/* ── Phase 130.0 — persistent in-page section navigation ─────────────
-          Six sections of ONE page and ONE draft. Switching swaps the panel in
-          place: no route, no write, no prompt. Inactive panels stay mounted
-          (hidden), so nothing typed anywhere is lost and the cards keep their
-          own transient state too. */}
-      <nav className="st-tabs" aria-label={t("admin.settingsSectionsLabel", "Settings sections")}>
-        <div className="st-tabs__strip" role="tablist" ref={stripRef}>
-          {SETTINGS_SECTIONS.map((section) => {
-            const Icon = SECTION_ICONS[section.id];
-            const selected = section.id === activeSection;
-            const hasError = errorSections.has(section.id);
-            const hasChanges = dirtySections.has(section.id);
-            return (
-              <button
-                key={section.id}
-                type="button"
-                role="tab"
-                id={`st-tab-${section.id}`}
-                aria-selected={selected}
-                aria-controls={`st-panel-${section.id}`}
-                tabIndex={selected ? 0 : -1}
-                className={`st-tab${selected ? " st-tab--active" : ""}`}
-                onClick={() => setActiveSection(section.id)}
-                onKeyDown={onTabKey}
-              >
-                <Icon size={16} strokeWidth={1.8} aria-hidden="true" />
-                <span className="st-tab__label">{t(section.labelKey, section.fallback)}</span>
-                {(hasError || hasChanges) && (
-                  <span className={`st-tab__mark${hasError ? " st-tab__mark--error" : ""}`}>
-                    <span className="sr-only">
-                      {hasError
-                        ? t("admin.settingsTabHasError", "Needs attention")
-                        : t("admin.settingsTabUnsaved", "Unsaved changes")}
-                    </span>
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
-      </nav>
-
       {/* ── Profile ──────────────────────────────────────────────────────── */}
-      <section {...panel("profile")}>
-        <p className="ad-settings__group-hint st-panel__hint">{t("admin.groupProfileHint", "Identity and contact details shown to guests.")}</p>
+      <section {...sectionProps("profile")}>
+        {sectionHead("profile", "admin.groupProfileHint", "Identity and contact details shown to guests.")}
         {/* Phase 130.0 §4 — two regions instead of one interleaved grid:
             who the restaurant IS (name, logo, cover, description) and how a
             guest REACHES it. Both images use the Product editor's control —
@@ -942,12 +1186,12 @@ function SettingsEditor({ restaurant, session, onSignOut, onNavigate }) {
                     actionsLayout="icons"
                     controlId={FIELD_IDS.logoUrl}
                     error={fieldError("logoUrl")}
-                    hint={fieldWarning("logoUrl")}
+                    hint={warnHint(fieldWarning("logoUrl"))}
                   />
                 </div>
                 <div className="st-prof__image st-prof__image--cover">
                   <ImageAssetField
-                    label={t("admin.coverImage", "Cover Image")}
+                    label={t("admin.menuCover", "Menu Cover")}
                     value={draft.coverImageUrl}
                     onChange={(next) => { setField("coverImageUrl", next); markTouched("coverImageUrl"); }}
                     onAssetCreated={(ref) => createdAssetRefs.current.push(ref)}
@@ -961,7 +1205,7 @@ function SettingsEditor({ restaurant, session, onSignOut, onNavigate }) {
                     actionsLayout="icons"
                     controlId={FIELD_IDS.coverImageUrl}
                     error={fieldError("coverImageUrl")}
-                    hint={fieldWarning("coverImageUrl")}
+                    hint={warnHint(fieldWarning("coverImageUrl")) || t("admin.menuCoverHint", "Shown behind the welcome area at the top of your menu.")}
                   />
                 </div>
               </div>
@@ -1008,13 +1252,15 @@ function SettingsEditor({ restaurant, session, onSignOut, onNavigate }) {
                 onChange={(e) => setField("contactAddress", e.target.value)}
               />
               {/* Phase 117.0 — the review link keeps its hint, its id and its
-                  validation; it gains a restrained star and LTR isolation. */}
+                  validation. Phase 130.0a — it carries the app's existing,
+                  unmodified Google "G" (GoogleGlyph, Phase 117.1) so it is
+                  unmistakable at a glance; no rating, no count, no request. */}
               <ContactField
                 id={GOOGLE_REVIEW_FIELD_ID}
-                icon={Star}
+                icon={GoogleGlyph}
                 label={t("admin.googleReviewUrl", "Google Review Link")}
                 value={draft.googleReviewUrl}
-                placeholder="https://g.page/…"
+                placeholder="https://g.page/r/…/review"
                 inputMode="url"
                 spellCheck="false"
                 ltr
@@ -1028,8 +1274,8 @@ function SettingsEditor({ restaurant, session, onSignOut, onNavigate }) {
       </section>
 
       {/* ── Branding ─────────────────────────────────────────────────────── */}
-      <section {...panel("branding")}>
-        <p className="ad-settings__group-hint st-panel__hint">{t("admin.groupBrandingHint", "How your restaurant looks to guests.")}</p>
+      <section {...sectionProps("branding")}>
+        {sectionHead("branding", "admin.groupBrandingHint", "How your restaurant looks to guests.")}
           {/* Phase 107.0 §37–§39 — Branding and Theme were two cards in a
               paired row: a short identity strip stretched to match a card
               carrying appearance, two colours, two fonts, a preview and a
@@ -1203,8 +1449,8 @@ function SettingsEditor({ restaurant, session, onSignOut, onNavigate }) {
       </section>
 
       {/* ── Operations ───────────────────────────────────────────────────── */}
-      <section {...panel("operations")}>
-        <p className="ad-settings__group-hint st-panel__hint">{t("admin.groupOperationsHint", "When and how the restaurant takes orders.")}</p>
+      <section {...sectionProps("operations")}>
+        {sectionHead("operations", "admin.groupOperationsHint", "When and how the restaurant takes orders.")}
           <div className="ad-settings__row">
         <Card className="ad-settings__section">
           <h3 className="mm-section-title">{t("admin.workingHours", "Working Hours")}</h3>
@@ -1324,8 +1570,8 @@ function SettingsEditor({ restaurant, session, onSignOut, onNavigate }) {
       </section>
 
       {/* ── Customer Experience ──────────────────────────────────────────── */}
-      <section {...panel("experience")}>
-        <p className="ad-settings__group-hint st-panel__hint">{t("admin.groupExperienceHint", "What guests can choose when they order.")}</p>
+      <section {...sectionProps("experience")}>
+        {sectionHead("experience", "admin.groupExperienceHint", "What guests can choose when they order.")}
           <div className="ad-settings__row ad-settings__row--pair">
         <Card className="ad-settings__section">
           <h3 className="mm-section-title">{t("admin.languages", "Languages")}</h3>
@@ -1423,8 +1669,8 @@ function SettingsEditor({ restaurant, session, onSignOut, onNavigate }) {
       {/* ── Customer Assistance (Phase 123.0) ────────────────────────────────
           Immediate CRUD with its own label, deliberately outside the draft:
           Save and Discard never touch it. */}
-      <section {...panel("assistance")}>
-        <p className="ad-settings__group-hint st-panel__hint">{t("assist.groupHint", "What guests can ask you for, and what they can simply be told.")}</p>
+      <section {...sectionProps("assistance")}>
+        {sectionHead("assistance", "assist.groupHint", "What guests can ask you for, and what they can simply be told.")}
           <div className="ad-settings__row">
             <AssistanceServicesCard
               restaurantSlug={restaurant.slug}
@@ -1438,8 +1684,8 @@ function SettingsEditor({ restaurant, session, onSignOut, onNavigate }) {
       </section>
 
       {/* ── Alerts ───────────────────────────────────────────────────────── */}
-      <section {...panel("alerts")}>
-        <p className="ad-settings__group-hint st-panel__hint">{t("admin.groupAlertsHint", "Sounds that tell your team something needs attention.")}</p>
+      <section {...sectionProps("alerts")}>
+        {sectionHead("alerts", "admin.groupAlertsHint", "Sounds that tell your team something needs attention.")}
           <div className="ad-settings__row ad-settings__row--pair">
         {/* ── Kitchen Alerts (Phase 27) ────────────────────────────────────
             Writes to its own storage key, but commits through THIS page's

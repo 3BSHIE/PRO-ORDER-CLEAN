@@ -31,6 +31,7 @@ import { prefersReducedMotion } from "../../lib/motion.js";
 import CustomerFooter     from "./components/CustomerFooter.jsx";
 import RestaurantClosedNotice from "./components/RestaurantClosedNotice.jsx";
 import RestaurantInfo from "./components/RestaurantInfo.jsx";
+import MenuCover from "./components/MenuCover.jsx";
 import { useLanguage } from "../../i18n/useLanguage.js";
 import { formatItemCount, formatResultCount } from "../../i18n/counts.js";
 import { resolveCustomerAccess } from "../../lib/tableData.js";
@@ -210,6 +211,9 @@ function MenuShell({ restaurant, table, session, onBackToAccess, onViewCart, onV
      the guest's device clock (a tourist's phone on the wrong timezone must
      not see a different menu than the table next to them). */
   const { settings } = useSettingsData(restaurant.slug);
+  /* Phase 130.0a — true only while the saved cover photo is actually shown
+     behind the welcome area (see MenuCover). */
+  const [coverVisible, setCoverVisible] = useState(false);
 
   /* Phase 84 §2 — the strip's language control offers only what the
      restaurant enables, using the same shared resolver every other customer
@@ -916,7 +920,12 @@ function MenuShell({ restaurant, table, session, onBackToAccess, onViewCart, onV
             unrelated 550ms rise that outlasted and masked the transition.
             Nothing else about the header changes, and every other .anim-rise
             in this file is untouched (§19). */}
-        <header className="menu-header anim-identity-in">
+        <header className={`menu-header anim-identity-in${coverVisible ? " menu-header--cover" : ""}`}>
+          {/* Phase 130.0a — the restaurant's saved cover photo as this
+              welcome area's background: behind the content, no height of its
+              own, faded into the page before the search and categories, and
+              absent (header unchanged) whenever there is no usable photo. */}
+          <MenuCover key={restaurant.slug} value={settings.coverImageUrl} onVisibleChange={setCoverVisible} />
           {/* Phase 110.3 — the page had seven h2s and no h1, so assistive
               technology was handed six sibling sections with nothing above
               them to say which page they belonged to.
