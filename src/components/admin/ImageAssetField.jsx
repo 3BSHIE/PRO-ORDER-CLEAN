@@ -156,6 +156,12 @@ export default function ImageAssetField({
   const [showUrl, setShowUrl] = useState(false);
 
   const src = useImageAssetSrc(value);
+  /* A failed load belongs to the source that failed. When the source changes
+     from outside the field — the parent's Discard restoring the saved image
+     after a draft URL that would not load, or a different record — the new
+     source gets a fresh attempt instead of the stale placeholder. Typing,
+     upload and remove already reset it themselves. */
+  useEffect(() => { setImgErr(false); }, [src]);
   const showPreview = isSafeImageSrc(src) && !imgErr;
 
   async function handleFile(event) {
