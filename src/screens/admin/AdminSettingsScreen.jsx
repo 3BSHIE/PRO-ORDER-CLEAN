@@ -1,14 +1,14 @@
 import { useState, useEffect, useLayoutEffect, useRef, useCallback } from "react";
 import {
   Settings as SettingsIcon, Save, Undo2, Store, Palette, Clock3, Smile, HandHelping, Bell,
-  Phone, Mail, MapPin,
+  Phone, Mail, MapPin, Eye, RotateCcw,
 } from "lucide-react";
 import Card    from "../../components/ui/Card.jsx";
 import Button  from "../../components/ui/Button.jsx";
 import Input   from "../../components/ui/Input.jsx";
 import Modal   from "../../components/ui/Modal.jsx";
 import Toast   from "../../components/ui/Toast.jsx";
-import Logo    from "../../components/brand/Logo.jsx";
+import BrandMarkStatic from "../../components/brand/BrandMarkStatic.jsx";
 import GoogleGlyph from "../../components/brand/GoogleGlyph.jsx";
 import AdminLayout from "./AdminLayout.jsx";
 import KitchenAlertsCard from "./KitchenAlertsCard.jsx";
@@ -43,7 +43,7 @@ import {
 } from "../../lib/settingsSave.js";
 import { deleteImageAsset, IMAGE_ERROR } from "../../lib/imageAssets.js";
 import { applyAppearance } from "../../lib/appearance.js";
-import { resolveAppearance, APPEARANCE_DARK, APPEARANCE_LIGHT } from "../../lib/theme.js";
+import { resolveAppearance } from "../../lib/theme.js";
 import { useLanguage } from "../../i18n/useLanguage.js";
 import { prefersReducedMotion } from "../../lib/motion.js";
 import { resolveEnabledLanguages, coerceDefaultLanguage } from "../../i18n/language.js";
@@ -55,13 +55,20 @@ import ImageAssetField from "../../components/admin/ImageAssetField.jsx";
 import { ensureFontsLoaded } from "../../lib/fontLoader.js";
 import { RECEIPT_LANGUAGES, resolveReceiptLanguage } from "../../lib/receiptModel.js";
 import {
-  buildCustomerThemeVars,
   defaultThemeFields,
   isDefaultTheme,
   HEADING_FONTS,
   BODY_FONTS,
-  allFontFamilies,
+  fontFamiliesForSettings,
+  deriveBrandMarkColor,
 } from "../../lib/theme.js";
+import { restaurantDisplayName } from "../../lib/restaurantName.js";
+import ColorPickerField from "./settings/ColorPickerField.jsx";
+import FontPickerField from "./settings/FontPickerField.jsx";
+import AppearanceSwitch from "./settings/AppearanceSwitch.jsx";
+import PreviewFrame from "./settings/PreviewFrame.jsx";
+import GuestMenuPreview from "./settings/GuestMenuPreview.jsx";
+import MenuPreviewWorkspace from "./settings/MenuPreviewWorkspace.jsx";
 
 /* ═══════════════════════════════════════════════════════════════════════════
    AdminSettingsScreen — Phase 23
@@ -161,48 +168,6 @@ const hexFieldId = (field) => `st-hex-${field}`;
    blocked it, exactly as the colour and sound gates already do. */
 const GOOGLE_REVIEW_FIELD_ID = "st-google-review-url";
 const LANGUAGES_FIELD_ID = "st-default-language";
-
-/* One colour control: a real picker, a free-text HEX field, and its own error
-   line. Declared here rather than inline so the two colours cannot drift
-   apart (§17), and each instance keeps its own draft (§18).
-
-   §5/§46 — the swatch is a live <input type="color">, not a preview box: it
-   still opens the platform picker. Its `value` is the PREVIEW colour, so it
-   tracks partial typing (§8), while the text input shows the raw draft. */
-function ColorField({ field, label, pickerLabel, text, swatch, error, onText, onPick }) {
-  const id = hexFieldId(field);
-  const errorId = `${id}-error`;
-  return (
-    <div className="field mm-field">
-      <span className="field__label">{label}</span>
-      <div className="th-color">
-        <input
-          type="color"
-          className="th-color__swatch"
-          /* §11 — with no previewable text the picker falls back to a neutral
-             mid grey rather than an invalid value, which a colour input would
-             silently reject and replace with #000000. */
-          value={swatch || "#888888"}
-          aria-label={pickerLabel}
-          onChange={(e) => onPick(e.target.value)}
-        />
-        <input
-          id={id}
-          type="text"
-          className={`input th-color__hex ${error ? "input--error" : ""}`}
-          value={text}
-          spellCheck="false"
-          autoComplete="off"
-          aria-label={`${label} HEX`}
-          aria-invalid={error ? "true" : undefined}
-          aria-describedby={error ? errorId : undefined}
-          onChange={(e) => onText(e.target.value)}
-        />
-      </div>
-      {error && <p className="th-color__error" id={errorId}>{error}</p>}
-    </div>
-  );
-}
 
 /* Phase 112.2 — one localized message per refusal reason, so an owner whose
    file was rejected is told which rule it broke. */
@@ -385,7 +350,7 @@ export default function AdminSettingsScreen({ restaurant, session, onSignOut, on
 
 function SettingsEditor({ restaurant, session, onSignOut, onNavigate }) {
   const slug = restaurant.slug;
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
 
   /* ── Phase 130.0 — one source of draft truth, above every section ──────
      `committed` is what this session loaded (or last VERIFIABLY saved) from
@@ -450,6 +415,20 @@ function SettingsEditor({ restaurant, session, onSignOut, onNavigate }) {
     setHexDraft((prev) => ({ ...prev, [field]: next }));
     setField(field, next);
   }
+
+  /* ── Phase 130.1 — RGB/HSL entry that does not parse yet ──────────────
+     The picker's numeric fields can hold "12, , 300" on the way to a real
+     colour. Like half-typed HEX, that is the owner's text, so it is kept
+     here (it survives closing the picker), marks Branding unsaved, and
+     blocks Save; the draft keeps the last valid colour meanwhile. */
+  const [colorEntry, setColorEntry] = useState({ primaryColor: null, accentColor: null });
+  const setEntry = (field, entry) => setColorEntry((prev) => (prev[field] === entry ? prev : { ...prev, [field]: entry }));
+  /* Which colour picker is open (null | field), and a token that asks it to
+     focus its invalid entry — set by a blocked Save. */
+  const [pickerOpen, setPickerOpen] = useState(null);
+  const [pickerFocusToken, setPickerFocusToken] = useState(0);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const previewButtonRef = useRef(null);
   const hexText = (field) =>
     hexDraft[field] !== null && hexDraft[field] !== undefined ? hexDraft[field] : draft[field];
 
@@ -469,9 +448,11 @@ function SettingsEditor({ restaurant, session, onSignOut, onNavigate }) {
     return () => { mountedRef.current = false; };
   }, []);
 
-  /* Phase 116.0 §10 — Settings legitimately wants every face loaded, to
-     judge a font before choosing it. Runs once per mount. */
-  useEffect(() => { ensureFontsLoaded(allFontFamilies()); }, []);
+  /* Phase 130.1 — only the pairing being edited, at its full weights. The
+     font pickers request the faces of the rows the owner actually scrolls
+     to, one sample weight at a time; nothing loads the whole catalogue. */
+  const pairingFamilies = fontFamiliesForSettings(draft);
+  useEffect(() => { ensureFontsLoaded(pairingFamilies); }, [pairingFamilies.join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* ── What would Save write? ─────────────────────────────────────────────
      Derived, never stored, from the drafts against the session baseline.
@@ -482,7 +463,8 @@ function SettingsEditor({ restaurant, session, onSignOut, onNavigate }) {
   const staffChanges = alertPatch(staffAlertDraft, committed.staffCall, STAFF_ALERT_FIELDS);
   /* A half-typed, unparseable colour is unsaved work too: it is not in the
      patch (it cannot be), but leaving would lose it. */
-  const hexPending = hexErrors.primaryColor || hexErrors.accentColor;
+  const entryPending = Boolean(colorEntry.primaryColor || colorEntry.accentColor);
+  const hexPending = hexErrors.primaryColor || hexErrors.accentColor || entryPending;
   const isDirty =
     Object.keys(settingsChanges).length > 0 ||
     Object.keys(kitchenChanges).length > 0 ||
@@ -501,7 +483,12 @@ function SettingsEditor({ restaurant, session, onSignOut, onNavigate }) {
   );
 
   const validation = validateSettingsDraft(finalized, committed.settings, {
-    hexText: hexDraft,
+    /* An unparsed RGB/HSL entry blocks Save through the same invalid_hex
+       rule as unparsed HEX text — one model, one message, one focus. */
+    hexText: {
+      primaryColor: colorEntry.primaryColor ? "\u0000" : hexDraft.primaryColor,
+      accentColor: colorEntry.accentColor ? "\u0000" : hexDraft.accentColor,
+    },
     alerts: { kitchen: alertDraft, staffCall: staffAlertDraft },
     lastSoundPurpose,
   });
@@ -823,11 +810,17 @@ function SettingsEditor({ restaurant, session, onSignOut, onNavigate }) {
     if (!pendingFocus) return;
     const el = document.getElementById(pendingFocus.id);
     if (el && el.getClientRects().length > 0) revealField(el, pendingFocus.section);
+    /* Phase 130.1 — an invalid RGB/HSL entry lives inside the colour picker:
+       reveal its swatch first (above), then open the picker on that entry. */
+    if (pendingFocus.openPicker) {
+      setPickerOpen(pendingFocus.openPicker);
+      setPickerFocusToken(Date.now());
+    }
     setPendingFocus(null);
   }, [pendingFocus]);
 
-  function focusField(section, id) {
-    setPendingFocus({ id, section, at: Date.now() });
+  function focusField(section, id, openPicker = null) {
+    setPendingFocus({ id, section, at: Date.now(), openPicker });
   }
 
   /* Keep the current destination in view inside the navigation strip when
@@ -867,6 +860,8 @@ function SettingsEditor({ restaurant, session, onSignOut, onNavigate }) {
     setAlertDraft(fresh.kitchen);
     setStaffAlertDraft(fresh.staffCall);
     setHexDraft({ primaryColor: null, accentColor: null });
+    setColorEntry({ primaryColor: null, accentColor: null });
+    setPickerOpen(null);
     setLastSoundPurpose(null);
     setError(null);
     setSaveOutcome(null);
@@ -952,7 +947,11 @@ function SettingsEditor({ restaurant, session, onSignOut, onNavigate }) {
       const banner = BANNER_COPY[blocking.code] || BANNER_COPY.invalid_phone;
       setError(t(banner[0], banner[1]));
       setSaveOutcome(null);
-      focusField(blocking.section, blocking.focusId);
+      if (blocking.code === "invalid_hex" && colorEntry[blocking.field] && !hexErrors[blocking.field]) {
+        focusField(blocking.section, `st-swatch-${blocking.field}`, blocking.field);
+      } else {
+        focusField(blocking.section, blocking.focusId);
+      }
       return;
     }
     if (!isDirty) return;
@@ -1000,6 +999,7 @@ function SettingsEditor({ restaurant, session, onSignOut, onNavigate }) {
     if (committedNow("settings") && out.persisted.settings) {
       setDraft(out.persisted.settings);
       setHexDraft({ primaryColor: null, accentColor: null });
+      setColorEntry({ primaryColor: null, accentColor: null });
     }
     if (committedNow("kitchen") && out.persisted.kitchen) setAlertDraft(out.persisted.kitchen);
     if (committedNow("staffCall") && out.persisted.staffCall) setStaffAlertDraft(out.persisted.staffCall);
@@ -1049,13 +1049,23 @@ function SettingsEditor({ restaurant, session, onSignOut, onNavigate }) {
   function handleResetTheme() {
     setDraft((prev) => ({ ...prev, ...defaultThemeFields() }));
     setHexDraft({ primaryColor: null, accentColor: null });
+    /* Phase 130.1 — unparsed RGB/HSL entry goes with it, so Reset is the
+       way out of an invalid colour too. Appearance is not a theme field and
+       is left exactly as it is. */
+    setColorEntry({ primaryColor: null, accentColor: null });
+    setPickerOpen(null);
     setError(null);
   }
 
-  /* Phase 112.2c — an empty name previews as empty: no fallback. */
-  const previewName = draft.name.trim();
-  const themePreviewVars = buildCustomerThemeVars(draft);
+  /* The guest menu preview shows what guests would see: the finalized draft
+     (valid typed HEX normalised), and the same name rule the menu uses. */
+  const guestName = restaurantDisplayName(finalized, restaurant.name);
   const themeIsDefault = isDefaultTheme(draft);
+  /* Reset also clears unparsed colour input, so it is offered whenever there
+     is any — even when the stored values already match the defaults. */
+  const resetDisabled = themeIsDefault && !hexPending;
+  const fontOptions = (registry) => Object.entries(registry).map(([key, font]) => ({ key, ...font }));
+  const arabicSample = t("admin.themePreviewTextAr", "طعام طازج يُحضّر خصيصًا لك");
 
   const statusText = isSaving
     ? t("common.saving", "Saving…")
@@ -1121,9 +1131,23 @@ function SettingsEditor({ restaurant, session, onSignOut, onNavigate }) {
         style={{ top: `${stick.top - stick.collapse}px` }}
       >
         <header className="ad-header anim-rise st-head">
-          <div className="st-head__text">
-            <h1 className="ad-header__title st-head__title">{t("admin.restaurantSettings", "Restaurant Settings")}</h1>
-            <p className="ad-header__subtitle st-head__sub">{t("admin.settingsSubtitle", "Customize your restaurant's identity, business details, and customer options.")}</p>
+          <div className="st-head__row">
+            <div className="st-head__text">
+              <h1 className="ad-header__title st-head__title">{t("admin.restaurantSettings", "Restaurant Settings")}</h1>
+              <p className="ad-header__subtitle st-head__sub">{t("admin.settingsSubtitle", "Customize your restaurant's identity, business details, and customer options.")}</p>
+            </div>
+            {/* Phase 130.1 — the title row's reserved trailing space. Opens a
+                read-only guest menu preview of the current draft. */}
+            <button
+              ref={previewButtonRef}
+              type="button"
+              className="btn btn--outline btn--sm st-head__preview"
+              aria-haspopup="dialog"
+              onClick={() => setPreviewOpen(true)}
+            >
+              <Eye size={15} strokeWidth={2.1} aria-hidden="true" />
+              <span>{t("admin.previewMenu", "Preview Menu")}</span>
+            </button>
           </div>
           <nav ref={navRef} className="st-nav" aria-label={t("admin.settingsSectionsLabel", "Settings sections")}>
             <ul className="st-nav__strip" ref={stripRef}>
@@ -1310,163 +1334,120 @@ function SettingsEditor({ restaurant, session, onSignOut, onNavigate }) {
               §39 — the group heading says "Branding & Theme" and the card
               carries no heading of its own, so the page no longer prints
               "Branding" directly above "Branding". */}
+          {/* Phase 130.1 — one compact console: the controls beside a bounded,
+              non-scrolling live preview of the guest menu, stacking naturally
+              when the column is narrow. Everything edits the ONE draft; Save
+              is still the only thing that applies it. */}
           <div className="ad-settings__row">
-        <Card className="ad-settings__section">
-          {/* Live preview — PRO·ORDER always appears together with the
-              restaurant's own branding, never replaced by it. */}
-          <div className="ad-brand-preview" data-preview-appearance={draftAppearance} style={{ "--preview-primary": draft.primaryColor, "--preview-accent": draft.accentColor }}>
-            <Logo variant="icon" size="sm" />
-            <div className="ad-brand-preview__divider" />
-            <div className="ad-brand-preview__restaurant">
-              {/* Phase 112.2 — through the shared component, so an uploaded
-                  logo previews here the way it will appear to guests. */}
-              <RestaurantLogo src={draft.logoUrl} className="ad-brand-preview__logo" />
-              {previewName && <span className="ad-brand-preview__name">{previewName}</span>}
-            </div>
-          </div>
-          <p className="ad-settings__hint">
-            {t("admin.brandLockupHint", "PRO·ORDER always appears alongside your restaurant's identity.")}
-          </p>
+        <Card className="ad-settings__section stb">
+          <div className="stb__grid">
+            <div className="stb__controls">
+              {/* PRO·ORDER always appears together with the restaurant's own
+                  identity. The mark is the guest mark itself (the original
+                  artwork as a mask), filled with the draft's derived
+                  --brand-mark exactly as the menu fills it; the restaurant's
+                  logo is never recoloured. */}
+              <div className="stb__lockup" style={{ "--brand-mark": deriveBrandMarkColor(finalized.primaryColor) }}>
+                <span className="stb__mark"><BrandMarkStatic size={26} /></span>
+                <span className="stb__lockup-rule" aria-hidden="true" />
+                <RestaurantLogo src={draft.logoUrl} className="stb__logo" />
+                {guestName && <span className="stb__name">{guestName}</span>}
+              </div>
 
-          {/* §38 — one hairline between identity and the controls that style
-              it. A divider, not a second card. */}
-          <div className="st-divider" role="presentation" />
-
-          <p className="ad-settings__hint" style={{ margin: "0 0 4px" }}>
-            {t("admin.themeHint", "Applies to your customer menu and ordering screens only.")}
-          </p>
-
-          {/* Phase 94 §52 — a swatch AND a HEX field for each colour.
-              The picker alone could never produce an invalid value, which is
-              also why it could never be typed, pasted from a brand guide, or
-              read aloud. The HEX input makes the value first-class — and
-              introduces the invalid case §59 asks us to catch. */}
-          {/* Phase 94.1 §20/§21 — a real radio group, not a switch: two named
-              choices a screen reader can announce as "Appearance, Dark
-              selected" (§77). Nothing here consults the clock, the device or
-              prefers-color-scheme — the restaurant's saved choice is the only
-              input. */}
-          <fieldset className="field mm-field ap-fieldset">
-            <legend className="field__label">{t("admin.appearance", "Appearance")}</legend>
-            <div className="ap-choice">
-              {[
-                { value: APPEARANCE_DARK, label: t("admin.appearanceDark", "Dark") },
-                { value: APPEARANCE_LIGHT, label: t("admin.appearanceLight", "Light") },
-              ].map((opt) => (
-                <div className="ap-choice__option" key={opt.value}>
-                  <input
-                    className="ap-choice__input"
-                    type="radio"
-                    name="appearance"
-                    id={`st-appearance-${opt.value}`}
-                    value={opt.value}
-                    checked={draftAppearance === opt.value}
-                    onChange={() => setField("appearance", opt.value)}
+              <div className="stb__block">
+                <div className="stb__block-head">
+                  <span className="field__label" id="st-appearance-label">{t("admin.appearance", "Appearance")}</span>
+                  <AppearanceSwitch
+                    value={draftAppearance}
+                    labelledBy="st-appearance-label"
+                    onChange={(value) => setField("appearance", value)}
                   />
-                  <label className="ap-choice__label" htmlFor={`st-appearance-${opt.value}`}>
-                    <span className={`ap-choice__swatch ap-choice__swatch--${opt.value}`} aria-hidden="true" />
-                    {opt.label}
-                  </label>
                 </div>
-              ))}
+                <p className="stb__hint">{t("admin.appearanceHintShort", "Applies to guest and staff screens.")}</p>
+              </div>
+
+              <div className="stb__block">
+                <div className="stb__pair">
+                  {["primaryColor", "accentColor"].map((field) => (
+                    <ColorPickerField
+                      key={field}
+                      field={field}
+                      label={field === "primaryColor" ? t("admin.primaryColor", "Primary Color") : t("admin.secondaryColor", "Secondary Color")}
+                      color={draft[field]}
+                      hexText={hexText(field)}
+                      error={hexErrors[field] ? t("admin.invalidHex", "Enter a valid colour, e.g. #C8A96A.") : null}
+                      entry={colorEntry[field]}
+                      onHexText={(next) => { setEntry(field, null); setHexField(field, next); }}
+                      onPick={(next) => setPickerField(field, next)}
+                      onEntry={(entry) => setEntry(field, entry)}
+                      open={pickerOpen === field}
+                      onOpenChange={(next) => setPickerOpen(next ? field : null)}
+                      focusEntryToken={pickerOpen === field ? pickerFocusToken : 0}
+                      bounds={popoverBounds}
+                    />
+                  ))}
+                </div>
+                <p className="stb__hint">{t("admin.colorRolesHint", "Primary drives buttons and actions; Secondary colours supporting details.")}</p>
+              </div>
+
+              <div className="stb__block">
+                <div className="stb__pair stb__pair--fonts">
+                  <FontPickerField
+                    id="st-font-heading"
+                    role="heading"
+                    label={t("admin.headingFont", "Heading Font")}
+                    value={draft.headingFont}
+                    options={fontOptions(HEADING_FONTS)}
+                    arabicSample={arabicSample}
+                    onChange={(key) => setField("headingFont", key)}
+                    bounds={popoverBounds}
+                  />
+                  <FontPickerField
+                    id="st-font-body"
+                    role="body"
+                    label={t("admin.bodyFont", "Body Font")}
+                    value={draft.bodyFont}
+                    options={fontOptions(BODY_FONTS)}
+                    arabicSample={arabicSample}
+                    onChange={(key) => setField("bodyFont", key)}
+                    bounds={popoverBounds}
+                  />
+                </div>
+                <p className="stb__hint">{t("admin.fontsHint", "Fonts apply to the guest menu.")}</p>
+              </div>
+
+              {/* Beside what it resets: colours and fonts only, on the draft. */}
+              <div className="stb__reset">
+                <button type="button" className="btn btn--ghost btn--sm stb__reset-btn" onClick={handleResetTheme} disabled={resetDisabled}>
+                  <RotateCcw size={14} strokeWidth={2.2} aria-hidden="true" />
+                  <span>{t("admin.resetToDefault", "Reset to Default")}</span>
+                </button>
+                <span className="stb__hint">{t("admin.themeResetNoteShort", "Colours and fonts only. Save to apply.")}</span>
+              </div>
             </div>
-            <p className="ad-settings__hint">
-              {t("admin.appearanceHint", "Applies to your guest and staff screens. It does not follow the time of day.")}
-            </p>
-          </fieldset>
 
-          <div className="th-row">
-            <ColorField
-              field="primaryColor"
-              label={t("admin.primaryColor", "Primary Color")}
-              pickerLabel={t("admin.choosePrimaryColor", "Choose Primary Color")}
-              text={hexText("primaryColor")}
-              swatch={previewHex(hexText("primaryColor"))}
-              error={hexErrors.primaryColor ? t("admin.invalidHex", "Enter a valid colour, e.g. #C8A96A.") : null}
-              onText={(next) => setHexField("primaryColor", next)}
-              onPick={(next) => setPickerField("primaryColor", next)}
-            />
-            <ColorField
-              field="accentColor"
-              label={t("admin.secondaryColor", "Secondary Color")}
-              pickerLabel={t("admin.chooseSecondaryColor", "Choose Secondary Color")}
-              text={hexText("accentColor")}
-              swatch={previewHex(hexText("accentColor"))}
-              error={hexErrors.accentColor ? t("admin.invalidHex", "Enter a valid colour, e.g. #C8A96A.") : null}
-              onText={(next) => setHexField("accentColor", next)}
-              onPick={(next) => setPickerField("accentColor", next)}
-            />
-          </div>
-
-          <div className="th-row" style={{ marginTop: 12 }}>
-            <label className="field mm-field">
-              <span className="field__label">{t("admin.headingFont", "Heading Font")}</span>
-              <select
-                className="mm-select mm-select--full"
-                value={draft.headingFont}
-                onChange={(e) => setField("headingFont", e.target.value)}
-              >
-                {Object.entries(HEADING_FONTS).map(([key, font]) => (
-                  <option key={key} value={key}>{t(font.labelKey, key)}</option>
-                ))}
-              </select>
-            </label>
-            <label className="field mm-field">
-              <span className="field__label">{t("admin.bodyFont", "Body Font")}</span>
-              <select
-                className="mm-select mm-select--full"
-                value={draft.bodyFont}
-                onChange={(e) => setField("bodyFont", e.target.value)}
-              >
-                {Object.entries(BODY_FONTS).map(([key, font]) => (
-                  <option key={key} value={key}>{t(font.labelKey, key)}</option>
-                ))}
-              </select>
-            </label>
-          </div>
-
-          {/* Compact preview of the DRAFT values, produced by the same
-              buildCustomerThemeVars() the customer screens run through. */}
-          <span className="field__label" style={{ display: "block", margin: "14px 0 8px" }}>
-            {t("admin.preview", "Preview")}
-          </span>
-          <div className="th-preview" style={themePreviewVars}>
-            {/* A type specimen, not an identity: with no name it falls back to
-                the neutral word "Preview" so the heading font and colour can
-                still be judged. Never a fabricated restaurant name. */}
-            <h4 className="th-preview__heading">{previewName || t("admin.preview", "Preview")}</h4>
-            <p className="th-preview__body">
-              {t("admin.themePreviewText", "Your guests see this typography and accent while ordering.")}
-            </p>
-            {/* ── Phase 116.0 §3/§6 — the other half of the decision ───────
-                Every stack pairs a Latin face with an Arabic one, and until
-                now the preview showed only the Latin half: an Admin could
-                choose a font without ever seeing what their Arabic menu
-                would look like in it. This line renders the SAME draft
-                stack with dir="rtl", so the pairing is judged, not assumed.
-
-                Shown in both interface languages on purpose. The menu is
-                bilingual whichever language the Admin happens to be
-                configuring in, so the Arabic specimen is never irrelevant. */}
-            <p className="th-preview__body th-preview__body--ar" dir="rtl" lang="ar">
-              {t("admin.themePreviewTextAr", "طعام طازج يُحضّر خصيصًا لك")}
-            </p>
-            <div className="th-preview__row">
-              <span className="th-preview__swatch" />
-              <span className="th-preview__btn">{t("customer.addToCart", "Add to cart")}</span>
-              <span className="th-preview__chip">{t("customer.popular", "Popular")}</span>
+            <div className="stb__preview">
+              <span className="field__label stb__preview-label">{t("admin.livePreview", "Live preview")}</span>
+              <div className="stb__phone">
+                <PreviewFrame
+                  className="stb__frame"
+                  title={t("admin.previewFrameTitle", "Guest menu preview")}
+                  appearance={draftAppearance}
+                  language={resolveEnabledLanguages(finalized.languagesEnabled).includes(language) ? language : (resolveEnabledLanguages(finalized.languagesEnabled)[0] || "en")}
+                  fontFamilies={pairingFamilies}
+                  scrolling={false}
+                  inert
+                >
+                  <GuestMenuPreview
+                    settings={finalized}
+                    restaurantSlug={slug}
+                    restaurantName={guestName}
+                    language={resolveEnabledLanguages(finalized.languagesEnabled).includes(language) ? language : (resolveEnabledLanguages(finalized.languagesEnabled)[0] || "en")}
+                    density="inline"
+                  />
+                </PreviewFrame>
+              </div>
             </div>
-          </div>
-
-          {/* §46 — quiet secondary, unchanged behaviour: it edits the theme
-              fields on the DRAFT only, and Save is still what applies it. */}
-          <div className="th-actions">
-            <Button variant="outline" size="sm" onClick={handleResetTheme} disabled={themeIsDefault}>
-              {t("admin.resetToDefault", "Reset to Default")}
-            </Button>
-            <p className="th-note">
-              {t("admin.themeResetNote", "Restores theme colors and fonts only. Save to apply.")}
-            </p>
           </div>
         </Card>
           </div>
@@ -1794,6 +1775,19 @@ function SettingsEditor({ restaurant, session, onSignOut, onNavigate }) {
       )}
 
       <Toast visible={toastVisible} message={toastMessage} onDone={() => setToastVisible(false)} />
+      {/* Phase 130.1 — mounted only while open. */}
+      {previewOpen && (
+        <MenuPreviewWorkspace
+          open
+          onClose={() => {
+            setPreviewOpen(false);
+            requestAnimationFrame(() => previewButtonRef.current?.focus({ preventScroll: true }));
+          }}
+          settings={finalized}
+          restaurantSlug={slug}
+          restaurantName={guestName}
+        />
+      )}
     </AdminLayout>
   );
 }

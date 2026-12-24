@@ -82,18 +82,24 @@ export const HEADING_FONTS = {
     labelKey: "admin.fontPlayfair",
     stack: `'Playfair Display',${AR_SERIF}`,
     families: ["Playfair Display", "Noto Naskh Arabic"],
+    category: "serif",
+    arabic: "Noto Naskh Arabic",
   },
   /* High-contrast modern display serif. */
   dmSerif: {
     labelKey: "admin.fontDmSerif",
     stack: `'DM Serif Display',${AR_SERIF}`,
     families: ["DM Serif Display", "Noto Naskh Arabic"],
+    category: "serif",
+    arabic: "Noto Naskh Arabic",
   },
   /* Classic, and free: whatever serif the device already has. */
   georgia: {
     labelKey: "admin.fontGeorgia",
     stack: AR_SERIF,
     families: ["Noto Naskh Arabic"],
+    category: "serif",
+    arabic: "Noto Naskh Arabic",
   },
   /* Phase 116.0 — a softer, rounder serif than Playfair, designed for
      screen reading rather than for a masthead. The "warm bistro" voice the
@@ -102,6 +108,8 @@ export const HEADING_FONTS = {
     labelKey: "admin.fontLora",
     stack: `'Lora',${AR_SERIF}`,
     families: ["Lora", "Noto Naskh Arabic"],
+    category: "serif",
+    arabic: "Noto Naskh Arabic",
   },
   /* Phase 116.0 — the first NON-serif heading. All three originals were
      serifs, so a restaurant wanting a modern, minimal identity could not
@@ -110,6 +118,131 @@ export const HEADING_FONTS = {
     labelKey: "admin.fontOutfit",
     stack: `'Outfit',${AR_GEOMETRIC}`,
     families: ["Outfit", "Cairo"],
+    category: "sans",
+    arabic: "Cairo",
+  },
+  /* ── Phase 130.1 — the extended catalogue ─────────────────────────────
+     Each family verified on Google Fonts (OFL); weights in fontCatalog.js.
+     Every Latin face names a real Arabic companion that is requested with
+     it, so the guest's Arabic menu changes voice with the Latin one. */
+  cormorant: {
+    labelKey: "admin.fontCormorant",
+    stack: `'Cormorant Garamond',"Amiri","Segoe UI",Tahoma,Georgia,serif`,
+    families: ["Cormorant Garamond", "Amiri"],
+    category: "serif",
+    arabic: "Amiri",
+  },
+  libreBaskerville: {
+    labelKey: "admin.fontLibreBaskerville",
+    stack: `'Libre Baskerville',"Amiri","Segoe UI",Tahoma,Georgia,serif`,
+    families: ["Libre Baskerville", "Amiri"],
+    category: "serif",
+    arabic: "Amiri",
+  },
+  ebGaramond: {
+    labelKey: "admin.fontEbGaramond",
+    stack: `'EB Garamond',"Amiri","Segoe UI",Tahoma,Georgia,serif`,
+    families: ["EB Garamond", "Amiri"],
+    category: "serif",
+    arabic: "Amiri",
+  },
+  merriweather: {
+    labelKey: "admin.fontMerriweather",
+    stack: `'Merriweather',"Noto Naskh Arabic","Segoe UI",Tahoma,Georgia,serif`,
+    families: ["Merriweather", "Noto Naskh Arabic"],
+    category: "serif",
+    arabic: "Noto Naskh Arabic",
+  },
+  fraunces: {
+    labelKey: "admin.fontFraunces",
+    stack: `'Fraunces',"Markazi Text","Segoe UI",Tahoma,Georgia,serif`,
+    families: ["Fraunces", "Markazi Text"],
+    category: "serif",
+    arabic: "Markazi Text",
+  },
+  bodoniModa: {
+    labelKey: "admin.fontBodoniModa",
+    stack: `'Bodoni Moda',"Markazi Text","Segoe UI",Tahoma,Georgia,serif`,
+    families: ["Bodoni Moda", "Markazi Text"],
+    category: "serif",
+    arabic: "Markazi Text",
+  },
+  prata: {
+    labelKey: "admin.fontPrata",
+    stack: `'Prata',"El Messiri","Segoe UI",Tahoma,Georgia,serif`,
+    families: ["Prata", "El Messiri"],
+    category: "serif",
+    arabic: "El Messiri",
+  },
+  yesevaOne: {
+    labelKey: "admin.fontYesevaOne",
+    stack: `'Yeseva One',"El Messiri","Segoe UI",Tahoma,Georgia,serif`,
+    families: ["Yeseva One", "El Messiri"],
+    category: "display",
+    arabic: "El Messiri",
+  },
+  abrilFatface: {
+    labelKey: "admin.fontAbrilFatface",
+    stack: `'Abril Fatface',"Lalezar","Segoe UI",Tahoma,Georgia,serif`,
+    families: ["Abril Fatface", "Lalezar"],
+    category: "display",
+    arabic: "Lalezar",
+  },
+  marcellus: {
+    labelKey: "admin.fontMarcellus",
+    stack: `'Marcellus',"Aref Ruqaa","Segoe UI",Tahoma,Georgia,serif`,
+    families: ["Marcellus", "Aref Ruqaa"],
+    category: "display",
+    arabic: "Aref Ruqaa",
+  },
+  cinzel: {
+    labelKey: "admin.fontCinzel",
+    stack: `'Cinzel',"Reem Kufi","Segoe UI",Tahoma,Georgia,serif`,
+    families: ["Cinzel", "Reem Kufi"],
+    category: "display",
+    arabic: "Reem Kufi",
+  },
+  bebasNeue: {
+    labelKey: "admin.fontBebasNeue",
+    stack: `'Bebas Neue',"Changa","Segoe UI",Tahoma,Georgia,serif`,
+    families: ["Bebas Neue", "Changa"],
+    category: "display",
+    arabic: "Changa",
+  },
+  oswald: {
+    labelKey: "admin.fontOswald",
+    stack: `'Oswald',"Reem Kufi","Segoe UI",Tahoma,Arial,sans-serif`,
+    families: ["Oswald", "Reem Kufi"],
+    category: "sans",
+    arabic: "Reem Kufi",
+  },
+  montserrat: {
+    labelKey: "admin.fontMontserrat",
+    stack: `'Montserrat',"Cairo","Segoe UI",Tahoma,Arial,sans-serif`,
+    families: ["Montserrat", "Cairo"],
+    category: "sans",
+    arabic: "Cairo",
+  },
+  poppins: {
+    labelKey: "admin.fontPoppins",
+    stack: `'Poppins',"Tajawal","Segoe UI",Tahoma,Arial,sans-serif`,
+    families: ["Poppins", "Tajawal"],
+    category: "sans",
+    arabic: "Tajawal",
+  },
+  raleway: {
+    labelKey: "admin.fontRaleway",
+    stack: `'Raleway',"Alexandria","Segoe UI",Tahoma,Arial,sans-serif`,
+    families: ["Raleway", "Alexandria"],
+    category: "sans",
+    arabic: "Alexandria",
+  },
+  josefinSans: {
+    labelKey: "admin.fontJosefinSans",
+    stack: `'Josefin Sans',"Noto Kufi Arabic","Segoe UI",Tahoma,Arial,sans-serif`,
+    families: ["Josefin Sans", "Noto Kufi Arabic"],
+    category: "sans",
+    arabic: "Noto Kufi Arabic",
   },
 };
 
@@ -120,18 +253,24 @@ export const BODY_FONTS = {
     labelKey: "admin.fontDmSans",
     stack: `'DM Sans',${AR_SANS}`,
     families: ["DM Sans", "Noto Sans Arabic"],
+    category: "sans",
+    arabic: "Noto Sans Arabic",
   },
   /* The UI workhorse: tight, even, excellent at small sizes. */
   inter: {
     labelKey: "admin.fontInter",
     stack: `'Inter',${AR_SANS}`,
     families: ["Inter", "Noto Sans Arabic"],
+    category: "sans",
+    arabic: "Noto Sans Arabic",
   },
   /* Whatever the device ships. Nothing to download, nothing to fail. */
   system: {
     labelKey: "admin.fontSystem",
     stack: `ui-sans-serif,system-ui,${AR_SANS}`,
     families: ["Noto Sans Arabic"],
+    category: "sans",
+    arabic: "Noto Sans Arabic",
   },
   /* Phase 116.0 — rounder and more open than DM Sans, with taller
      lowercase; reads as friendly without becoming informal. */
@@ -139,6 +278,8 @@ export const BODY_FONTS = {
     labelKey: "admin.fontManrope",
     stack: `'Manrope',${AR_GEOMETRIC}`,
     families: ["Manrope", "Cairo"],
+    category: "sans",
+    arabic: "Cairo",
   },
   /* Phase 116.0 — contemporary and slightly narrower, which buys room on a
      320px menu card where DM Sans and Inter both run long. */
@@ -146,6 +287,129 @@ export const BODY_FONTS = {
     labelKey: "admin.fontPlusJakarta",
     stack: `'Plus Jakarta Sans',${AR_SANS}`,
     families: ["Plus Jakarta Sans", "Noto Sans Arabic"],
+    category: "sans",
+    arabic: "Noto Sans Arabic",
+  },
+  /* ── Phase 130.1 — the extended catalogue (see HEADING_FONTS) ───────── */
+  lato: {
+    labelKey: "admin.fontLato",
+    stack: `'Lato',"Tajawal","Segoe UI",Tahoma,Arial,sans-serif`,
+    families: ["Lato", "Tajawal"],
+    category: "sans",
+    arabic: "Tajawal",
+  },
+  openSans: {
+    labelKey: "admin.fontOpenSans",
+    stack: `'Open Sans',"Noto Sans Arabic","Segoe UI",Tahoma,Arial,sans-serif`,
+    families: ["Open Sans", "Noto Sans Arabic"],
+    category: "sans",
+    arabic: "Noto Sans Arabic",
+  },
+  sourceSans: {
+    labelKey: "admin.fontSourceSans",
+    stack: `'Source Sans 3',"Noto Sans Arabic","Segoe UI",Tahoma,Arial,sans-serif`,
+    families: ["Source Sans 3", "Noto Sans Arabic"],
+    category: "sans",
+    arabic: "Noto Sans Arabic",
+  },
+  notoSans: {
+    labelKey: "admin.fontNotoSans",
+    stack: `'Noto Sans',"Noto Sans Arabic","Segoe UI",Tahoma,Arial,sans-serif`,
+    families: ["Noto Sans", "Noto Sans Arabic"],
+    category: "sans",
+    arabic: "Noto Sans Arabic",
+  },
+  publicSans: {
+    labelKey: "admin.fontPublicSans",
+    stack: `'Public Sans',"Noto Sans Arabic","Segoe UI",Tahoma,Arial,sans-serif`,
+    families: ["Public Sans", "Noto Sans Arabic"],
+    category: "sans",
+    arabic: "Noto Sans Arabic",
+  },
+  ibmPlexSans: {
+    labelKey: "admin.fontIbmPlexSans",
+    stack: `'IBM Plex Sans',"IBM Plex Sans Arabic","Segoe UI",Tahoma,Arial,sans-serif`,
+    families: ["IBM Plex Sans", "IBM Plex Sans Arabic"],
+    category: "sans",
+    arabic: "IBM Plex Sans Arabic",
+  },
+  libreFranklin: {
+    labelKey: "admin.fontLibreFranklin",
+    stack: `'Libre Franklin',"IBM Plex Sans Arabic","Segoe UI",Tahoma,Arial,sans-serif`,
+    families: ["Libre Franklin", "IBM Plex Sans Arabic"],
+    category: "sans",
+    arabic: "IBM Plex Sans Arabic",
+  },
+  workSans: {
+    labelKey: "admin.fontWorkSans",
+    stack: `'Work Sans',"Almarai","Segoe UI",Tahoma,Arial,sans-serif`,
+    families: ["Work Sans", "Almarai"],
+    category: "sans",
+    arabic: "Almarai",
+  },
+  karla: {
+    labelKey: "admin.fontKarla",
+    stack: `'Karla',"Noto Kufi Arabic","Segoe UI",Tahoma,Arial,sans-serif`,
+    families: ["Karla", "Noto Kufi Arabic"],
+    category: "sans",
+    arabic: "Noto Kufi Arabic",
+  },
+  mulish: {
+    labelKey: "admin.fontMulish",
+    stack: `'Mulish',"Tajawal","Segoe UI",Tahoma,Arial,sans-serif`,
+    families: ["Mulish", "Tajawal"],
+    category: "sans",
+    arabic: "Tajawal",
+  },
+  nunito: {
+    labelKey: "admin.fontNunito",
+    stack: `'Nunito',"Baloo Bhaijaan 2","Segoe UI",Tahoma,Arial,sans-serif`,
+    families: ["Nunito", "Baloo Bhaijaan 2"],
+    category: "sans",
+    arabic: "Baloo Bhaijaan 2",
+  },
+  lexend: {
+    labelKey: "admin.fontLexend",
+    stack: `'Lexend',"Readex Pro","Segoe UI",Tahoma,Arial,sans-serif`,
+    families: ["Lexend", "Readex Pro"],
+    category: "sans",
+    arabic: "Readex Pro",
+  },
+  figtree: {
+    labelKey: "admin.fontFigtree",
+    stack: `'Figtree',"Alexandria","Segoe UI",Tahoma,Arial,sans-serif`,
+    families: ["Figtree", "Alexandria"],
+    category: "sans",
+    arabic: "Alexandria",
+  },
+  sora: {
+    labelKey: "admin.fontSora",
+    stack: `'Sora',"Alexandria","Segoe UI",Tahoma,Arial,sans-serif`,
+    families: ["Sora", "Alexandria"],
+    category: "sans",
+    arabic: "Alexandria",
+  },
+  sourceSerif: {
+    labelKey: "admin.fontSourceSerif",
+    stack: `'Source Serif 4',"Noto Naskh Arabic","Segoe UI",Tahoma,Georgia,serif`,
+    families: ["Source Serif 4", "Noto Naskh Arabic"],
+    category: "serif",
+    arabic: "Noto Naskh Arabic",
+  },
+  literata: {
+    labelKey: "admin.fontLiterata",
+    stack: `'Literata',"Markazi Text","Segoe UI",Tahoma,Georgia,serif`,
+    families: ["Literata", "Markazi Text"],
+    category: "serif",
+    arabic: "Markazi Text",
+  },
+  /* Rubik ships its own Arabic, so it is its own companion. */
+  rubik: {
+    labelKey: "admin.fontRubik",
+    stack: `'Rubik',${AR_SANS}`,
+    families: ["Rubik"],
+    category: "sans",
+    arabic: "Rubik",
   },
 };
 
@@ -376,6 +640,82 @@ export function readableInkOn(color, surface, target = CONTRAST_TARGET) {
   return best;
 }
 
+/* ── Phase 130.1 — brand colour as TEXT on every surface it meets ────────
+   --gold-ink is the primary used as text: the restaurant name, the table
+   badge numerals, "Ask Zaatar", the active category. In the dark appearance
+   it was the raw primary, which is right for the shipped gold (7.9:1 or
+   better on every dark surface) and wrong for a deep brand colour — #8B2042
+   measured 2.0:1 on the page. The light appearance mixes the primary toward
+   ink in CSS, which a near-white primary is tuned for but which still leaves
+   some colours short on the darker paper surfaces.
+
+   So theme.js now measures the actual colour against the WORST surface it can
+   sit on in each appearance and emits a corrected ink only when the plain one
+   falls short: --gold-ink-dark / --gold-ink-light for text (4.5:1) and
+   --gold-ring-dark for focus rings and state rules (3:1). The saved colour is
+   never changed — fills, gradients and the mark keep it exactly — and a
+   colour that already reads emits nothing, so the default palette and every
+   passing palette render byte-identically to before. */
+export const DARK_SURFACES = ["#0a0a0b", "#131315", "#1b1b1e", "#242428"];
+export const LIGHT_SURFACES = ["#f2efe7", "#fbf9f3", "#ece8dd", "#e2ddd0"];
+/* The CSS light ink: color-mix(in srgb, primary 36%, #241a02). */
+export const LIGHT_INK_ANCHOR = "#241a02";
+export const LIGHT_INK_SHARE = 0.36;
+export const GRAPHIC_CONTRAST_TARGET = 3;
+
+/** The lowest contrast a colour reaches against a set of surfaces. */
+export function worstContrast(color, surfaces) {
+  const usable = surfaces.filter(isValidHexColor);
+  if (!isValidHexColor(color) || usable.length === 0) return 0;
+  return Math.min(...usable.map((bg) => contrastRatio(color, bg)));
+}
+
+/**
+ * The colour, moved only as far toward white (dark surfaces) or black (light
+ * surfaces) as it takes to reach `target` against EVERY surface given.
+ * Returns the colour unchanged when it already does.
+ */
+export function readableInkOnAll(color, surfaces, target = CONTRAST_TARGET) {
+  const usable = surfaces.filter(isValidHexColor);
+  if (!isValidHexColor(color) || usable.length === 0) return color;
+  if (worstContrast(color, usable) >= target) return color.toLowerCase();
+  const meanLum = usable.reduce((a, bg) => a + relativeLuminance(bg), 0) / usable.length;
+  const anchor = meanLum < 0.5 ? "#ffffff" : "#000000";
+  let lo = 0, hi = 1;
+  for (let i = 0; i < 24; i += 1) {
+    const mid = (lo + hi) / 2;
+    if (worstContrast(mixHex(color, anchor, mid), usable) >= target) hi = mid;
+    else lo = mid;
+  }
+  return mixHex(color, anchor, hi);
+}
+
+/**
+ * The ink tokens one primary needs. Pure, and exported for the harness.
+ * @param {string} primary
+ * @param {{darkSurfaces?:string[]}} [opts] themed dark surfaces, if any
+ * @returns {object} only the tokens that must be emitted
+ */
+export function buildInkVars(primary, { darkSurfaces = DARK_SURFACES } = {}) {
+  const out = {};
+  if (!isValidHexColor(primary)) return out;
+  const p = primary.trim().toLowerCase();
+  /* The soft tint pills (badge, Zaatar) paint 13% primary over the surface. */
+  const dark = [...darkSurfaces, ...darkSurfaces.map((bg) => mixHex(bg, p, 0.13))];
+  if (worstContrast(p, dark) < CONTRAST_TARGET) {
+    out["--gold-ink-dark"] = readableInkOnAll(p, dark, CONTRAST_TARGET);
+  }
+  if (worstContrast(p, darkSurfaces) < GRAPHIC_CONTRAST_TARGET) {
+    out["--gold-ring-dark"] = readableInkOnAll(p, darkSurfaces, GRAPHIC_CONTRAST_TARGET);
+  }
+  const light = [...LIGHT_SURFACES, ...LIGHT_SURFACES.map((bg) => mixHex(bg, p, 0.13))];
+  const cssInk = mixHex(p, LIGHT_INK_ANCHOR, 1 - LIGHT_INK_SHARE);
+  if (worstContrast(cssInk, light) < CONTRAST_TARGET) {
+    out["--gold-ink-light"] = readableInkOnAll(cssInk, light, CONTRAST_TARGET);
+  }
+  return out;
+}
+
 /* ── Customer brand-mark colour (Phase 83) ─────────────────────────────────
    The animated PRO·ORDER loading mark needs a colour of its own: the same
    family as the restaurant's accent, but deeper and richer than the CTA so the
@@ -580,11 +920,16 @@ export function deriveSecondaryColor(accentColor) {
   return mixHex(accent, anchorColor, (lo + hi) / 2);
 }
 
+/* Phase 130.1 — own keys only. `HEADING_FONTS[key]` used to accept any
+   name the object inherits ("toString", "constructor", "__proto__"), which a
+   hand-edited store could carry and which then resolved to a function and
+   reached CSS as a broken stack. */
+const hasOwnKey = (obj, key) => typeof key === "string" && Object.prototype.hasOwnProperty.call(obj, key);
 export function resolveHeadingFont(key) {
-  return HEADING_FONTS[key] ? key : DEFAULT_HEADING_FONT;
+  return hasOwnKey(HEADING_FONTS, key) ? key : DEFAULT_HEADING_FONT;
 }
 export function resolveBodyFont(key) {
-  return BODY_FONTS[key] ? key : DEFAULT_BODY_FONT;
+  return hasOwnKey(BODY_FONTS, key) ? key : DEFAULT_BODY_FONT;
 }
 
 /**
@@ -628,6 +973,22 @@ export function buildRestaurantThemeVars(settings) {
        restaurant at the default primary inherits the default mark colour from
        the stylesheet instead. */
     vars["--brand-mark"] = deriveBrandMarkColor(primary);
+  }
+
+  /* Phase 130.1 — corrected ink, measured against the surfaces this
+     restaurant actually renders (its tinted dark surfaces when Secondary is
+     set). Emitted for the default primary too when a tinted surface would
+     defeat it, though in practice the shipped gold never needs one. */
+  if (isValidHexColor(primary)) {
+    const accentForInk = settings.accentColor;
+    const tinted =
+      isValidHexColor(accentForInk) &&
+      accentForInk.toLowerCase() !== DEFAULT_ACCENT_COLOR &&
+      resolveAppearance(settings.appearance) === APPEARANCE_DARK;
+    const darkSurfaces = tinted
+      ? ["#0a0a0b", mixHex(accentForInk, "#101012", 0.84), mixHex(accentForInk, "#17171a", 0.86), mixHex(accentForInk, "#1f1f23", 0.88)]
+      : DARK_SURFACES;
+    Object.assign(vars, buildInkVars(primary, { darkSurfaces }));
   }
 
   /* ── Surface accent ────────────────────────────────────────────────────

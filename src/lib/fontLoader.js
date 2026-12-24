@@ -1,3 +1,5 @@
+import { familyWeights, isKnownFamily, planFontRequests, fontRequestUrl } from "./fontCatalog.js";
+
 /**
  * fontLoader — Phase 116.0. Webfonts fetched when a restaurant actually
  * needs them, instead of all of them for everybody.
@@ -30,7 +32,8 @@
  */
 
 /* Families already in global.css's @import. Asking for one of these is a
-   no-op: the stylesheet has them before this module ever runs. */
+   no-op: the stylesheet has them before this module ever runs. Playfair's
+   @import carries 500–700 only, which is every weight the app sets it in. */
 const PRELOADED = new Set([
   "Playfair Display",
   "DM Sans",
@@ -38,61 +41,100 @@ const PRELOADED = new Set([
   "Inter",
 ]);
 
-/* Weights to request per family. The app uses 400–700 for text and 500–700
-   for display, and asking for a narrower range than the CSS uses is how a
-   heading ends up synthetically emboldened by the browser. */
-const WEIGHTS = "wght@400;500;600;700";
+/* ── Phase 130.1 — per family, per weight, per document ──────────────────
+   The weights now come from fontCatalog.js, one list per family, because the
+   css2 API refuses a whole request when any family in it is asked for a
+   weight it does not have. Requests are deduplicated per DOCUMENT (the guest
+   menu preview renders inside its own iframe, with its own font set) and per
+   family+weight, so the font picker can ask for one sample weight of a
+   family now and the full set later without a duplicate download.
 
-/* One <link> per family, ever. The set is keyed by family name rather than
-   by URL so a second caller asking for the same face in a different order
-   cannot produce a duplicate request. */
-const requested = new Set();
+   Batches stay small (FONT_BATCH_SIZE). If a batch still fails — offline, a
+   blocked host — each family in it is retried once on its own, so one bad
+   family can never take its neighbours down with it, and after that the
+   stack simply falls through to its device fonts until the next request. */
+const requestedByDoc = new WeakMap();
 
-function familyParam(family) {
-  /* Google Fonts wants '+' for spaces in the family name. */
-  return `${family.replace(/ /g, "+")}:${WEIGHTS}`;
+function requestedFor(doc) {
+  let map = requestedByDoc.get(doc);
+  if (!map) { map = new Map(); requestedByDoc.set(doc, map); }
+  return map;
+}
+
+function appendLink(doc, batch, { retry }) {
+  const link = doc.createElement("link");
+  link.rel = "stylesheet";
+  link.href = fontRequestUrl(batch);
+  /* So a failed fetch is visibly a font problem in the network panel and
+     nothing else, and so a future audit can find these. */
+  link.dataset.proOrderFonts = batch.map((b) => b.family).join(",");
+  link.addEventListener("error", () => {
+    link.remove();
+    if (retry && batch.length > 1) {
+      for (const one of batch) appendLink(doc, [one], { retry: false });
+      return;
+    }
+    /* The last attempt failed: the stack is already falling through to its
+       device fonts. Forget the request, so the next time this pairing is
+       asked for (the network back, the picker reopened) it is tried again. */
+    const done = requestedFor(doc);
+    for (const { family, weights } of batch) {
+      const have = done.get(family);
+      if (!have) continue;
+      for (const w of weights) have.delete(w);
+      if (have.size === 0) done.delete(family);
+    }
+  }, { once: true });
+  doc.head.appendChild(link);
 }
 
 /**
- * Ensure these families are being fetched. Safe to call on every render:
- * families already requested, already in the base stylesheet, or not
- * strings are skipped.
+ * Ask for webfont families, optionally at specific weights.
  *
- * @param {string[]} families
+ * @param {Array<string|{family:string, weights?:number[]}>} families
+ * @param {{doc?:Document}} [options] defaults to the app's own document
  */
-export function ensureFontsLoaded(families) {
-  if (typeof document === "undefined") return;
+export function ensureFontsLoaded(families, { doc } = {}) {
+  const target = doc || (typeof document === "undefined" ? null : document);
+  if (!target || !target.head) return;
+  const done = requestedFor(target);
 
-  const pending = (Array.isArray(families) ? families : []).filter(
-    (family) =>
-      typeof family === "string" &&
-      family.trim() !== "" &&
-      !PRELOADED.has(family) &&
-      !requested.has(family)
-  );
-  if (pending.length === 0) return;
-
-  for (const family of pending) requested.add(family);
-
-  try {
-    /* One request for the whole batch rather than one per family: the
-       endpoint accepts repeated family parameters, and a single round trip
-       is the difference that matters on a phone. */
-    const href =
-      "https://fonts.googleapis.com/css2?" +
-      pending.map((family) => `family=${familyParam(family)}`).join("&") +
-      "&display=swap";
-
-    const link = document.createElement("link");
-    link.rel = "stylesheet";
-    link.href = href;
-    /* So a failed fetch is visibly a font problem in the network panel and
-       nothing else, and so a future audit can find these. */
-    link.dataset.proOrderFonts = pending.join(",");
-    document.head.appendChild(link);
-  } catch {
-    /* A font that cannot be requested is a font the stack falls through —
-       never a reason to interrupt anything. The families stay marked as
-       requested so a render loop cannot retry this every frame. */
+  const wanted = [];
+  for (const item of Array.isArray(families) ? families : []) {
+    const family = typeof item === "string" ? item : item?.family;
+    if (typeof family !== "string" || family.trim() === "" || !isKnownFamily(family)) continue;
+    /* The base stylesheet's families are already in every document that
+       copies it (the app, and the preview iframe, which clones its styles). */
+    if (PRELOADED.has(family)) continue;
+    const weights = typeof item === "object" && Array.isArray(item.weights) ? item.weights : familyWeights(family);
+    const have = done.get(family) || new Set();
+    const missing = weights.filter((w) => familyWeights(family).includes(w) && !have.has(w));
+    if (missing.length === 0) continue;
+    wanted.push({ family, weights: missing });
   }
+  if (wanted.length === 0) return;
+
+  const { batches } = planFontRequests(wanted);
+  for (const batch of batches) {
+    for (const { family, weights } of batch) {
+      const have = done.get(family) || new Set();
+      for (const w of weights) have.add(w);
+      done.set(family, have);
+    }
+    try {
+      appendLink(target, batch, { retry: true });
+    } catch {
+      /* A font that cannot be requested is a font the stack falls through —
+         never a reason to interrupt anything. The families stay marked as
+         requested so a render loop cannot retry this every frame. */
+    }
+  }
+}
+
+/** Test/QA aid: which family weights a document has asked for. */
+export function requestedFontWeights(doc) {
+  const map = requestedByDoc.get(doc || document);
+  const out = {};
+  if (map) for (const [family, set] of map) out[family] = [...set].sort((a, b) => a - b);
+  return out;
 }

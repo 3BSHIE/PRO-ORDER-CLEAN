@@ -162,6 +162,30 @@ export function getMenuItems(restaurantSlug) {
   }
 }
 
+/* ── Phase 130.1 — a strictly read-only view of the guest menu ──────────
+   getCategories()/getMenuItems() seed an empty slot on first read, which is
+   right for the live menu and wrong for a preview: opening Restaurant
+   Settings' guest menu preview must not write anything. This reads the same
+   keys with the same normalization and, when a slot is empty, answers with
+   the same seed list the live menu would have written — in memory only.
+   Nothing here calls setItem or dispatches an event. */
+export function peekMenu(restaurantSlug) {
+  const read = (key, seed) => {
+    try {
+      const raw = localStorage.getItem(key);
+      const list = raw ? JSON.parse(raw) : seed;
+      return Array.isArray(list) ? list : seed;
+    } catch {
+      return seed;
+    }
+  };
+  const categories = [...read(categoriesKey(restaurantSlug), SEED_CATEGORIES)]
+    .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0))
+    .map(normalizeCategory);
+  const items = read(itemsKey(restaurantSlug), SEED_ITEMS).map(normalizeItem);
+  return { categories, items };
+}
+
 /* ── Phase 95.2 — the raw stored list, with NO read-time normalization ────
    getCategories()/getMenuItems() deliberately normalize what they return
    (Phase 28 and Phase 80) and getCategories() also sorts. That is right for
