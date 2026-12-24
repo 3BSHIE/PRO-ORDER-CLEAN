@@ -48,6 +48,45 @@ export default function BusyModeCard({ restaurant, session, onNotify }) {
      lacks busyMode.change. */
   const canChange = can(session, PERMISSIONS.BUSY_MODE_CHANGE);
 
+  function handleToggle(next) {
+    setBusyMode(restaurant.slug, next);
+    onNotify?.(
+      next
+        ? t("prep.busyModeOnToast", "Busy Mode turned on")
+        : t("prep.busyModeOffToast", "Busy Mode turned off")
+    );
+  }
+
+  function handleSaveConfig(values) {
+    const result = updatePrepTimeConfig(restaurant.slug, values);
+    if (result.ok) {
+      onNotify?.(t("prep.prepConfigSaved", "Preparation time settings saved"));
+    }
+  }
+
+  return (
+    <BusyModeCardView
+      settings={settings}
+      canChange={canChange}
+      onToggle={handleToggle}
+      onSaveConfig={handleSaveConfig}
+    />
+  );
+}
+
+/**
+ * Phase 130.1b — the card's markup and its local field drafts, with no data
+ * source of its own. The live card above writes through prepTimeData; the
+ * Preview Experience keeps the values in local state, so the same control is
+ * shown — and answers — without writing anything.
+ *
+ *   settings     — { busyModeEnabled, basePrepMinutes, busyExtraMinutes }
+ *   onToggle     — (next: boolean) => void
+ *   onSaveConfig — ({ basePrepMinutes, busyExtraMinutes }) => void, called
+ *                  only with values isValidMinutes accepts
+ */
+export function BusyModeCardView({ settings, canChange, onToggle, onSaveConfig }) {
+  const { t } = useLanguage();
   const [baseDraft, setBaseDraft] = useState(String(settings.basePrepMinutes));
   const [extraDraft, setExtraDraft] = useState(String(settings.busyExtraMinutes));
   const [error, setError] = useState(null);
@@ -70,13 +109,7 @@ export default function BusyModeCard({ restaurant, session, onNotify }) {
     settings.basePrepMinutes + (busyOn ? settings.busyExtraMinutes : 0);
 
   function handleToggle() {
-    const next = !busyOn;
-    setBusyMode(restaurant.slug, next);
-    onNotify?.(
-      next
-        ? t("prep.busyModeOnToast", "Busy Mode turned on")
-        : t("prep.busyModeOffToast", "Busy Mode turned off")
-    );
+    onToggle(!busyOn);
   }
 
   function handleSaveConfig() {
@@ -87,13 +120,10 @@ export default function BusyModeCard({ restaurant, session, onNotify }) {
       return;
     }
     setError(null);
-    const result = updatePrepTimeConfig(restaurant.slug, {
+    onSaveConfig({
       basePrepMinutes: Number(baseDraft),
       busyExtraMinutes: Number(extraDraft),
     });
-    if (result.ok) {
-      onNotify?.(t("prep.prepConfigSaved", "Preparation time settings saved"));
-    }
   }
 
   const isDirty =

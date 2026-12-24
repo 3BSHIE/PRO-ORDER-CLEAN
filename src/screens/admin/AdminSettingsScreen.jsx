@@ -64,7 +64,7 @@ import ColorPickerField from "./settings/ColorPickerField.jsx";
 import FontPickerField from "./settings/FontPickerField.jsx";
 import AppearanceSwitch from "./settings/AppearanceSwitch.jsx";
 import PreviewFrame from "./settings/PreviewFrame.jsx";
-import GuestMenuPreview from "./settings/GuestMenuPreview.jsx";
+import BrandPreview from "./settings/BrandPreview.jsx";
 import PreviewExperienceWorkspace from "./settings/PreviewExperienceWorkspace.jsx";
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -1145,23 +1145,14 @@ function SettingsEditor({ restaurant, session, onSignOut, onNavigate }) {
               <h1 className="ad-header__title st-head__title">{t("admin.restaurantSettings", "Restaurant Settings")}</h1>
               <p className="ad-header__subtitle st-head__sub">{t("admin.settingsSubtitle", "Customize your restaurant's identity, business details, and customer options.")}</p>
             </div>
-            {/* Phase 130.1a — the title row's trailing space: "Preview
-                Experience" opens the four-experience workspace (guest, admin,
-                cashier, kitchen) over this page. No route change, no guard
-                prompt, nothing saved. */}
-            <button
-              ref={previewButtonRef}
-              type="button"
-              className="st-head__preview"
-              aria-haspopup="dialog"
-              onClick={() => setPreviewOpen(true)}
-            >
-              <span className="st-head__preview-icon" aria-hidden="true">
-                <MonitorSmartphone size={17} strokeWidth={2} />
-              </span>
-              <span className="st-head__preview-label">{t("admin.previewExperience", "Preview Experience")}</span>
-            </button>
           </div>
+          {/* Phase 130.1b — the navigation row carries "Preview Experience"
+              at its far end, so the control stays on screen with the sticky
+              strip wherever the page is scrolled, and uses the strip's empty
+              trailing space instead of the title row's. It opens the
+              four-experience workspace over this page: no route change, no
+              guard prompt, nothing saved. */}
+          <div className="st-head__navrow">
           <nav ref={navRef} className="st-nav" aria-label={t("admin.settingsSectionsLabel", "Settings sections")}>
             <ul className="st-nav__strip" ref={stripRef}>
               {SETTINGS_SECTIONS.map((section) => {
@@ -1198,6 +1189,19 @@ function SettingsEditor({ restaurant, session, onSignOut, onNavigate }) {
               })}
             </ul>
           </nav>
+            <button
+              ref={previewButtonRef}
+              type="button"
+              className="st-head__preview"
+              aria-haspopup="dialog"
+              onClick={() => setPreviewOpen(true)}
+            >
+              <span className="st-head__preview-icon" aria-hidden="true">
+                <MonitorSmartphone size={16} strokeWidth={2} />
+              </span>
+              <span className="st-head__preview-label">{t("admin.previewExperience", "Preview Experience")}</span>
+            </button>
+          </div>
         </header>
       </div>
 
@@ -1356,20 +1360,23 @@ function SettingsEditor({ restaurant, session, onSignOut, onNavigate }) {
           <div className="stb__grid">
             <div className="stb__controls">
               {/* Phase 130.1a — the identity strip is gone: the restaurant's
-                  logo and name live in Profile and in the live preview. */}
-              <div className="stb__block">
-                <div className="stb__block-head">
-                  <span className="field__label" id="st-appearance-label">{t("admin.appearance", "Appearance")}</span>
-                  <AppearanceSwitch
-                    value={draftAppearance}
-                    labelledBy="st-appearance-label"
-                    onChange={(value) => setField("appearance", value)}
-                  />
-                </div>
+                  logo and name live in Profile and in the live preview.
+                  Phase 130.1b — the three decisions that define the look
+                  share ONE row at equal weight: the appearance switch (a
+                  pill-shaped control of its own, so it never reads as a
+                  third colour) and the two colour tiles. */}
+              <div className="stb__top">
+              <div className="stb__block stb__cell stb__cell--mode">
+                <span className="field__label" id="st-appearance-label">{t("admin.appearance", "Appearance")}</span>
+                <AppearanceSwitch
+                  value={draftAppearance}
+                  labelledBy="st-appearance-label"
+                  onChange={(value) => setField("appearance", value)}
+                />
                 <p className="stb__hint">{t("admin.appearanceHintShort", "Applies to guest and staff screens.")}</p>
               </div>
 
-              <div className="stb__block">
+              <div className="stb__block stb__cell stb__cell--colors">
                 <span className="field__label" id="st-colors-label">{t("admin.brandColors", "Brand colours")}</span>
                 <div className="stb__swatches" role="group" aria-labelledby="st-colors-label">
                   {["primaryColor", "accentColor"].map((field) => (
@@ -1392,6 +1399,7 @@ function SettingsEditor({ restaurant, session, onSignOut, onNavigate }) {
                   ))}
                 </div>
                 <p className="stb__hint">{t("admin.colorRolesHint", "Primary drives buttons and actions; Secondary colours supporting details.")}</p>
+              </div>
               </div>
 
               <div className="stb__block">
@@ -1432,13 +1440,14 @@ function SettingsEditor({ restaurant, session, onSignOut, onNavigate }) {
 
             <div className="stb__preview">
               <span className="stb__preview-label">{t("admin.livePreview", "Live preview")}</span>
-              {/* Phase 130.1a — sized to its content (autoHeight): the real
-                  header and two real product cards, never a clipped half
-                  card, never a scroller inside the page. */}
+              {/* Phase 130.1b — an identity specimen sized to its content
+                  (autoHeight) and level with the controls: logo, mark,
+                  both fonts, a category, a badge and both button roles. The
+                  whole menu lives in Preview Experience. */}
               <div className="stb__live">
                 <PreviewFrame
                   className="stb__frame"
-                  title={t("admin.previewFrameTitle", "Guest menu preview")}
+                  title={t("admin.brandPreviewTitle", "Brand preview")}
                   appearance={draftAppearance}
                   language={resolveEnabledLanguages(finalized.languagesEnabled).includes(language) ? language : (resolveEnabledLanguages(finalized.languagesEnabled)[0] || "en")}
                   fontFamilies={pairingFamilies}
@@ -1446,12 +1455,10 @@ function SettingsEditor({ restaurant, session, onSignOut, onNavigate }) {
                   autoHeight
                   inert
                 >
-                  <GuestMenuPreview
+                  <BrandPreview
                     settings={finalized}
-                    restaurantSlug={slug}
                     restaurantName={guestName}
                     language={resolveEnabledLanguages(finalized.languagesEnabled).includes(language) ? language : (resolveEnabledLanguages(finalized.languagesEnabled)[0] || "en")}
-                    density="inline"
                   />
                 </PreviewFrame>
               </div>

@@ -7,6 +7,7 @@ import {
   normalizeHexText,
   parseChannels,
 } from "../../../lib/colorModel.js";
+import { createColorHistory, historyKey, recordEdit, redoColor, undoColor } from "../../../lib/colorHistory.js";
 import AnchoredPopover from "./AnchoredPopover.jsx";
 
 const FORMATS = ["hex", "rgb", "hsl"];
@@ -48,6 +49,13 @@ const CHANNEL_FALLBACK = { rgb: ["Red", "Green", "Blue"], hsl: ["Hue", "Saturati
  *
  * Opening the picker, closing it or switching format never changes the
  * colour: all three only display the current one.
+ *
+ * Phase 130.1b — Ctrl+Z / Ctrl+Shift+Z (and Ctrl+Y, ⌘ on a Mac) step this
+ * colour back and forward while the picker is open. A whole drag, one arrow
+ * press or hold, or one visit to a text field is ONE step. The history is
+ * kept here, so it survives closing and reopening the picker, and it moves
+ * only this field's draft colour — nothing is saved. With nothing to undo,
+ * the keys are left to the text field's own native undo.
  */
 export default function ColorPickerField({
   field,
@@ -66,6 +74,8 @@ export default function ColorPickerField({
 }) {
   const { t } = useLanguage();
   const swatchRef = useRef(null);
+  /* Undo history for this colour (see colorHistory). */
+  const historyRef = useRef(createColorHistory());
   const swatchId = `st-swatch-${field}`;
   const errorId = `${swatchId}-error`;
   const popId = `st-colorpop-${field}`;
@@ -130,6 +140,7 @@ export default function ColorPickerField({
             onPick={onPick}
             onEntry={onEntry}
             focusEntryToken={focusEntryToken}
+            historyRef={historyRef}
           />
         </AnchoredPopover>
       )}
@@ -137,9 +148,38 @@ export default function ColorPickerField({
   );
 }
 
-function PickerBody({ field, label, color, hexText, hexError, entry, entryError, onHexText, onPick, onEntry, focusEntryToken }) {
+function PickerBody({ field, label, color, hexText, hexError, entry, entryError, onHexText, onPick, onEntry, focusEntryToken, historyRef }) {
   const { t } = useLanguage();
   const [format, setFormat] = useState(entry?.format || "hex");
+
+  /* ── Undo / redo ──────────────────────────────────────────────────────
+     `live` is the colour as of the latest change, including a drag move
+     that has not re-rendered yet. An edit opens on its first change and
+     closes on pointer-up, key-up or leaving a field. */
+  const live = useRef(color);
+  live.current = color;
+  const editFrom = useRef(null);
+  const beginEdit = () => { if (editFrom.current === null) editFrom.current = live.current; };
+  const endEdit = () => {
+    if (editFrom.current === null) return;
+    historyRef.current = recordEdit(historyRef.current, editFrom.current, live.current);
+    editFrom.current = null;
+  };
+  const onHistoryKey = (e) => {
+    const action = historyKey(e);
+    if (!action) return;
+    endEdit();
+    const step = action === "undo"
+      ? undoColor(historyRef.current, live.current)
+      : redoColor(historyRef.current, live.current);
+    if (!step) return; // nothing to step: a text field keeps its native undo
+    e.preventDefault();
+    e.stopPropagation();
+    historyRef.current = step.history;
+    live.current = step.color;
+    onEntry(null);
+    onPick(step.color);
+  };
   /* HSV is held here so the hue survives a fully desaturated or black colour,
      where the hex alone no longer carries one. Re-derived only when the
      colour changes from OUTSIDE (typed HEX, Reset), never from our own drag. */
@@ -153,9 +193,11 @@ function PickerBody({ field, label, color, hexText, hexError, entry, entryError,
   }, [color]);
 
   const apply = (nextHsv) => {
+    beginEdit();
     setHsv(nextHsv);
     const hex = hsvToHex(nextHsv);
     ownHex.current = hex;
+    live.current = hex;
     onPick(hex);
   };
 
@@ -241,7 +283,9 @@ function PickerBody({ field, label, color, hexText, hexError, entry, entryError,
     setChan(values);
     const { hex } = parseChannels(format, values);
     if (hex) {
+      beginEdit();
       typedHex.current = hex;
+      live.current = hex;
       onEntry(null);
       onPick(hex);
     } else {
@@ -284,7 +328,7 @@ function PickerBody({ field, label, color, hexText, hexError, entry, entryError,
     .replace("{v}", String(Math.round(hsv[2])));
 
   return (
-    <div className="stc-pop__body">
+    <div className="stc-pop__body" onKeyDown={onHistoryKey}>
       <div
         ref={planeRef}
         className="stc-plane"
@@ -296,9 +340,14 @@ function PickerBody({ field, label, color, hexText, hexError, entry, entryError,
         aria-valuemax={100}
         aria-valuenow={Math.round(hsv[1])}
         aria-valuetext={valueText}
+        aria-keyshortcuts="Control+Z Control+Shift+Z"
         onPointerDown={planeDown}
         onPointerMove={planeMove}
+        onPointerUp={endEdit}
+        onLostPointerCapture={endEdit}
         onKeyDown={planeKey}
+        onKeyUp={endEdit}
+        onBlur={endEdit}
       >
         <span
           className="stc-plane__thumb"
@@ -318,7 +367,11 @@ function PickerBody({ field, label, color, hexText, hexError, entry, entryError,
         aria-valuetext={`${Math.round(hsv[0])}°`}
         onPointerDown={hueDown}
         onPointerMove={hueMove}
+        onPointerUp={endEdit}
+        onLostPointerCapture={endEdit}
         onKeyDown={hueKey}
+        onKeyUp={endEdit}
+        onBlur={endEdit}
       >
         <span className="stc-hue__thumb" style={{ insetInlineStart: `${(hsv[0] / 359) * 100}%`, background: hueColor }} aria-hidden="true" />
       </div>
@@ -350,7 +403,15 @@ function PickerBody({ field, label, color, hexText, hexError, entry, entryError,
             autoComplete="off"
             aria-label={`${label} HEX`}
             aria-invalid={hexError ? "true" : undefined}
-            onChange={(e) => onHexText(e.target.value)}
+            onChange={(e) => {
+              /* Opened BEFORE the text is handed over: the screen previews
+                 whatever parses (even "#1"), so the colour from before this
+                 keystroke is the one to return to. */
+              beginEdit();
+              onHexText(e.target.value);
+            }}
+            onBlur={endEdit}
+            onKeyDown={(e) => { if (e.key === "Enter") endEdit(); }}
           />
         ) : (
           <div className="stc-entry__chans" dir="ltr">
@@ -366,6 +427,7 @@ function PickerBody({ field, label, color, hexText, hexError, entry, entryError,
                   aria-label={`${label} ${t(CHANNEL_NAMES[format][i], CHANNEL_FALLBACK[format][i])}`}
                   aria-invalid={invalid[i] ? "true" : undefined}
                   onChange={(e) => editChannel(i, e.target.value)}
+                  onBlur={endEdit}
                 />
               </label>
             ))}

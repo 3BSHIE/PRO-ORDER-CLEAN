@@ -2,21 +2,27 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { Smartphone, Laptop, Monitor, MonitorSmartphone } from "lucide-react";
 import Modal from "../../../components/ui/Modal.jsx";
 import { LanguageOverrideContext, useLanguage, useLanguageOverride } from "../../../i18n/useLanguage.js";
+import { resolveEnabledLanguages } from "../../../i18n/language.js";
 import { fontFamiliesForSettings } from "../../../lib/theme.js";
 import {
   DEFAULT_EXPERIENCE,
   PREVIEW_EXPERIENCES,
-  PREVIEW_LANGUAGES,
   experienceById,
   fitDevice,
   fitPhone,
+  guestPreviewLanguage,
   initialPreviewLanguage,
 } from "../../../lib/previewExperiences.js";
 import PreviewFrame from "./PreviewFrame.jsx";
 import GuestMenuPreview from "./GuestMenuPreview.jsx";
 import { AdminDashboardPreview, CashierPreview, KitchenPreview } from "./experiences/StaffPreviews.jsx";
 
-const ICONS = { guest: Smartphone, admin: Laptop, cashier: Laptop, kitchen: Monitor };
+const ICONS = { guest: Smartphone, admin: Laptop, cashier: Monitor, kitchen: Monitor };
+const DEVICE_LABEL = {
+  phone: ["admin.previewDevicePhone", "Phone"],
+  laptop: ["admin.previewDeviceLaptop", "Laptop"],
+  monitor: ["admin.previewDeviceMonitor", "Monitor"],
+};
 
 /* The device body drawn around each screen, in stage pixels. It does not
    scale with the screen, so it is subtracted before the screen is fitted. */
@@ -30,20 +36,22 @@ const CHROME = {
  * PreviewExperienceWorkspace — Phase 130.1a, "Preview Experience".
  *
  * One modal, four experiences: the guest menu on a phone, the Admin
- * dashboard and the Cashier workspace on a laptop, the Kitchen board on a
- * wide monitor — each drawn with the CURRENT DRAFT (unsaved valid changes
- * included) from real presentational components.
+ * dashboard on a laptop, the Cashier workspace and the Kitchen board on
+ * monitors (Phase 130.1b) — each drawn with the CURRENT DRAFT (unsaved valid
+ * changes included) from real presentational components.
  *
  *   · Only the active experience is mounted. Switching unmounts the previous
  *     one; closing unmounts everything (the Settings screen renders this only
  *     while open and keys it by restaurant).
  *   · Each device is a static frame. Its screen is an iframe laid out at the
- *     device's LOGICAL viewport (390 / 1280 / 1440 CSS px) so the page truly
- *     reflows; only then is the finished picture scaled to the stage. Any
- *     scrolling happens inside that screen; the workspace never scrolls and
- *     the Settings page behind it is held still.
- *   · EN/AR is the preview's own state: both are always offered, whatever
- *     languages the restaurant enables, and the app's language is never set.
+ *     device's LOGICAL viewport (390 × 844 / 1280 / 1440 CSS px) so the page
+ *     truly reflows; only then is the finished picture scaled to the stage.
+ *     Any scrolling happens inside that screen; the workspace never scrolls
+ *     and the Settings page behind it is held still.
+ *   · Phase 130.1b — language is changed only from INSIDE the screens, with
+ *     their own EN | AR controls and the live app's availability rules (the
+ *     guest menu offers only enabled languages). It is the preview's own
+ *     state; the app's language is never set.
  *   · Nothing writes. No storage, session, network, navigation, print, audio
  *     or history — see the staff and guest previews for how.
  */
@@ -52,6 +60,7 @@ export default function PreviewExperienceWorkspace({ onClose, settings, restaura
   const [experience, setExperience] = useState(DEFAULT_EXPERIENCE);
   const [language, setLanguage] = useState(() => initialPreviewLanguage(appLanguage));
   const onLanguageChange = useCallback((next) => setLanguage(next), []);
+  const guestLanguage = guestPreviewLanguage(language, resolveEnabledLanguages(settings.languagesEnabled));
   /* One moment for every timestamp in the demo data, fixed for as long as
      the workspace is open: tickets do not tick and nothing is re-generated. */
   const [now] = useState(() => Date.now());
@@ -95,20 +104,6 @@ export default function PreviewExperienceWorkspace({ onClose, settings, restaura
       title={title}
       stickyHead={
         <div className="stx__bar">
-          <div className="stp-seg" role="group" aria-label={t("admin.previewLanguage", "Preview language")}>
-            {PREVIEW_LANGUAGES.map((code) => (
-              <button
-                key={code}
-                type="button"
-                lang={code}
-                className={`stp-seg__btn${language === code ? " is-on" : ""}`}
-                aria-pressed={language === code}
-                onClick={() => setLanguage(code)}
-              >
-                {code === "ar" ? "العربية" : "English"}
-              </button>
-            ))}
-          </div>
           <p className="stx__notice">
             <MonitorSmartphone size={14} strokeWidth={2.1} aria-hidden="true" />
             <span>{t("admin.previewExpNotice", "Preview only — unsaved valid changes included. Real actions are off; staff screens show demo data.")}</span>
@@ -144,6 +139,7 @@ export default function PreviewExperienceWorkspace({ onClose, settings, restaura
                 <span className="stx__opt-text">
                   <span className="stx__opt-title">{t(x.labelKey, x.label)}</span>
                   <span className="stx__opt-desc">{t(x.descKey, x.desc)}</span>
+                  <span className="stx__opt-device">{t(DEVICE_LABEL[x.device][0], DEVICE_LABEL[x.device][1])}</span>
                 </span>
               </button>
             );
@@ -156,7 +152,7 @@ export default function PreviewExperienceWorkspace({ onClose, settings, restaura
             exp={exp}
             title={`${t(exp.labelKey, exp.label)} — ${t("admin.previewWord", "preview")}`}
             settings={settings}
-            language={language}
+            language={exp.id === "guest" ? guestLanguage : language}
             onLanguageChange={onLanguageChange}
             restaurantSlug={restaurantSlug}
             restaurantName={restaurantName}
@@ -206,7 +202,7 @@ function DeviceStage({ exp, title, settings, language, onLanguageChange, restaur
   }, []);
 
   const chrome = CHROME[exp.device];
-  const pad = 16;
+  const pad = 12;
   let fit = null;
   let viewport = exp.viewport;
   if (room) {

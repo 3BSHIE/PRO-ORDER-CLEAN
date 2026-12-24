@@ -64,17 +64,6 @@ export default function AcceptingOrdersCard({ restaurant, session, onNotify }) {
      acceptingOrders.view must still be refused here. */
   if (!can(session, PERMISSIONS.ACCEPTING_ORDERS_VIEW)) return null;
 
-  const MODE_LABEL = {
-    auto: t("accepting.modeAuto", "Auto"),
-    open: t("accepting.modeOpen", "Open"),
-    closed: t("accepting.modeClosed", "Closed"),
-  };
-  const MODE_HINT = {
-    auto: t("accepting.modeAutoHint", "Follow working hours"),
-    open: t("accepting.modeOpenHint", "Accept orders now"),
-    closed: t("accepting.modeClosedHint", "Stop new orders"),
-  };
-
   function handleSelect(next) {
     if (next === mode) return;
     setAcceptingOrdersMode(restaurant.slug, next);
@@ -89,6 +78,38 @@ export default function AcceptingOrdersCard({ restaurant, session, onNotify }) {
           : t("accepting.toastClosed", "New orders stopped")
     );
   }
+
+  return (
+    <AcceptingOrdersCardView
+      mode={mode}
+      accepting={accepting}
+      reason={reason}
+      workingHours={workingHours}
+      radioName={`accepting-orders-${restaurant.slug}`}
+      onSelect={handleSelect}
+    />
+  );
+}
+
+/**
+ * Phase 130.1b — the card's markup, with no data source of its own. The live
+ * card above feeds it from the store; Settings' Preview Experience feeds it
+ * from the draft and keeps the selection in local state, so the preview shows
+ * the very same control without writing anything.
+ */
+export function AcceptingOrdersCardView({ mode, accepting, reason, workingHours, radioName, onSelect }) {
+  const { t } = useLanguage();
+
+  const MODE_LABEL = {
+    auto: t("accepting.modeAuto", "Auto"),
+    open: t("accepting.modeOpen", "Open"),
+    closed: t("accepting.modeClosed", "Closed"),
+  };
+  const MODE_HINT = {
+    auto: t("accepting.modeAutoHint", "Follow working hours"),
+    open: t("accepting.modeOpenHint", "Accept orders now"),
+    closed: t("accepting.modeClosedHint", "Stop new orders"),
+  };
 
   /* One sentence explaining the effective state. In auto mode this is the
      schedule context §10 asks for; under an override it says plainly that a
@@ -168,11 +189,11 @@ export default function AcceptingOrdersCard({ restaurant, session, onNotify }) {
             >
               <input
                 type="radio"
-                name={`accepting-orders-${restaurant.slug}`}
+                name={radioName}
                 className="ao-mode__input"
                 value={value}
                 checked={mode === value}
-                onChange={() => handleSelect(value)}
+                onChange={() => onSelect(value)}
               />
               <span className="ao-mode__label">
                 <Icon size={13} strokeWidth={2.3} aria-hidden="true" />

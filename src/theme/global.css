@@ -17299,41 +17299,41 @@ html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !importan
 /* ── Header: the title row's trailing button ─────────────────────────────── */
 .st-head__row{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;min-width:0}
 .st-head__row .st-head__text{flex:1 1 auto}
+/* Phase 130.1b — the navigation row: the section strip, then "Preview
+   Experience" at its far end, so the control sticks with the strip. */
+.st-head__navrow{display:flex;align-items:center;gap:12px;min-width:0}
+.st-head__navrow .st-nav{flex:1 1 auto;width:auto}
 /* Phase 130.1a — "Preview Experience": a premium launch control, not a
    generic outline button. A primary-filled device badge beside the label on
-   a primary-tinted surface; icon-only (with its accessible name intact) on
-   the narrowest phones. */
+   a primary-tinted surface; icon-only (with its accessible name intact)
+   where the strip needs the room. Phase 130.1b — sized for the strip's row. */
 .st-head__preview{
-  flex:none;margin-top:2px;display:inline-flex;align-items:center;gap:10px;
-  min-height:44px;padding:5px 16px 5px 5px;padding-inline:5px 16px;cursor:pointer;
-  border-radius:14px;border:1px solid var(--gold-line);
+  flex:none;margin:0 0 3px;display:inline-flex;align-items:center;gap:9px;
+  min-height:38px;padding:4px 14px 4px 4px;padding-inline:4px 14px;cursor:pointer;
+  border-radius:12px;border:1px solid var(--gold-line);
   background:color-mix(in srgb,var(--gold) 11%,var(--surface-1));
-  color:var(--text-1);font:650 14px/1.2 var(--font-body);letter-spacing:.005em;
-  box-shadow:0 1px 0 rgba(255,255,255,.04) inset,0 6px 18px rgba(0,0,0,.18);
+  color:var(--text-1);font:650 13.5px/1.2 var(--font-body);letter-spacing:.005em;
+  box-shadow:0 1px 0 rgba(255,255,255,.04) inset,0 4px 12px rgba(0,0,0,.16);
   transition:border-color .15s var(--ease),background-color .15s var(--ease),transform .15s var(--ease)}
 .st-head__preview:hover{border-color:var(--gold);background:color-mix(in srgb,var(--gold) 17%,var(--surface-1))}
 .st-head__preview:active{transform:translateY(1px)}
 .st-head__preview:focus-visible{outline:2px solid var(--gold-ring,var(--gold));outline-offset:3px}
 .st-head__preview-icon{
-  flex:none;width:34px;height:34px;border-radius:10px;display:grid;place-items:center;
+  flex:none;width:30px;height:30px;border-radius:9px;display:grid;place-items:center;
   background:var(--gold);color:var(--on-primary)}
 .st-head__preview-label{white-space:nowrap}
-:root[data-appearance="light"] .st-head__preview{box-shadow:0 4px 14px rgba(38,32,20,.10)}
-@media (max-width:600px){
-  .st-head__preview{min-height:42px;font-size:13px;gap:8px;padding-inline:4px 12px}
-  .st-head__preview-icon{width:32px;height:32px}
-}
-@media (max-width:420px){
+:root[data-appearance="light"] .st-head__preview{box-shadow:0 3px 10px rgba(38,32,20,.10)}
+@media (max-width:1279px){
   .st-head__preview-label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-  .st-head__preview{padding:4px;gap:0;border-radius:12px}
+  .st-head__preview{padding:4px;gap:0}
 }
 
 /* ── The Branding card: controls beside a bounded preview ────────────────── */
 .stb{padding:16px 20px;container:stb/inline-size}
 .stb__grid{
-  display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,400px);
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,380px);
   gap:24px;align-items:start}
-.stb__controls{display:flex;flex-direction:column;gap:14px;min-width:0}
+.stb__controls{display:flex;flex-direction:column;gap:16px;min-width:0;container:stbc/inline-size}
 .stb__block{display:flex;flex-direction:column;gap:6px;min-width:0}
 .stb__block-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .stb__block-head .field__label{margin:0}
@@ -17342,6 +17342,41 @@ html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !importan
 .stb__hint{margin:0;font-size:12px;line-height:1.45;color:var(--text-3)}
 
 .stb__swatches{display:flex;flex-wrap:wrap;gap:10px 12px;align-items:flex-start;min-width:0}
+
+/* Phase 130.1b — Appearance, Primary and Secondary on ONE row at equal
+   weight. The mode column is exactly one third (the two gaps accounted
+   for), so all three controls come out the same width. */
+.stb__top{
+  --stb-gap:14px;display:grid;gap:8px var(--stb-gap);align-items:start;
+  grid-template-columns:calc((100% - 2 * var(--stb-gap)) / 3) minmax(0,1fr)}
+.stb__top .stb__swatches{display:grid;grid-template-columns:1fr 1fr;gap:var(--stb-gap)}
+.stb__top .stc-field{width:100%}
+.stb__top .stc-swatch{width:100%;min-height:64px;gap:12px;padding:8px 14px 8px 9px;padding-inline:9px 14px;border-radius:14px}
+.stb__top .stc-swatch__chip{width:46px;height:46px;border-radius:11px}
+.stb__top .stc-swatch__label{font-size:12.5px}
+.stb__top .stc-swatch__value{font-size:16px}
+.stb__top .stc-field__error{max-width:none}
+/* Narrower cards keep the one row with tighter tiles; only a genuinely
+   narrow column stacks the switch above the two colours. */
+@container stbc (max-width:690px){
+  .stb__top{--stb-gap:10px}
+  .stb__top .stc-swatch{gap:9px;padding-inline:8px 10px}
+  .stb__top .stc-swatch__chip{width:40px;height:40px;border-radius:10px}
+  .stb__top .stc-swatch__label{font-size:12px}
+  .stb__top .stc-swatch__value{font-size:14.5px}
+  .stb__top .stsw{padding:0 10px;gap:6px}
+  .stb__top .stsw__word{font-size:13.5px;gap:5px}
+  .stb__top .stsw__word svg{display:none}
+  .stb__top .stsw__track{width:58px;height:34px}
+  .stb__top .stsw__thumb{width:26px;height:26px}
+  .stb__top .stsw--on .stsw__thumb{inset-inline-start:27px}
+}
+@container stbc (max-width:470px){
+  .stb__top{grid-template-columns:minmax(0,1fr)}
+}
+@container stbc (max-width:330px){
+  .stb__top .stb__swatches{grid-template-columns:minmax(0,1fr)}
+}
 
 .stb__reset{display:flex;align-items:center;gap:10px;flex-wrap:wrap;
   padding-top:10px;border-top:1px solid var(--border)}
@@ -17364,24 +17399,25 @@ html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !importan
   box-shadow:0 14px 34px rgba(0,0,0,.28);
   background:var(--bg)}
 :root[data-appearance="light"] .stb__live{box-shadow:0 12px 30px rgba(38,32,20,.14)}
-.stb__frame{display:block;width:100%;height:420px;border:0}
+.stb__frame{display:block;width:100%;height:320px;border:0}
 
 /* The card, not the window, decides the layout: a 1024px window still has
    room for controls beside a slimmer phone (the pairs stack instead); only a
    genuinely narrow card puts the preview after the controls, at phone width,
    never as a nested scroller. */
+@container stb (max-width:1000px){
+  .stb__grid{grid-template-columns:minmax(0,1fr) 320px;gap:20px}
+}
 @container stb (max-width:860px){
-  .stb__grid{grid-template-columns:minmax(0,1fr) 320px;gap:18px}
+  .stb__grid{grid-template-columns:minmax(0,1fr) 300px;gap:18px}
   .stb__pair{gap:10px}
-  .stb__swatches{flex-direction:column}
   .stb__pair--fonts{grid-template-columns:minmax(0,1fr)}
   .stb__controls{gap:12px}
 }
-@container stb (max-width:600px){
+@container stb (max-width:720px){
   .stb__grid{grid-template-columns:minmax(0,1fr)}
-  .stb__swatches{flex-direction:row}
 }
-@container stb (min-width:420px) and (max-width:600px){
+@container stb (min-width:420px) and (max-width:720px){
   .stb__pair--fonts{grid-template-columns:1fr 1fr;gap:12px}
 }
 @container stb (max-width:300px){
@@ -17392,26 +17428,39 @@ html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !importan
 }
 
 /* ── Appearance switch ───────────────────────────────────────────────────── */
-/* Phase 130.1a — still ONE role=switch; bigger, with clearer state words. */
-.stsw{display:inline-flex;align-items:center;gap:10px}
+/* Phase 130.1a — still ONE role=switch; bigger, with clearer state words.
+   Phase 130.1b — a control of its own shape: a recessed pill as tall as the
+   colour tiles beside it, "Dark" and "Light" at its two ends and a large
+   switch between them, so it carries the same weight without ever reading
+   as a third colour. */
+.stsw{
+  display:flex;align-items:center;justify-content:space-between;gap:6px;
+  min-height:64px;padding:0 12px;border-radius:999px;
+  background:color-mix(in srgb,var(--text-1) 4%,var(--bg));
+  border:1px solid var(--border-strong);
+  box-shadow:inset 0 2px 6px rgba(0,0,0,.22)}
+:root[data-appearance="light"] .stsw{box-shadow:inset 0 2px 5px rgba(38,32,20,.10)}
 .stsw__word{
-  display:inline-flex;align-items:center;gap:6px;padding:6px 2px;
+  display:inline-flex;align-items:center;gap:6px;padding:8px 2px;min-width:0;
   background:none;border:0;cursor:pointer;
-  font:600 13.5px/1 var(--font-body);color:var(--text-3);transition:color .15s}
+  font:650 14.5px/1 var(--font-body);color:var(--text-3);transition:color .15s}
+.stsw__word svg{flex:none}
 .stsw:not(.stsw--on) .stsw__word:first-child,
 .stsw--on .stsw__word:last-child{color:var(--text-1)}
+.stsw:not(.stsw--on) .stsw__word:first-child svg,
+.stsw--on .stsw__word:last-child svg{color:var(--gold-ink)}
 .stsw__track{
-  position:relative;flex:none;width:60px;height:34px;padding:0;cursor:pointer;
+  position:relative;flex:none;width:68px;height:38px;padding:0;cursor:pointer;
   border-radius:999px;border:1px solid var(--border-strong);
   background:var(--surface-3);transition:background-color .18s var(--ease),border-color .18s}
 .stsw--on .stsw__track{background:var(--gold);border-color:var(--gold)}
 .stsw__thumb{
   position:absolute;top:3px;inset-inline-start:3px;
-  width:26px;height:26px;border-radius:50%;
+  width:30px;height:30px;border-radius:50%;
   display:grid;place-items:center;
   background:var(--text-1);color:var(--bg);box-shadow:0 2px 6px rgba(0,0,0,.3);
   transition:inset-inline-start .18s var(--ease)}
-.stsw--on .stsw__thumb{inset-inline-start:29px;background:var(--on-primary);color:var(--gold)}
+.stsw--on .stsw__thumb{inset-inline-start:33px;background:var(--on-primary);color:var(--gold)}
 .stsw__track:focus-visible{outline:2px solid var(--gold-ring,var(--gold));outline-offset:3px}
 
 /* ── Colour field: one compact swatch button (Phase 130.1a) ──────────────── */
@@ -17489,8 +17538,10 @@ html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !importan
   border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.55)}
 [dir="rtl"] .stc-hue__thumb{transform:translate(50%,-50%)}
 .stc-plane:focus-visible,.stc-hue:focus-visible{outline:2px solid var(--gold-ring,var(--gold));outline-offset:3px}
-.stc-entry{display:flex;flex-direction:column;gap:8px}
-.stc-formats{display:inline-flex;align-self:flex-start;padding:2px;border-radius:8px;background:var(--surface-2);border:1px solid var(--border)}
+/* Phase 130.1b — the format switch and the HEX field are centred; HEX is
+   sized to its seven characters, not stretched across the popover. */
+.stc-entry{display:flex;flex-direction:column;align-items:center;gap:8px}
+.stc-formats{display:inline-flex;align-self:center;padding:2px;border-radius:8px;background:var(--surface-2);border:1px solid var(--border)}
 .stc-formats__btn{
   position:relative;padding:4px 10px;border:0;border-radius:6px;cursor:pointer;
   background:transparent;color:var(--text-2);font:700 11px/1.2 var(--font-body);letter-spacing:.06em}
@@ -17502,10 +17553,10 @@ html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !importan
   width:100%;min-width:0;padding:7px 9px;border-radius:8px;
   background:var(--surface-2);border:1px solid var(--border-strong);color:var(--text-1);
   font:600 13px/1.2 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;outline:0}
-.stc-entry__hex{text-transform:uppercase;letter-spacing:.04em}
+.stc-entry__hex{width:132px;text-align:center;text-transform:uppercase;letter-spacing:.06em}
 .stc-entry__hex:focus,.stc-chan__in:focus{border-color:var(--gold)}
 .stc-entry__hex.is-invalid,.stc-chan__in.is-invalid{border-color:var(--canceled)}
-.stc-entry__chans{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.stc-entry__chans{align-self:stretch;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 .stc-chan{display:flex;align-items:center;gap:5px;min-width:0}
 .stc-chan__k{flex:none;font:700 11px/1 var(--font-body);color:var(--text-3)}
 .stc-pop__error{margin:0}
@@ -17563,24 +17614,22 @@ html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !importan
 /* ── Preview frame and the Preview Experience workspace (Phase 130.1a) ───── */
 .stp-frame{display:block;border:0;background:transparent}
 .modal.stp-workspace{
-  --stp-h:min(92dvh,calc(100dvh - 48px));
-  width:min(96vw,1560px);max-width:min(96vw,1560px);
+  --stp-h:min(94dvh,calc(100dvh - 32px));
+  width:min(97vw,1640px);max-width:min(97vw,1640px);
   height:var(--stp-h);max-height:var(--stp-h);
-  display:flex;flex-direction:column;overflow:hidden;padding:16px 18px}
-.modal.stp-workspace .modal__sticky{flex:none}
-.modal.stp-workspace .modal__head{margin-bottom:10px}
+  display:flex;flex-direction:column;overflow:hidden;padding:12px 16px 14px}
+/* Phase 130.1b — ONE header row: title, the notice, then Close. The head's
+   two children join the sticky row (display:contents) and are ordered, so
+   no height is spent on a second toolbar row. */
+.modal.stp-workspace .modal__sticky{flex:none;display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px;margin-bottom:10px}
+.modal.stp-workspace .modal__head{display:contents}
+.modal.stp-workspace .modal__title{order:0;font-size:19px;white-space:nowrap}
+.modal.stp-workspace .modal__x{order:2}
 .modal.stp-workspace .modal__body{flex:1 1 auto;min-height:0;display:flex;overflow:hidden}
-.stp-seg{display:inline-flex;padding:2px;border-radius:999px;background:var(--surface-2);border:1px solid var(--border)}
-.stp-seg__btn{
-  display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 14px;
-  border:0;border-radius:999px;cursor:pointer;background:transparent;
-  color:var(--text-2);font:600 12.5px/1 var(--font-body)}
-.stp-seg__btn.is-on{background:var(--surface-1);color:var(--text-1);box-shadow:0 1px 3px rgba(0,0,0,.25)}
-.stp-seg__btn:focus-visible{outline:2px solid var(--gold-ring,var(--gold));outline-offset:2px}
 
-.stx__bar{display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap;margin-bottom:12px}
+.stx__bar{order:1;flex:0 1 auto;min-width:0;margin-inline-start:auto;display:flex;align-items:center}
 .stx__notice{
-  margin:0;margin-inline-start:auto;display:inline-flex;align-items:center;gap:8px;min-width:0;
+  margin:0;display:inline-flex;align-items:center;gap:8px;min-width:0;
   padding:6px 12px;border-radius:999px;background:var(--surface-2);border:1px solid var(--border);
   font-size:12.5px;line-height:1.35;color:var(--text-2)}
 .stx__notice svg{flex:none;color:var(--gold-ink)}
@@ -17588,11 +17637,11 @@ html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !importan
   flex:1 1 auto;min-width:0;min-height:0;width:100%;
   display:grid;grid-template-columns:minmax(220px,25%) minmax(0,1fr);gap:14px;
   padding:3px}  /* room for the focus ring inside the clipped body */
-/* Sized to its content (align-self:start), so 1fr rows make the four options
-   exactly equal without stretching them down the column. */
-.stx__selector{display:grid;grid-auto-rows:1fr;align-self:start;gap:8px;min-width:0;min-height:0}
+/* Phase 130.1b — the four options share the column's FULL height equally,
+   so no empty space is left under them. */
+.stx__selector{display:grid;grid-auto-rows:minmax(0,1fr);align-self:stretch;gap:10px;min-width:0;min-height:0}
 .stx__opt{
-  display:flex;align-items:center;gap:12px;min-width:0;min-height:76px;padding:12px 14px;
+  display:flex;align-items:center;gap:14px;min-width:0;min-height:76px;padding:14px 16px;
   border-radius:14px;border:1px solid var(--border);background:var(--surface-2);
   color:var(--text-1);text-align:start;cursor:pointer;
   transition:border-color .15s var(--ease),background-color .15s var(--ease)}
@@ -17602,12 +17651,18 @@ html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !importan
   box-shadow:inset 0 0 0 1px var(--gold)}
 .stx__opt:focus-visible{outline:2px solid var(--gold-ring,var(--gold));outline-offset:2px}
 .stx__opt-icon{
-  flex:none;width:40px;height:40px;border-radius:11px;display:grid;place-items:center;
+  flex:none;width:46px;height:46px;border-radius:13px;display:grid;place-items:center;
   background:var(--surface-3);color:var(--text-2)}
 .stx__opt.is-on .stx__opt-icon{background:var(--gold);color:var(--on-primary)}
-.stx__opt-text{display:flex;flex-direction:column;gap:3px;min-width:0}
-.stx__opt-title{font:650 14px/1.25 var(--font-body)}
-.stx__opt-desc{font-size:12px;line-height:1.35;color:var(--text-3)}
+.stx__opt-text{display:flex;flex-direction:column;gap:4px;min-width:0}
+.stx__opt-title{font:650 15px/1.25 var(--font-body)}
+.stx__opt-desc{font-size:12.5px;line-height:1.4;color:var(--text-3)}
+.stx__opt-device{
+  align-self:flex-start;margin-top:4px;padding:3px 8px;border-radius:999px;
+  font:600 10.5px/1.2 var(--font-body);letter-spacing:.04em;color:var(--text-3);
+  background:var(--surface-3)}
+.stx__opt.is-on .stx__opt-device{color:var(--gold-ink);background:color-mix(in srgb,var(--gold) 14%,transparent)}
+[dir="rtl"] .stx__opt-device{letter-spacing:0}
 .stx__stage{
   min-width:0;min-height:0;display:flex;overflow:hidden;
   border-radius:var(--r-md);border:1px solid var(--border);
@@ -17655,16 +17710,17 @@ html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !importan
    2×2 on phones — and the descriptions give way to the titles. */
 @media (max-width:899px){
   .stx__body{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);gap:10px}
-  .stx__selector{grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:auto}
+  .stx__selector{grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:auto;align-self:start}
   .stx__opt{min-height:52px;padding:8px 10px;gap:8px}
   .stx__opt-icon{width:32px;height:32px;border-radius:9px}
-  .stx__opt-desc{display:none}
+  .stx__opt-desc,.stx__opt-device{display:none}
   .stx__opt-title{font-size:13px}
+  .stx__bar{order:3;flex-basis:100%;margin-inline-start:0}
 }
 @media (max-width:560px){
   .stx__selector{grid-template-columns:repeat(2,minmax(0,1fr))}
   .stx__opt{min-height:46px}
-  .stx__notice{margin-inline-start:0;font-size:11.5px;border-radius:12px}
+  .stx__notice{font-size:11.5px;border-radius:12px}
 }
 /* Short viewports (landscape phones, squat windows): height is the scarce
    axis, so the workspace takes the whole screen and the selector becomes a
@@ -17672,16 +17728,15 @@ html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !importan
 @media (max-height:520px){
   .modal__overlay:has(> .modal.stp-workspace){padding:6px}
   .modal.stp-workspace{--stp-h:calc(100dvh - 12px);padding:8px 12px 10px;border-radius:16px}
-  .modal.stp-workspace .modal__head{margin-bottom:4px}
+  .modal.stp-workspace .modal__sticky{margin-bottom:6px;flex-wrap:nowrap}
   .modal.stp-workspace .modal__title{font-size:16px}
-  .stx__bar{margin-bottom:6px;gap:6px 10px;flex-wrap:nowrap}
+  .stx__bar{order:1;flex-basis:auto;margin-inline-start:auto}
   .stx__notice{font-size:11px;padding:4px 10px;border-radius:12px}
-  .stp-seg__btn{min-height:28px;padding:0 11px}
   .stx__body{grid-template-columns:minmax(132px,19%) minmax(0,1fr);grid-template-rows:minmax(0,1fr);gap:8px}
-  .stx__selector{grid-template-columns:minmax(0,1fr);grid-auto-rows:auto;gap:6px}
-  .stx__opt{min-height:42px;padding:5px 8px;gap:8px;border-radius:12px}
+  .stx__selector{grid-template-columns:minmax(0,1fr);grid-auto-rows:minmax(0,1fr);align-self:stretch;gap:6px}
+  .stx__opt{min-height:0;padding:5px 8px;gap:8px;border-radius:12px}
   .stx__opt-icon{width:28px;height:28px;border-radius:8px}
-  .stx__opt-desc{display:none}
+  .stx__opt-desc,.stx__opt-device{display:none}
   .stx__opt-title{font-size:12px}
 }
 @media (max-width:639px){
@@ -17694,8 +17749,30 @@ html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !importan
 .stp-guest__empty{margin:24px 0;color:var(--text-3);font-size:14px}
 .stp-guest--inline .topbar{position:static}
 .stp-guest--inline .stp-guest__empty{margin:8px 0 20px}
+
+/* Phase 130.1b — the Branding card's identity specimen (BrandPreview). */
+.stp-brand{display:flex;flex-direction:column;gap:14px;padding:12px 18px 18px;background:var(--bg);color:var(--text-1)}
+.stp-brand__bar{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding-bottom:10px;border-bottom:1px solid var(--border);color:var(--gold-ink)}
+.stp-brand__tag{font:650 10.5px/1 var(--font-body);letter-spacing:.09em;text-transform:uppercase;color:var(--text-3)}
+[dir="rtl"] .stp-brand__tag{letter-spacing:0}
+.customer-theme.stp-brand .rest-identity--hero .rest-identity__logo{height:52px;max-width:150px}
+.customer-theme.stp-brand .rest-identity--hero .rest-identity__name{font-size:27px}
+.stp-brand__type{display:flex;flex-direction:column;gap:5px}
+.stp-brand__heading{margin:0;font:700 21px/1.2 var(--font-display);color:var(--text-1)}
+.stp-brand__body{margin:0;font:400 13.5px/1.5 var(--font-body);color:var(--text-2)}
+.stp-brand__row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-width:0}
+.stp-brand__tab{flex:none}
+.stp-brand__badge{flex:none}
+/* Letter tracking breaks Arabic letter joining. */
+[dir="rtl"] .stp-brand__badge{letter-spacing:0}
+.stp-brand__price{margin-inline-start:auto;font:700 19px/1 var(--font-display);color:var(--gold-ink);white-space:nowrap}
+.stp-brand__actions{display:flex;gap:10px}
+.stp-brand__actions .btn{flex:1 1 0;min-width:0;justify-content:center}
 @media (prefers-reduced-motion:reduce){
   .stsw__track,.stsw__thumb{transition:none}
   .stp-pop{animation:none}
   .st-head__preview,.stc-swatch,.stx__opt{transition:none}
+  .stsw__word{transition:none}
 }

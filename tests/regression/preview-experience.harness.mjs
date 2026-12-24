@@ -1,5 +1,8 @@
 /**
  * Phase 130.1a — Preview Experience & Branding polish harness.
+ * Phase 130.1b — monitors for Cashier, a true-ratio phone, in-device
+ * language, the full Admin Overview, colour undo/redo and the identity
+ * specimen.
  *
  *   node tests/regression/preview-experience.harness.mjs [--root <repo>]
  *
@@ -47,6 +50,7 @@ const PX = await load("src/lib/previewExperiences.js");
 const PP = await load("src/lib/popoverPlacement.js");
 const SS = await load("src/lib/settingsSave.js");
 const TR = await load("src/i18n/translations.js");
+const CH = await load("src/lib/colorHistory.js");
 
 let pass = 0, fail = 0;
 const failures = [];
@@ -68,14 +72,16 @@ check("previewExperiences.js", !!PX);
 check("popoverPlacement.js", !!PP);
 check("settingsSave.js", !!SS);
 check("translations.js", !!TR?.translations);
+check("colorHistory.js", !!CH);
 
 /* ═══ four experience models ════════════════════════════════════════════ */
 section("four experience models");
 if (PX) {
   const ids = PX.PREVIEW_EXPERIENCES.map((e) => e.id);
   check("exactly four, in order", JSON.stringify(ids) === JSON.stringify(["guest", "admin", "cashier", "kitchen"]), ids);
-  check("devices phone / laptop / laptop / monitor",
-    JSON.stringify(PX.PREVIEW_EXPERIENCES.map((e) => e.device)) === JSON.stringify(["phone", "laptop", "laptop", "monitor"]));
+  check("devices phone / laptop / monitor / monitor (Cashier on a counter monitor)",
+    JSON.stringify(PX.PREVIEW_EXPERIENCES.map((e) => e.device)) === JSON.stringify(["phone", "laptop", "monitor", "monitor"]));
+  check("device captions translated", ["Phone", "Laptop", "Monitor"].every((d) => !!tr("en", `admin.previewDevice${d}`) && !!tr("ar", `admin.previewDevice${d}`)));
   const vp = Object.fromEntries(PX.PREVIEW_EXPERIENCES.map((e) => [e.id, e.viewport]));
   check("guest is a 390px phone", vp.guest.width === 390);
   check("admin and cashier are real desktop viewports (1280/1440)", [1280, 1440].includes(vp.admin.width) && [1280, 1440].includes(vp.cashier.width));
@@ -94,15 +100,19 @@ if (PX) {
 }
 
 /* ═══ preview languages ═════════════════════════════════════════════════ */
-section("preview languages independent of enabled locales");
+section("language changes only inside the devices");
 if (PX) {
-  check("both languages always offered", JSON.stringify(PX.PREVIEW_LANGUAGES) === JSON.stringify(["en", "ar"]));
+  check("staff screens offer both languages", JSON.stringify(PX.PREVIEW_LANGUAGES) === JSON.stringify(["en", "ar"]));
   check("starts in the app language", PX.initialPreviewLanguage("ar") === "ar" && PX.initialPreviewLanguage("en") === "en");
   check("unknown app language → English", PX.initialPreviewLanguage("fr") === "en" && PX.initialPreviewLanguage(undefined) === "en");
+  check("guest keeps an enabled language", PX.guestPreviewLanguage("ar", ["en", "ar"]) === "ar" && PX.guestPreviewLanguage("en", ["en", "ar"]) === "en");
+  check("guest falls back to the first enabled language", PX.guestPreviewLanguage("ar", ["en"]) === "en" && PX.guestPreviewLanguage("en", ["ar"]) === "ar");
+  check("guest with no list → English", PX.guestPreviewLanguage("ar", []) === "en" && PX.guestPreviewLanguage("ar", undefined) === "en");
   const ws = src("src/screens/admin/settings/PreviewExperienceWorkspace.jsx");
-  check("workspace does not filter by enabled languages", ws.length > 0 && !ws.includes("resolveEnabledLanguages") && !ws.includes("languagesEnabled"));
+  check("no language control outside the devices", ws.length > 0 && !ws.includes("stp-seg") && !ws.includes("PREVIEW_LANGUAGES.map"));
+  check("guest language clamped by the live availability rule", ws.includes("guestPreviewLanguage(language, resolveEnabledLanguages(settings.languagesEnabled))"));
+  check("in-device switchers drive the preview language", ws.includes("onLanguageChange={onLanguageChange}") && ws.includes("useLanguageOverride(language, onLanguageChange)"));
   check("workspace never calls the app's setLanguage", !/useLanguage\(\)[^;]*setLanguage/.test(ws) && !ws.includes("persistLanguage"));
-  check("language selector is always rendered (no enabled.length gate)", !/enabled\.length\s*>\s*1/.test(ws) && ws.includes("PREVIEW_LANGUAGES.map"));
 }
 
 /* ═══ device fitting ════════════════════════════════════════════════════ */
@@ -115,9 +125,11 @@ if (PX) {
   check("never enlarged past 1:1", big.scale === 1 && big.width === 1280);
   check("no room → scale 0", PX.fitDevice({ availWidth: 10, availHeight: 10, viewport: { width: 1280, height: 800 }, chrome: { x: 24, y: 48 } }).scale === 0);
   const p = PX.fitPhone({ availWidth: 900, availHeight: 700, chrome: { x: 20, y: 20 } });
-  check("phone keeps 390 logical width and real height", p.viewport.width === 390 && p.viewport.height === 680 && p.scale === 1, p);
+  check("phone is always a real 390 × 844 handset", p.viewport.width === 390 && p.viewport.height === 844, p);
+  check("short stage scales the whole phone to fit its height", p.scale < 1 && p.height + 20 <= 700 && Math.abs(p.scale - 680 / 844) < 0.002, p);
+  check("phone keeps its proportions when scaled", Math.abs(p.width / p.height - 390 / 844) < 0.01, p);
   const tall = PX.fitPhone({ availWidth: 900, availHeight: 2000, chrome: { x: 20, y: 20 } });
-  check("phone height capped at 844", tall.viewport.height === 844);
+  check("tall stage: 1:1, never enlarged", tall.scale === 1 && tall.height === 844);
   const narrow = PX.fitPhone({ availWidth: 300, availHeight: 600, chrome: { x: 20, y: 20 } });
   check("narrow stage scales the whole phone (layout stays 390)", narrow.viewport.width === 390 && narrow.scale < 1 && narrow.width + 20 <= 300, narrow);
 }
@@ -146,6 +158,108 @@ if (PX) {
   check("attention rows name a real table number", att.length >= 2 && att.every((i) => Number.isInteger(i.tableNumber)), att);
   check("demo sessions are preview-only roles", PX.PREVIEW_SESSIONS.admin.role === "admin" && PX.PREVIEW_SESSIONS.cashier.role === "cashier" && PX.PREVIEW_SESSIONS.cashier.preview === true);
   check("demo tables are fictional preview ids", PX.PREVIEW_TABLES.length === 12 && PX.PREVIEW_TABLES.every((t) => t.id.startsWith("preview-table-")));
+  const unpaidAt7 = a.filter((o) => o.tableNumber === 7 && o.paymentStatus !== "paid" && o.status !== "canceled");
+  check("one table holds two unpaid orders (the Combine bills offer shows)", unpaidAt7.length === 2);
+  ls.writes = 0;
+  const h = PX.buildPreviewHistory(now, "en");
+  check("history: settled, paid, fictional, before now, writes nothing",
+    h.length >= 6 && h.every((o) => o.status === "delivered" && o.paymentStatus === "paid" && /^DEMO-\d+$/.test(o.orderId) && new Date(o.createdAt).getTime() < now) && ls.writes === 0);
+  check("history ids never collide with the live demo", h.every((o) => !a.some((x) => x.orderId === o.orderId)));
+  check("history uses both payment methods", new Set(h.map((o) => o.paymentMethod.id)).size === 2);
+  check("history in Arabic too", /[\u0600-\u06FF]/.test(PX.buildPreviewHistory(now, "ar")[0].items[0].name));
+}
+
+/* ═══ Admin Overview fidelity ═══════════════════════════════════════════ */
+section("Admin Overview matches the live screen");
+{
+  const staff = src("src/screens/admin/settings/experiences/StaffPreviews.jsx");
+  const live = src("src/screens/admin/AdminDashboardScreen.jsx");
+  const order = (text, marks) => marks.map((m) => text.indexOf(m));
+  const marks = ['className="ad-kpis', "<RevenueAnalytics", '"admin.operations"', "<AcceptingOrdersCard", "<BusyModeCard", "<NeedsAttentionSection", '"admin.orderStatus"', '"admin.recentOrders"'];
+  const sOrder = order(staff.slice(staff.indexOf("export function AdminDashboardPreview")), marks);
+  const lOrder = order(live.slice(live.indexOf("<AdminLayout")), marks);
+  check("every live Overview section is in the preview", sOrder.every((i) => i >= 0), sOrder);
+  check("…in the live order", sOrder.every((v, i) => i === 0 || v > sOrder[i - 1]) && lOrder.every((v, i) => i === 0 || v > lOrder[i - 1]), { sOrder, lOrder });
+  check("figures come from the live calculation modules",
+    ["filterToday", "summarizeRevenue", "summarizeOrderStatuses", "summarizeTopItems", "summarizePeakTimes", "buildAttentionItems", "getAcceptingOrdersState", "filterOrdersToPeriod"].every((f) => staff.includes(f)));
+  check("Recent orders shows the live 'Showing n of m' count", staff.includes('t("admin.showing", "Showing")') && staff.includes("RECENT_ORDERS_LIMIT = 8"));
+  check("report and drill-down are inert", staff.includes("onOpenReport={noop}") && staff.includes("onOpenDetail={noop}"));
+  const ao = src("src/screens/admin/AcceptingOrdersCard.jsx");
+  const bm = src("src/screens/admin/BusyModeCard.jsx");
+  check("Accepting Orders: one view, live card still writes through its store", ao.includes("export function AcceptingOrdersCardView") && /setAcceptingOrdersMode\(restaurant\.slug, next\)/.test(ao) && ao.includes("<AcceptingOrdersCardView"));
+  check("Busy Mode: one view, live card still writes through its store", bm.includes("export function BusyModeCardView") && bm.includes("setBusyMode(restaurant.slug, next)") && bm.includes("updatePrepTimeConfig(restaurant.slug, values)"));
+  check("the views themselves write nothing", !/setAcceptingOrdersMode|setBusyMode|updatePrepTimeConfig/.test(ao.slice(ao.indexOf("export function AcceptingOrdersCardView"))) && !/setBusyMode\(|updatePrepTimeConfig\(/.test(bm.slice(bm.indexOf("export function BusyModeCardView"))));
+  check("preview keeps Operations in local state", staff.includes('useState("auto")') && staff.includes("setPrep((p) =>"));
+  const lo = src("src/screens/admin/AdminLiveOrdersScreen.jsx");
+  check("Cashier: live predicates, counts and Combine row reused", staff.includes("FILTER_PREDICATE") && staff.includes("FILTER_COUNT_TABS") && staff.includes("<CombineHintRow") && lo.includes("export function CombineHintRow") && lo.includes("<CombineHintRow"));
+  check("Kitchen: tickets advance only in local state", staff.includes("setMoved((prev) =>") && !staff.includes("updateCustomerOrderStatus"));
+}
+
+/* ═══ translation fix ═══════════════════════════════════════════════════ */
+section("Live Orders subtitle translated");
+{
+  const lo = src("src/screens/admin/AdminLiveOrdersScreen.jsx");
+  check("hard-coded English subtitle gone", !/order\{restaurantOrders\.length !== 1 \? "s" : ""\} total for/.test(lo));
+  check("live screen and preview share liveOrdersSubtitle", lo.includes("liveOrdersSubtitle(t, restaurantOrders.length, restaurant.name)") && src("src/screens/admin/settings/experiences/StaffPreviews.jsx").includes("liveOrdersSubtitle(t, orders.length, restaurantName)"));
+  for (const k of ["liveOrdersTotalOne", "liveOrdersTotalOther"]) {
+    const en = tr("en", `admin.${k}`), ar = tr("ar", `admin.${k}`);
+    check(`${k}: EN and AR with {name}`, !!en && !!ar && en.includes("{name}") && ar.includes("{name}") && /[\u0600-\u06FF]/.test(ar));
+  }
+  check("plural forms carry {n}", tr("en", "admin.liveOrdersTotalOther").includes("{n}") && tr("ar", "admin.liveOrdersTotalOther").includes("{n}"));
+}
+
+/* ═══ colour undo / redo ════════════════════════════════════════════════ */
+section("colour undo / redo");
+if (CH) {
+  let h = CH.createColorHistory();
+  h = CH.recordEdit(h, "#D4A94E", "#916d1d");
+  h = CH.recordEdit(h, "#916d1d", "#24221e");
+  check("two edits → two steps", h.past.length === 2 && h.future.length === 0);
+  check("no-op edit records nothing", CH.recordEdit(h, "#24221e", "#24221E") === h);
+  const u1 = CH.undoColor(h, "#24221e");
+  check("undo returns the colour before the last edit", u1.color === "#916d1d");
+  const u2 = CH.undoColor(u1.history, u1.color);
+  check("undo again returns the original", u2.color === "#d4a94e" && CH.undoColor(u2.history, u2.color) === null);
+  const r1 = CH.redoColor(u2.history, u2.color);
+  check("redo steps forward", r1.color === "#916d1d" && CH.redoColor(r1.history, r1.color).color === "#24221e");
+  const branched = CH.recordEdit(u1.history, "#916d1d", "#000000");
+  check("a new edit clears redo", branched.future.length === 0 && CH.redoColor(branched, "#000000") === null);
+  let big = CH.createColorHistory();
+  for (let i = 0; i < 80; i++) big = CH.recordEdit(big, `#0000${String(i).padStart(2, "0")}`, `#0001${String(i).padStart(2, "0")}`);
+  check("history is bounded", big.past.length === CH.COLOR_HISTORY_LIMIT);
+  const k = (o) => CH.historyKey({ ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, key: "", code: "", ...o });
+  check("Ctrl+Z / ⌘Z = undo", k({ ctrlKey: true, key: "z" }) === "undo" && k({ metaKey: true, key: "z" }) === "undo");
+  check("Ctrl+Shift+Z and Ctrl+Y = redo", k({ ctrlKey: true, shiftKey: true, key: "Z" }) === "redo" && k({ ctrlKey: true, key: "y" }) === "redo");
+  check("Arabic layout (physical Z key) works", k({ ctrlKey: true, key: "ئ", code: "KeyZ" }) === "undo");
+  check("plain Z, Alt+Ctrl+Z → nothing", k({ key: "z" }) === null && k({ ctrlKey: true, altKey: true, key: "z" }) === null);
+  const cp = src("src/screens/admin/settings/ColorPickerField.jsx");
+  check("a drag is one step (opened on change, closed on pointer-up)", cp.includes("onPointerUp={endEdit}") && cp.includes("onLostPointerCapture={endEdit}") && /const apply = \(nextHsv\) => \{\s*beginEdit\(\);/.test(cp));
+  check("an arrow press/hold is one step", (cp.match(/onKeyUp=\{endEdit\}/g) || []).length === 2);
+  check("a text-field visit is one step, opened before the text is applied", /beginEdit\(\);\s*onHexText\(e\.target\.value\)/.test(cp) && (cp.match(/onBlur=\{endEdit\}/g) || []).length >= 3);
+  check("nothing to undo → native text undo kept", cp.includes("if (!step) return;"));
+  check("undo moves only this draft colour (no save)", !/saveSettings|persist|localStorage/.test(cp));
+} else {
+  check("colorHistory loads", false);
+}
+
+/* ═══ Branding layout and header control ════════════════════════════════ */
+section("Branding row, picker centring, specimen, header control");
+{
+  const st = src("src/screens/admin/AdminSettingsScreen.jsx");
+  const css = src("src/theme/global.css");
+  const bp = src("src/screens/admin/settings/BrandPreview.jsx");
+  check("Appearance and both colours share one row", /className="stb__top"[\s\S]{0,900}stb__cell--mode[\s\S]{0,1500}stb__cell--colors/.test(st));
+  check("three equal columns (gap-aware third)", css.includes("grid-template-columns:calc((100% - 2 * var(--stb-gap)) / 3) minmax(0,1fr)"));
+  check("switch is a pill of its own, as tall as the tiles", /\.stsw\{[^}]*min-height:64px[^}]*border-radius:999px/.test(css) && /\.stb__top \.stc-swatch\{[^}]*min-height:64px/.test(css));
+  check("format switch and HEX centred; HEX sized to 7 chars", /\.stc-formats\{[^}]*align-self:center/.test(css) && /\.stc-entry__hex\{width:132px;text-align:center/.test(css));
+  check("Preview Experience sits in the sticky navigation row", /className="st-head__navrow"[\s\S]{0,4000}className="st-head__preview"/.test(st) && st.indexOf("st-head__navrow") < st.indexOf('className="st-head__preview"'));
+  check("inline preview is the identity specimen, not the long menu", st.includes("<BrandPreview") && !st.includes("<GuestMenuPreview") && !st.includes('density="inline"'));
+  check("specimen shows mark, logo, both fonts, category, badge, both buttons",
+    ["BrandMarkStatic", "RestaurantIdentity", "stp-brand__heading", "stp-brand__body", "<CategoryTab", "badge--neutral", 'variant="primary"', 'variant="outline"'].every((x) => bp.includes(x)));
+  check("specimen uses the guest token builder and writes nothing", bp.includes("buildCustomerThemeVars") && !/localStorage|sessionStorage|fetch\(|window\.open/.test(bp));
+  check("specimen copy translated", ["brandSampleHeading", "brandSampleBody", "brandSampleCategory", "brandSampleBadge", "brandSamplePrimary", "brandSampleSecondary", "brandPreviewTag", "brandPreviewTitle"].every((k) => !!tr("en", `admin.${k}`) && !!tr("ar", `admin.${k}`) && tr("en", `admin.${k}`) !== tr("ar", `admin.${k}`)));
+  check("workspace options fill the column height", /\.stx__selector\{display:grid;grid-auto-rows:minmax\(0,1fr\);align-self:stretch/.test(css));
+  check("workspace header is one row", css.includes(".modal.stp-workspace .modal__head{display:contents}"));
 }
 
 /* ═══ inert data and links ══════════════════════════════════════════════ */

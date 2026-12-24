@@ -85,11 +85,11 @@ export const FILTER_TABS = [
 
 /* §4 — the only tabs that carry a count. Kept beside FILTER_TABS so adding a
    tab and deciding whether it earns a count are one edit, not two. */
-const FILTER_COUNT_TABS = ["active", "unpaid"];
+export const FILTER_COUNT_TABS = ["active", "unpaid"];
 
 /* The one place a filter key becomes a question about an order. "all" is
    absent on purpose — it is the no-op default in the selector below. */
-const FILTER_PREDICATE = {
+export const FILTER_PREDICATE = {
   /* Phase 110.2 — takes the restaurant timezone so this tab means the same
      "today" the Overview does. Every other predicate ignores the second
      argument, which is why they are left untouched. */
@@ -792,7 +792,7 @@ export default function AdminLiveOrdersScreen({ restaurant, session, onSignOut, 
       <header className="ad-header anim-rise" style={{ animationDelay: "40ms" }}>
         <h1 className="ad-header__title">{t("admin.liveOrders", "Live orders")}</h1>
         <p className="ad-header__subtitle">
-          {restaurantOrders.length} order{restaurantOrders.length !== 1 ? "s" : ""} total for {restaurant.name}.
+          {liveOrdersSubtitle(t, restaurantOrders.length, restaurant.name)}
         </p>
       </header>
 
@@ -845,27 +845,11 @@ export default function AdminLiveOrdersScreen({ restaurant, session, onSignOut, 
           more than one unpaid order says so, once, where the operator is
           already looking, and one press combines them. */}
       {canBill && combineHints.length > 0 && (
-        <div className="ad-hints anim-rise" style={{ animationDelay: "80ms" }}>
-          {combineHints.map((hint) => (
-            <button
-              type="button"
-              key={hint.tableId}
-              className="ad-hint"
-              disabled={billBusy}
-              onClick={() => combineOrders(hint.orders.map((o) => o.orderId))}
-            >
-              <Layers size={14} strokeWidth={2} aria-hidden="true" />
-              <span className="ad-hint__table">
-                {t("customer.yourTable", "Table")} {formatTableNumber(hint.tableNumber)}
-              </span>
-              <span className="ad-hint__count">
-                {t("bill.unpaidOrders", "{n} unpaid orders").replace("{n}", String(hint.orders.length))}
-              </span>
-              <span className="ad-hint__total">{fmtPrice(hint.total)}</span>
-              <span className="ad-hint__cta">{t("bill.combine", "Combine bills")}</span>
-            </button>
-          ))}
-        </div>
+        <CombineHintRow
+          hints={combineHints}
+          disabled={billBusy}
+          onCombine={(hint) => combineOrders(hint.orders.map((o) => o.orderId))}
+        />
       )}
 
       {visibleGroups.length > 0 && (
@@ -1373,6 +1357,47 @@ export default function AdminLiveOrdersScreen({ restaurant, session, onSignOut, 
 /* ── One live order card (collapsed summary + expandable details) ───────── */
 /* Phase 130.1a — exported for the Settings preview (demo orders, no-op
    actions). Pure: everything it does goes through the callbacks it is given. */
+/* Phase 130.1b — the "combine bills" offers, as one piece the Preview
+   Experience can draw with demo data. Markup and classes are unchanged. */
+export function CombineHintRow({ hints, disabled, onCombine }) {
+  const { t } = useLanguage();
+  return (
+    <div className="ad-hints anim-rise" style={{ animationDelay: "80ms" }}>
+      {hints.map((hint) => (
+        <button
+          type="button"
+          key={hint.tableId}
+          className="ad-hint"
+          disabled={disabled}
+          onClick={() => onCombine(hint)}
+        >
+          <Layers size={14} strokeWidth={2} aria-hidden="true" />
+          <span className="ad-hint__table">
+            {t("customer.yourTable", "Table")} {formatTableNumber(hint.tableNumber)}
+          </span>
+          <span className="ad-hint__count">
+            {t("bill.unpaidOrders", "{n} unpaid orders").replace("{n}", String(hint.orders.length))}
+          </span>
+          <span className="ad-hint__total">{fmtPrice(hint.total)}</span>
+          <span className="ad-hint__cta">{t("bill.combine", "Combine bills")}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/* Phase 130.1b — the subtitle was hard-coded English, so an Arabic Live
+   Orders screen said "6 orders total for …". The count follows the same
+   shape as i18n/counts: an English singular/plural, and an Arabic plural
+   that puts the number after a fixed phrase so it is grammatical for any n.
+   The restaurant name is substituted, never translated. */
+export function liveOrdersSubtitle(t, n, name) {
+  return (n === 1
+    ? t("admin.liveOrdersTotalOne", "1 order total for {name}.")
+    : t("admin.liveOrdersTotalOther", "{n} orders total for {name}.")
+  ).replace("{n}", String(n)).replace("{name}", name);
+}
+
 export function LiveOrderCard({
   order, expanded, onToggle, isUpdating, onMarkDelivered, onCancelOrder, onMarkAsPaid, onPrint, isNew,
   /* Phase 112.1 — combining, without a mode. The card is draggable and
