@@ -4,7 +4,8 @@ import { Info, Phone, Mail, MapPin, X } from "lucide-react";
 import { useLanguage } from "../../../i18n/useLanguage.js";
 import { useBodyScrollLock } from "../../../lib/useBodyScrollLock.js";
 import RestaurantIdentity from "./RestaurantIdentity.jsx";
-import { isSafeImageUrl } from "../../../lib/safeImage.js";
+import { isSafeImageUrl, isSafeImageSrc } from "../../../lib/safeImage.js";
+import { isAssetRef, useImageAssetSrc } from "../../../lib/imageAssets.js";
 
 /**
  * RestaurantInfo — Phase 81. The one customer-facing surface for the things a
@@ -104,7 +105,17 @@ function RestaurantInfoSheet({ settings, restaurantName, onClose }) {
   /* §16 — a malformed or unreachable cover simply is not rendered, so the
      sheet falls back to the identity block above it rather than showing the
      browser's broken-image glyph. */
-  const showCover = isSafeImageUrl(settings.coverImageUrl) && !coverFailed;
+  /* Phase 130.0 — the cover can now be an image uploaded to this device
+     (an asset reference), exactly like the logo. It resolves through the
+     same hook the logo uses; a hosted value keeps the original http(s)-only
+     rule, and an uploaded one must resolve to a safe raster data URL. */
+  const coverValue = (settings.coverImageUrl || "").trim();
+  const coverSrc = useImageAssetSrc(coverValue || null);
+  const coverOk = isAssetRef(coverValue)
+    ? isSafeImageSrc(coverSrc)
+    : isSafeImageUrl(coverValue) && coverSrc === coverValue;
+  const showCover = coverOk && !coverFailed;
+  useEffect(() => { setCoverFailed(false); }, [coverValue]);
   const hasContact = !!(phone || email || address);
 
   return (
@@ -133,7 +144,7 @@ function RestaurantInfoSheet({ settings, restaurantName, onClose }) {
         {showCover && (
           <div className="rinfo__cover">
             <img
-              src={settings.coverImageUrl.trim()}
+              src={coverSrc}
               alt=""
               onError={() => setCoverFailed(true)}
             />

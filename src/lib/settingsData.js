@@ -25,6 +25,7 @@ import { defaultWorkingHours, normalizeWorkingHours } from "./acceptingOrders.js
 import { coerceDefaultLanguage } from "../i18n/language.js";
 import { normalizeCurrency } from "./format.js";
 import { resolveAppearance, DEFAULT_APPEARANCE } from "./theme.js";
+import { readStoredRecord, writeVerified, sameValue } from "./checkedStorage.js";
 
 const SETTINGS_KEY_PREFIX = "pro_order_settings";
 
@@ -129,26 +130,36 @@ function notifyChange(restaurantSlug) {
   }
 }
 
-function seedIfEmpty(restaurantSlug) {
-  try {
-    if (localStorage.getItem(settingsKey(restaurantSlug)) === null) {
-      localStorage.setItem(settingsKey(restaurantSlug), JSON.stringify(defaultSettings(restaurantSlug)));
-    }
-  } catch {
-    // localStorage unavailable — getSettings falls back to defaults directly
-  }
-}
+/* Phase 130.0 — reads no longer seed. An absent record already reads as
+   the defaults below; writing those defaults on a READ only made a page view
+   create data, and a later write could not tell "the owner saved defaults"
+   from "someone looked". The record is created by the first explicit save. */
 
 /** This restaurant's settings, merged over the defaults (so a partially-
     saved object from an older shape never crashes a screen expecting a
     newer field — same defensive merge every settings screen should do). */
 export function getSettings(restaurantSlug) {
-  seedIfEmpty(restaurantSlug);
   const defaults = defaultSettings(restaurantSlug);
   try {
     const raw = localStorage.getItem(settingsKey(restaurantSlug));
     if (!raw) return defaults;
     const stored = JSON.parse(raw);
+    /* Phase 130.0 — a non-object (an array, a number) used to be spread
+       into the defaults as if it were a record. For these NON-MUTATING
+       consumers the fallback is still the defaults, exactly as before; the
+       difference is only that nothing can be built on it — every write now
+       goes through readSettingsStored, which reports this as unavailable. */
+    if (!stored || typeof stored !== "object" || Array.isArray(stored)) return defaults;
+    return normalizeSettings(defaults, stored);
+  } catch {
+    return defaults;
+  }
+}
+
+/* The one read-side normalisation, shared by getSettings and the checked
+   read below so the two cannot drift. Pure: it never writes. */
+function normalizeSettings(defaults, stored) {
+  {
     const languagesEnabled = { ...defaults.languagesEnabled, ...(stored.languagesEnabled || {}) };
     return {
       ...defaults,
@@ -202,18 +213,124 @@ export function getSettings(restaurantSlug) {
          Settings save writes the normalized shape, removing them for good. */
       workingHours: normalizeWorkingHours(stored.workingHours),
     };
-  } catch {
-    return defaults;
   }
+}
+
+/**
+ * Phase 130.0 — the checked, side-effect-free read the Settings screen and
+ * every settings WRITE use.
+ *
+ *   missing      the key was never written. `settings` is the defaults, so
+ *                the screen can show them; the first explicit Save creates
+ *                the record. Nothing is seeded here.
+ *   ok           a readable record of any compatible age, normalised exactly
+ *                as getSettings normalises it (legacy hours, JOD, coerced
+ *                default language, inferred displayNameSet, dark appearance).
+ *   unavailable  storage threw, the bytes are not JSON, are not a record, or
+ *                name another restaurant. `settings` is null: there is no
+ *                honest value to show and nothing may be written over it.
+ *
+ * @returns {{state:"missing"|"ok"|"unavailable", settings:object|null, raw:string|null, stored:object|null, reason?:string}}
+ */
+export function readSettingsStored(restaurantSlug) {
+  const read = readStoredRecord(settingsKey(restaurantSlug), restaurantSlug);
+  const defaults = defaultSettings(restaurantSlug);
+  if (read.state === "unavailable") return { ...read, settings: null };
+  if (read.state === "missing") return { ...read, settings: defaults };
+  return { ...read, settings: normalizeSettings(defaults, read.stored) };
+}
+
+/* Fields a patch may carry. Identity (restaurantSlug), machinery
+   (updatedAt), the derived intent flag (displayNameSet) and the fixed
+   currency are written by this module, never accepted from a caller. */
+export const SETTINGS_PATCHABLE_FIELDS = [
+  "name", "logoUrl", "coverImageUrl", "description", "primaryColor", "accentColor",
+  "headingFont", "bodyFont", "appearance", "serviceChargePercent", "timeZone",
+  "defaultLanguage", "languagesEnabled", "paymentMethodsEnabled", "contactPhone",
+  "contactEmail", "contactAddress", "googleReviewUrl", "receiptLanguage", "workingHours",
+];
+
+/**
+ * Phase 130.0 — write ONLY the fields this session edited, on top of the
+ * latest readable record, and prove the write.
+ *
+ *   - Starts from the STORED object (not a defaults-filled copy), so unknown
+ *     fields, legacy shapes the edit did not touch and newer fields another
+ *     tab wrote are carried through byte-for-byte in meaning.
+ *   - `baseline` is what this editing session loaded. A field that changed
+ *     in storage since then AND is being set to something else here is a
+ *     conflict: refused, nothing written, never silently overwritten. A
+ *     field another tab changed that this patch does not mention is kept.
+ *   - A patch that changes nothing writes nothing.
+ *   - A write that throws or does not read back is a failure: no event, and
+ *     no would-be record is returned.
+ *
+ * @param {string} restaurantSlug
+ * @param {object} patch      edited top-level fields only
+ * @param {{baseline?: object}} [options]
+ * @returns {{ok:true, unchanged?:true, settings:object, previousRaw?:string|null, writtenRaw?:string}
+ *          |{ok:false, reason:"unavailable"|"conflict"|"write_failed"|"write_unverified", fields?:string[]}}
+ */
+export function saveSettingsPatch(restaurantSlug, patch, { baseline } = {}) {
+  const read = readSettingsStored(restaurantSlug);
+  if (read.state === "unavailable") return { ok: false, reason: "unavailable" };
+  const current = read.settings;
+  const keys = Object.keys(patch || {}).filter((k) => SETTINGS_PATCHABLE_FIELDS.includes(k));
+
+  if (baseline) {
+    const fields = keys.filter((k) => !sameValue(current[k], baseline[k]) && !sameValue(current[k], patch[k]));
+    if (fields.length) return { ok: false, reason: "conflict", fields };
+  }
+
+  const effective = keys.filter((k) => !sameValue(current[k], patch[k]));
+  if (effective.length === 0) return { ok: true, unchanged: true, settings: current };
+
+  const next = { ...(read.stored || defaultSettings(restaurantSlug)), restaurantSlug };
+  for (const k of effective) next[k] = patch[k];
+  if (effective.includes("languagesEnabled")) {
+    next.languagesEnabled = { ...current.languagesEnabled, ...(patch.languagesEnabled || {}) };
+  }
+  if (effective.includes("paymentMethodsEnabled")) {
+    next.paymentMethodsEnabled = { ...current.paymentMethodsEnabled, ...(patch.paymentMethodsEnabled || {}) };
+  }
+  /* Same coercions as updateSettings, applied only to what this save owns. */
+  if (effective.includes("languagesEnabled") || effective.includes("defaultLanguage")) {
+    next.defaultLanguage = coerceDefaultLanguage(
+      next.defaultLanguage ?? current.defaultLanguage,
+      { ...current.languagesEnabled, ...(next.languagesEnabled || {}) }
+    );
+  }
+  if (effective.includes("appearance")) next.appearance = resolveAppearance(next.appearance);
+  if (effective.includes("workingHours")) next.workingHours = normalizeWorkingHours(next.workingHours);
+  /* Phase 112.2c intent: only a save that carries a NAME records a decision. */
+  if (effective.includes("name")) next.displayNameSet = true;
+  next.updatedAt = new Date().toISOString();
+
+  const serialized = JSON.stringify(next);
+  const written = writeVerified(settingsKey(restaurantSlug), serialized);
+  if (!written.ok) return { ok: false, reason: written.reason };
+  notifyChange(restaurantSlug);
+  return {
+    ok: true,
+    settings: normalizeSettings(defaultSettings(restaurantSlug), next),
+    previousRaw: read.raw,
+    writtenRaw: serialized,
+  };
 }
 
 /**
  * @param {string} restaurantSlug
  * @param {object} patch — any subset of the settings shape (see defaultSettings)
- * @returns {object} the updated, fully-merged settings
+ * @returns {object|null} the updated, fully-merged settings — or null when the
+ *   stored record is unreadable or the write did not verifiably land
  */
 export function updateSettings(restaurantSlug, patch) {
-  const current = getSettings(restaurantSlug);
+  /* Phase 130.0 — built on the CHECKED read: an unreadable record is
+     refused (null) rather than replaced by a write assembled from fallback
+     defaults. A missing record still starts from the defaults. */
+  const read = readSettingsStored(restaurantSlug);
+  if (read.state === "unavailable") return null;
+  const current = read.settings;
   const languagesEnabled = { ...current.languagesEnabled, ...(patch.languagesEnabled || {}) };
   const updated = {
     ...current,
@@ -259,11 +376,13 @@ export function updateSettings(restaurantSlug, patch) {
     }),
     updatedAt: new Date().toISOString(),
   };
-  try {
-    localStorage.setItem(settingsKey(restaurantSlug), JSON.stringify(updated));
-  } catch {
-    // localStorage unavailable — fail silently, matches menuData.js's pattern
-  }
+  /* Phase 130.0 — this used to swallow a failed write, announce a change
+     anyway and hand back the would-be record, so a caller adopting the
+     return value believed something storage never held. A failed or
+     unverified write now returns null and announces nothing. (The Settings
+     screen saves through saveSettingsPatch; no current caller uses this.) */
+  const written = writeVerified(settingsKey(restaurantSlug), JSON.stringify(updated));
+  if (!written.ok) return null;
   notifyChange(restaurantSlug);
   return updated;
 }

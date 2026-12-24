@@ -26,6 +26,7 @@ npm run test:integrity      # every suite; fails if any fails
 npm run test:feedback       # Phase 128 Feedback management (read-only helpers)
 npm run test:tables         # Phase 129 Tables and QR access
 npm run test:reservations   # Phase 129.3 staff table reservations
+npm run test:settings       # Phase 130.0 restaurant settings persistence
 ```
 
 `test:feedback` (Phase 128, `feedback-management.harness.mjs`) is separate
@@ -38,6 +39,41 @@ by exact id AND the current restaurant (other restaurant, missing,
 ambiguous, corrupt and unreadable stores) and never exposes QR tokens,
 identity keys or session details. It runs in `Europe/London` so a DST change
 is crossed. Nothing it reads is written back.
+
+`test:settings` (Phase 130.0, `settings.harness.mjs`) is separate from the
+integrity runner. It imports the real settings stores (`settingsData.js`,
+`kitchenAlertData.js`, `staffCallAlertData.js`), `alertPurposes.js`,
+`permissions.js` and the Phase 130.0 `checkedStorage.js` / `settingsSave.js`
+into Node with an in-memory `localStorage`, and protects:
+
+- checked reads: missing (defaults shown, nothing seeded), readable (sparse
+  legacy records normalised exactly as before: hours, JOD, coerced default
+  language, `displayNameSet`, unknown fields visible) and unavailable
+  (storage throws, malformed JSON, arrays, numbers, another restaurant's
+  record) for all three stores, with stored bytes unchanged;
+- the legacy write paths no longer lie: a thrown or unverified `setItem`
+  returns no would-be record, sends no change event, and an unreadable
+  record is never overwritten from fallback defaults;
+- patch writes: only edited fields, unknown fields and other keys kept, a
+  no-op writes nothing, a newer unrelated edit from another tab survives, a
+  stale conflicting edit is refused, `displayNameSet` intent, legacy hours
+  left untouched unless edited, overnight / 24h hours, restaurant isolation;
+- one Save across three keys: preflight refuses before any write
+  (unreadable store, conflict, final duplicate sound — paired swaps allowed),
+  failed vs partial outcomes reported per store with verified records,
+  guarded rollback of a lone kitchen write (refused if another write landed
+  in between), retry, alert-only saves never touching the settings key, and
+  Customer Assistance never written by Save;
+- image references: only this session's unreferenced uploads are released,
+  never a committed or still-drafted one, never on an unknown outcome;
+- validation: edited phone / e-mail / image URLs refuse, unchanged legacy
+  values are flagged without blocking, Google / language / HEX / sound rules
+  unchanged, error → section mapping and section order; Admin-only
+  `SETTINGS_MANAGE`.
+
+Pointed at the 2c57b37 baseline with `--root` it reports the defects this
+phase fixed (20 failures: silent write failures, seeding on read, overwriting unreadable data
+and the missing checked boundary).
 
 `test:reservations` (Phase 129.3, `reservations.harness.mjs`) is separate
 from the integrity runner too. It imports the real reservation modules
@@ -227,6 +263,7 @@ Expected baseline:
 | Category availability and arrangement | 39 | 356 / 356 |
 | Tables and QR access (`test:tables`) | 13 | 169 / 169 |
 | Table reservations (`test:reservations`) | 15 | 389 / 389 |
+| Restaurant settings (`test:settings`) | 7 | 131 / 131 |
 
 Phase 127.0 changed one category check, transparently: `C2` asserted that a
 blank emoji defaulted to "🍽️". The owner discontinued category emoji, so

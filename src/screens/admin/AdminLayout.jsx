@@ -340,8 +340,11 @@ export default function AdminLayout({
           it the sidebar also jumped sideways moving between these pages.
 
           Phase 129 — Tables & Access joins them: its table cards reach
-          three to four columns only with the wide content width. */}
-      <div className={`ad-shell ${activeKey === "menu" || activeKey === "categories" || activeKey === "feedback" || activeKey === "tables" ? "ad-shell--wide" : ""}`}>
+          three to four columns only with the wide content width.
+
+          Phase 130.0 — Restaurant Settings joins them, so its in-page
+          section bar and two-region Profile line up with Tables & Access. */}
+      <div className={`ad-shell ${activeKey === "menu" || activeKey === "categories" || activeKey === "feedback" || activeKey === "tables" || activeKey === "settings" ? "ad-shell--wide" : ""}`}>
         <aside className="ad-sidebar">
           {/* §5 — the venue being managed, from the same live settings source
               the header used to read, so a rename still lands here with no

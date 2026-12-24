@@ -32,6 +32,7 @@
  */
 
 import { SOUND_TYPES, DEFAULT_SOUND_TYPE } from "./alertSound.js";
+import { readStoredRecord, writeVerified, sameValue } from "./checkedStorage.js";
 
 /* The cancellation alert's default. Any value other than DEFAULT_SOUND_TYPE
    satisfies §39 out of the box; "beep" is the sharpest of the three, which
@@ -77,18 +78,10 @@ function notifyChange(restaurantSlug) {
   }
 }
 
-function seedIfEmpty(restaurantSlug) {
-  try {
-    if (localStorage.getItem(alertsKey(restaurantSlug)) === null) {
-      localStorage.setItem(
-        alertsKey(restaurantSlug),
-        JSON.stringify(defaultAlertSettings(restaurantSlug))
-      );
-    }
-  } catch {
-    // localStorage unavailable — reads fall back to defaults directly
-  }
-}
+/* Phase 130.0 — reads no longer seed. An absent record already reads as
+   the defaults below; writing those defaults on a READ only made a page view
+   create data, and a later write could not tell "the owner saved defaults"
+   from "someone looked". The record is created by the first explicit save. */
 
 function coerceVolume(value, fallback) {
   const v = Number(value);
@@ -107,23 +100,81 @@ function coerceSoundType(value, fallback) {
  * @param {string} restaurantSlug
  */
 export function getKitchenAlertSettings(restaurantSlug) {
-  seedIfEmpty(restaurantSlug);
   const defaults = defaultAlertSettings(restaurantSlug);
   try {
     const raw = localStorage.getItem(alertsKey(restaurantSlug));
     if (!raw) return defaults;
     const stored = JSON.parse(raw);
-    return {
-      ...defaults,
-      ...stored,
-      soundEnabled: stored.soundEnabled !== false,
-      soundType: coerceSoundType(stored.soundType, defaults.soundType),
-      canceledSoundType: coerceSoundType(stored.canceledSoundType, defaults.canceledSoundType),
-      volume: coerceVolume(stored.volume, defaults.volume),
-    };
+    if (!stored || typeof stored !== "object" || Array.isArray(stored)) return defaults;
+    return normalizeKitchenAlerts(defaults, stored);
   } catch {
     return defaults;
   }
+}
+
+function normalizeKitchenAlerts(defaults, stored) {
+  return {
+    ...defaults,
+    ...stored,
+    soundEnabled: stored.soundEnabled !== false,
+    soundType: coerceSoundType(stored.soundType, defaults.soundType),
+    canceledSoundType: coerceSoundType(stored.canceledSoundType, defaults.canceledSoundType),
+    volume: coerceVolume(stored.volume, defaults.volume),
+  };
+}
+
+/**
+ * Phase 130.0 — the checked, side-effect-free read (see checkedStorage.js):
+ * missing → defaults to show, nothing seeded; ok → normalised as above;
+ * unavailable → settings null, and nothing may be written over it.
+ */
+export function readKitchenAlertsStored(restaurantSlug) {
+  const read = readStoredRecord(alertsKey(restaurantSlug), restaurantSlug);
+  const defaults = defaultAlertSettings(restaurantSlug);
+  if (read.state === "unavailable") return { ...read, settings: null };
+  if (read.state === "missing") return { ...read, settings: defaults };
+  return { ...read, settings: normalizeKitchenAlerts(defaults, read.stored) };
+}
+
+const KITCHEN_PATCHABLE = ["soundEnabled", "soundType", "canceledSoundType", "volume"];
+
+/**
+ * Phase 130.0 — write only the edited fields over the latest readable record
+ * and prove it. Same contract as settingsData.saveSettingsPatch: unreadable →
+ * refused; a field changed elsewhere since `baseline` and set differently
+ * here → conflict; nothing effective → unchanged, nothing written; a failed
+ * or unverified write → failure with no event. The kitchen-internal purpose
+ * rule is NOT applied here: the Settings save judges every purpose across
+ * both alert stores on the final values before writing either (Phase 96.3).
+ */
+export function saveKitchenAlertPatch(restaurantSlug, patch, { baseline } = {}) {
+  const read = readKitchenAlertsStored(restaurantSlug);
+  if (read.state === "unavailable") return { ok: false, reason: "unavailable" };
+  const current = read.settings;
+  const keys = Object.keys(patch || {}).filter((k) => KITCHEN_PATCHABLE.includes(k));
+  if (baseline) {
+    const fields = keys.filter((k) => !sameValue(current[k], baseline[k]) && !sameValue(current[k], patch[k]));
+    if (fields.length) return { ok: false, reason: "conflict", fields };
+  }
+  const effective = keys.filter((k) => !sameValue(current[k], patch[k]));
+  if (effective.length === 0) return { ok: true, unchanged: true, settings: current };
+  const next = { ...(read.stored || defaultAlertSettings(restaurantSlug)), restaurantSlug };
+  for (const k of effective) {
+    if (k === "soundEnabled") next.soundEnabled = !!patch.soundEnabled;
+    else if (k === "volume") next.volume = coerceVolume(patch.volume, current.volume);
+    else next[k] = coerceSoundType(patch[k], current[k]);
+  }
+  next.updatedAt = new Date().toISOString();
+  const serialized = JSON.stringify(next);
+  const written = writeVerified(alertsKey(restaurantSlug), serialized);
+  if (!written.ok) return { ok: false, reason: written.reason };
+  notifyChange(restaurantSlug);
+  return {
+    ok: true,
+    settings: normalizeKitchenAlerts(defaultAlertSettings(restaurantSlug), next),
+    previousRaw: read.raw,
+    writtenRaw: serialized,
+  };
 }
 
 /* Phase 96.3 — soundFieldId() and findDuplicateSoundPurpose() were removed.
@@ -169,10 +220,14 @@ export function findSoundPurposeConflict(current, patch) {
  *
  * @param {string} restaurantSlug
  * @param {{soundEnabled?: boolean, soundType?: string, volume?: number}} patch
- * @returns {object} the updated settings
+ * @returns {{ok:boolean, settings:object|null, reason?:string, conflict?:object}}
  */
 export function updateKitchenAlertSettings(restaurantSlug, patch) {
-  const current = getKitchenAlertSettings(restaurantSlug);
+  /* Phase 130.0 — the checked read: an unreadable record is refused rather
+     than replaced by a write built on fallback defaults. */
+  const read = readKitchenAlertsStored(restaurantSlug);
+  if (read.state === "unavailable") return { ok: false, reason: "unavailable", settings: null };
+  const current = read.settings;
 
   /* The constraint is enforced at the storage boundary too, so no future
      caller can write a KITCHEN record whose own two purposes share a sound.
@@ -204,11 +259,10 @@ export function updateKitchenAlertSettings(restaurantSlug, patch) {
     updatedAt: new Date().toISOString(),
   };
 
-  try {
-    localStorage.setItem(alertsKey(restaurantSlug), JSON.stringify(next));
-  } catch {
-    // localStorage unavailable — fail silently, matches every other data module
-  }
+  /* Phase 130.0 — a failed or unverified write is ok:false with the record
+     as it really is, and announces nothing. It used to report ok:true. */
+  const written = writeVerified(alertsKey(restaurantSlug), JSON.stringify(next));
+  if (!written.ok) return { ok: false, reason: written.reason, settings: current };
   notifyChange(restaurantSlug);
   return { ok: true, settings: next };
 }

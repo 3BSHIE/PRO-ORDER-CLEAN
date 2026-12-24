@@ -31,6 +31,7 @@
  */
 
 import { SOUND_TYPES } from "./alertSound.js";
+import { readStoredRecord, writeVerified, sameValue } from "./checkedStorage.js";
 
 /* Phase 98.0 — the Staff Call alert's own default.
 
@@ -84,18 +85,10 @@ function notifyChange(restaurantSlug) {
   }
 }
 
-function seedIfEmpty(restaurantSlug) {
-  try {
-    if (localStorage.getItem(alertsKey(restaurantSlug)) === null) {
-      localStorage.setItem(
-        alertsKey(restaurantSlug),
-        JSON.stringify(defaultAlertSettings(restaurantSlug))
-      );
-    }
-  } catch {
-    // localStorage unavailable — reads fall back to defaults directly
-  }
-}
+/* Phase 130.0 — reads no longer seed. An absent record already reads as
+   the defaults below; writing those defaults on a READ only made a page view
+   create data, and a later write could not tell "the owner saved defaults"
+   from "someone looked". The record is created by the first explicit save. */
 
 function coerceVolume(value, fallback) {
   const v = Number(value);
@@ -115,22 +108,68 @@ function coerceSoundType(value, fallback) {
  * @param {string} restaurantSlug
  */
 export function getStaffCallAlertSettings(restaurantSlug) {
-  seedIfEmpty(restaurantSlug);
   const defaults = defaultAlertSettings(restaurantSlug);
   try {
     const raw = localStorage.getItem(alertsKey(restaurantSlug));
     if (!raw) return defaults;
     const stored = JSON.parse(raw);
-    return {
-      ...defaults,
-      ...stored,
-      soundEnabled: stored.soundEnabled !== false,
-      soundType: coerceSoundType(stored.soundType, defaults.soundType),
-      volume: coerceVolume(stored.volume, defaults.volume),
-    };
+    if (!stored || typeof stored !== "object" || Array.isArray(stored)) return defaults;
+    return normalizeStaffCallAlerts(defaults, stored);
   } catch {
     return defaults;
   }
+}
+
+function normalizeStaffCallAlerts(defaults, stored) {
+  return {
+    ...defaults,
+    ...stored,
+    soundEnabled: stored.soundEnabled !== false,
+    soundType: coerceSoundType(stored.soundType, defaults.soundType),
+    volume: coerceVolume(stored.volume, defaults.volume),
+  };
+}
+
+/** Phase 130.0 — checked, side-effect-free read (see kitchenAlertData). */
+export function readStaffCallAlertsStored(restaurantSlug) {
+  const read = readStoredRecord(alertsKey(restaurantSlug), restaurantSlug);
+  const defaults = defaultAlertSettings(restaurantSlug);
+  if (read.state === "unavailable") return { ...read, settings: null };
+  if (read.state === "missing") return { ...read, settings: defaults };
+  return { ...read, settings: normalizeStaffCallAlerts(defaults, read.stored) };
+}
+
+const STAFF_PATCHABLE = ["soundEnabled", "soundType", "volume"];
+
+/** Phase 130.0 — checked patch write; same contract as saveKitchenAlertPatch. */
+export function saveStaffCallAlertPatch(restaurantSlug, patch, { baseline } = {}) {
+  const read = readStaffCallAlertsStored(restaurantSlug);
+  if (read.state === "unavailable") return { ok: false, reason: "unavailable" };
+  const current = read.settings;
+  const keys = Object.keys(patch || {}).filter((k) => STAFF_PATCHABLE.includes(k));
+  if (baseline) {
+    const fields = keys.filter((k) => !sameValue(current[k], baseline[k]) && !sameValue(current[k], patch[k]));
+    if (fields.length) return { ok: false, reason: "conflict", fields };
+  }
+  const effective = keys.filter((k) => !sameValue(current[k], patch[k]));
+  if (effective.length === 0) return { ok: true, unchanged: true, settings: current };
+  const next = { ...(read.stored || defaultAlertSettings(restaurantSlug)), restaurantSlug };
+  for (const k of effective) {
+    if (k === "soundEnabled") next.soundEnabled = !!patch.soundEnabled;
+    else if (k === "volume") next.volume = coerceVolume(patch.volume, current.volume);
+    else next.soundType = coerceSoundType(patch.soundType, current.soundType);
+  }
+  next.updatedAt = new Date().toISOString();
+  const serialized = JSON.stringify(next);
+  const written = writeVerified(alertsKey(restaurantSlug), serialized);
+  if (!written.ok) return { ok: false, reason: written.reason };
+  notifyChange(restaurantSlug);
+  return {
+    ok: true,
+    settings: normalizeStaffCallAlerts(defaultAlertSettings(restaurantSlug), next),
+    previousRaw: read.raw,
+    writtenRaw: serialized,
+  };
 }
 
 /**
@@ -139,10 +178,14 @@ export function getStaffCallAlertSettings(restaurantSlug) {
  *
  * @param {string} restaurantSlug
  * @param {{soundEnabled?: boolean, soundType?: string, volume?: number}} patch
- * @returns {object} the updated settings
+ * @returns {object|null} the updated settings, or null when the record is unreadable or the write did not land
  */
 export function updateStaffCallAlertSettings(restaurantSlug, patch) {
-  const current = getStaffCallAlertSettings(restaurantSlug);
+  /* Phase 130.0 — refused (null) on an unreadable record instead of writing
+     over it from fallback defaults. */
+  const read = readStaffCallAlertsStored(restaurantSlug);
+  if (read.state === "unavailable") return null;
+  const current = read.settings;
   const next = {
     ...current,
     ...patch,
@@ -157,11 +200,10 @@ export function updateStaffCallAlertSettings(restaurantSlug, patch) {
     updatedAt: new Date().toISOString(),
   };
 
-  try {
-    localStorage.setItem(alertsKey(restaurantSlug), JSON.stringify(next));
-  } catch {
-    // localStorage unavailable — fail silently, matches every other data module
-  }
+  /* Phase 130.0 — a failed or unverified write returns null and announces
+     nothing; it used to return the would-be record as if saved. */
+  const written = writeVerified(alertsKey(restaurantSlug), JSON.stringify(next));
+  if (!written.ok) return null;
   notifyChange(restaurantSlug);
   return next;
 }

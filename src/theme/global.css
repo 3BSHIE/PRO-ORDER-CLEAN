@@ -16987,3 +16987,133 @@ html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !importan
   .tb-filter__panel{animation:none}
   .tb-filter__btn,.rsv-dur__opt{transition:none}
 }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   PHASE 130.0 — RESTAURANT SETTINGS: SECTIONS, COMPACT PROFILE, SAVE BAR
+
+   One page, one draft, six in-page sections. Every class here is st-* or
+   ad-settings__* and Settings-only; ImageAssetField is restyled only inside
+   .st-prof, so the Product and Category editors are untouched.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+.st-head{padding-bottom:14px}
+
+/* Inactive panels stay mounted so no draft or card state is lost; [hidden]
+   must win over .ad-settings__group's own display. */
+.st-panel[hidden]{display:none !important}
+.ad-settings__group.st-panel + .ad-settings__group.st-panel{margin-top:0}
+.st-panel__hint{margin:0 0 10px}
+
+/* ── The section bar ─────────────────────────────────────────────────────
+   A row of quiet tabs on a hairline. The selected one is named by colour,
+   weight, its icon and a 2px gold rule — never by colour alone, and it is
+   also aria-selected. Below the width that fits six, the strip scrolls
+   sideways inside itself (the page never does), and the script keeps the
+   selected tab in view. */
+.st-tabs{margin:0 0 16px;border-bottom:1px solid var(--border);min-width:0}
+.st-tabs__strip{
+  display:flex;gap:2px;min-width:0;
+  overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;
+  scrollbar-width:none}
+.st-tabs__strip::-webkit-scrollbar{display:none}
+.st-tab{
+  position:relative;flex:none;
+  display:inline-flex;align-items:center;gap:8px;
+  min-height:44px;padding:0 14px;margin:0;
+  border:0;border-radius:var(--r-sm) var(--r-sm) 0 0;background:none;
+  color:var(--text-2);font:600 13.5px/1.2 var(--font-body);
+  white-space:nowrap;cursor:pointer;
+  transition:color .15s,background-color .15s}
+.st-tab svg{flex:none;color:var(--text-3);transition:color .15s}
+.st-tab:hover{color:var(--text-1);background:var(--surface-2)}
+.st-tab--active{color:var(--text-1)}
+.st-tab--active svg{color:var(--gold)}
+.st-tab--active::after{
+  content:"";position:absolute;inset-inline:10px;bottom:0;height:2px;
+  border-radius:2px 2px 0 0;background:var(--gold)}
+.st-tab:focus-visible{outline:2px solid var(--gold);outline-offset:-2px}
+/* Mid widths (sidebar + ~730px of content at 1024): a little less padding
+   so all six fit without scrolling; below that the strip scrolls. */
+@media (max-width:1180px){
+  .st-tab{padding:0 10px;gap:7px}
+}
+/* Unsaved work in a section: a small amber dot; a blocking problem: red.
+   Both carry visually hidden text, so the dot is never the only signal. */
+.st-tab__mark{flex:none;width:7px;height:7px;border-radius:50%;background:var(--preparing)}
+.st-tab__mark--error{background:var(--canceled)}
+@media (prefers-reduced-motion:reduce){
+  .st-tab,.st-tab svg{transition:none}
+}
+
+/* ── Profile: Identity | Contact ─────────────────────────────────────────
+   Two regions side by side, a hairline between them, each a simple column
+   with one gap. Below 860px (the page's single breakpoint) they stack in
+   DOM order — identity first. */
+.st-prof{padding:16px 18px}
+.st-prof__grid{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+  align-items:start}
+.st-prof__region{display:flex;flex-direction:column;gap:12px;min-width:0}
+.st-prof__region:first-child{padding-inline-end:24px}
+.st-prof__region + .st-prof__region{
+  padding-inline-start:24px;border-inline-start:1px solid var(--border)}
+.st-prof__title{
+  margin:0;font:700 11.5px/1.3 var(--font-body);
+  letter-spacing:.06em;text-transform:uppercase;color:var(--text-3)}
+[dir="rtl"] .st-prof__title{letter-spacing:0;text-transform:none;font-size:12.5px}
+@media (max-width:860px){
+  .st-prof__grid{grid-template-columns:minmax(0,1fr);row-gap:18px}
+  .st-prof__region:first-child{padding-inline-end:0}
+  .st-prof__region + .st-prof__region{
+    padding-inline-start:0;border-inline-start:0;
+    padding-top:16px;border-top:1px solid var(--border)}
+}
+
+/* Logo and cover side by side, each a bounded preview with its three tools
+   spanning exactly the preview's width — the Product editor's control. The
+   cover preview is wider (≈16:9), because that is the shape guests see. */
+.st-prof__images{display:flex;flex-wrap:wrap;align-items:flex-start;gap:12px 22px}
+.st-prof__image{min-width:0}
+.st-prof .img-field__preview{width:130px;height:84px}
+.st-prof .img-field__img{max-width:122px;max-height:76px}
+.st-prof .img-field__tools{width:130px;justify-content:space-between}
+.st-prof__image--cover .img-field__preview{width:150px}
+.st-prof__image--cover .img-field__img{max-width:142px}
+.st-prof__image--cover .img-field__tools{width:150px}
+.st-prof .img-field .field__hint{max-width:150px}
+.st-prof__desc .mm-textarea{min-height:76px;resize:vertical}
+
+/* Contact rows: label above, a small leading icon inside the field. */
+.st-cfield{gap:6px}
+.st-cfield__box{position:relative;min-width:0}
+.st-cfield__icon{
+  position:absolute;inset-inline-start:13px;top:50%;transform:translateY(-50%);
+  color:var(--text-3);pointer-events:none}
+.st-cfield__input{padding-block:10px;padding-inline-start:40px}
+/* An LTR value (phone, e-mail, link) in an Arabic page: the input's own
+   inline-start is now the LEFT edge, while the icon sits on the right with
+   the rest of the page — so the icon gap is set physically, and the value
+   lines up with the other right-aligned fields. */
+[dir="rtl"] .st-cfield__box--ltr .st-cfield__input{
+  padding-left:15px;padding-right:40px;text-align:right}
+@media (pointer:coarse){
+  .st-cfield__input{padding-block:12px}
+}
+.st-hint--warn{color:var(--preparing)}
+
+/* ── The shared save bar ─────────────────────────────────────────────────
+   Status on one side, actions on the other; a real error or partial-save
+   message, when there is one, sits above both inside the bar so it stays
+   in view at any scroll position. */
+.ad-settings__save-actions{
+  display:flex;align-items:center;gap:8px;flex-wrap:wrap;
+  margin-inline-start:auto}
+.ad-settings__save-msg{
+  flex:1 0 100%;margin:0;padding:8px 12px;border-radius:var(--r-sm);
+  background:var(--canceled-soft);color:var(--canceled);
+  font-size:12.5px;line-height:1.45}
+.ad-settings__dirty--error{color:var(--canceled)}
+@media (max-width:520px){
+  .ad-settings__save-actions{width:100%;margin-inline-start:0;flex-wrap:nowrap}
+  .ad-settings__save-bar .ad-settings__save-actions .btn{width:auto;flex:1 1 0;min-width:0;padding-inline:10px}
+}

@@ -113,12 +113,19 @@ export default function ImageAssetField({
   hint = null,
   previewAlt = "",
   actionsLayout = "text",
+  /* Phase 130.0 — both optional; no existing caller passes them. A screen
+     that validates the value on Save (Restaurant Settings) gives the field a
+     focus target — the hosted-URL control, since a bad value can only come
+     from a typed URL — and a message to show under it. */
+  controlId,
+  error: fieldError = null,
 }) {
   const { t } = useLanguage();
   const fileRef = useRef(null);
   const baseId = useId();
   const urlInputId = `${baseId}-url`;
   const urlPopId = `${baseId}-urlpop`;
+  const messageId = `${baseId}-msg`;
   /* Phase 126.1f — what the popover is anchored to and gives focus back to. */
   const toolsRef = useRef(null);
   const urlBtnRef = useRef(null);
@@ -216,6 +223,8 @@ export default function ImageAssetField({
             urlPopId={urlPopId}
             toolsRef={toolsRef}
             urlBtnRef={urlBtnRef}
+            controlId={controlId}
+            describedBy={error || fieldError ? messageId : undefined}
             hasImage={Boolean(value)}
             busy={busy}
             showUrl={showUrl}
@@ -261,7 +270,9 @@ export default function ImageAssetField({
               no height to spare. */}
           <button
             type="button"
+            id={controlId}
             className="img-field__urltoggle"
+            aria-describedby={error || fieldError ? messageId : undefined}
             aria-expanded={showUrl}
             onClick={() => setShowUrl((open) => !open)}
           >
@@ -327,10 +338,12 @@ export default function ImageAssetField({
       )}
 
       {error
-        ? <span className="field__hint field__hint--error" role="alert">{error}</span>
-        : hint
-          ? <span className="field__hint">{hint}</span>
-          : null}
+        ? <span id={messageId} className="field__hint field__hint--error" role="alert">{error}</span>
+        : fieldError
+          ? <span id={messageId} className="field__hint field__hint--error">{fieldError}</span>
+          : hint
+            ? <span className="field__hint">{hint}</span>
+            : null}
     </div>
   );
 }
@@ -346,7 +359,7 @@ export default function ImageAssetField({
  * aria-expanded and names the popover it controls.
  */
 function IconActions({
-  t, fileRef, label, urlLabel, urlPopId, toolsRef, urlBtnRef, hasImage, busy, showUrl,
+  t, fileRef, label, urlLabel, urlPopId, toolsRef, urlBtnRef, controlId, describedBy, hasImage, busy, showUrl,
   onToggleUrl, onFile, onRemove,
 }) {
   const uploadRef = useRef(null);
@@ -381,6 +394,8 @@ function IconActions({
       </button>
       <button
         ref={urlBtnRef}
+        id={controlId}
+        aria-describedby={describedBy}
         type="button"
         className="mm-icon-btn img-field__tool"
         aria-label={urlLabel}
