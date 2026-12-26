@@ -423,6 +423,19 @@ function SettingsEditor({ restaurant, session, onSignOut, onNavigate }) {
      focus its invalid entry — set by a blocked Save. */
   const [pickerOpen, setPickerOpen] = useState(null);
   const [pickerFocusToken, setPickerFocusToken] = useState(0);
+  /* Phase 130.1c — one undo-history generation per colour. Bumping a
+     field's number gives its picker a fresh, empty history (colorHistory
+     documents the policy): a Save that committed settings, Discard, Reset,
+     and a clean refresh that adopted a DIFFERENT committed colour. A save
+     that did not commit settings leaves them alone, so pending edits keep
+     their undo. */
+  const [colorEpoch, setColorEpoch] = useState({ primaryColor: 0, accentColor: 0 });
+  const newColorBaseline = (fields = ["primaryColor", "accentColor"]) =>
+    setColorEpoch((prev) => {
+      const next = { ...prev };
+      for (const f of fields) next[f] = (prev[f] || 0) + 1;
+      return next;
+    });
   const [previewOpen, setPreviewOpen] = useState(false);
   const previewButtonRef = useRef(null);
   /* Focus goes back to the header control AFTER the workspace has unmounted
@@ -546,11 +559,25 @@ function SettingsEditor({ restaurant, session, onSignOut, onNavigate }) {
      page is left alone; Save's preflight decides what is a conflict. */
   const quietRef = useRef(true);
   quietRef.current = !isDirty;
+  const committedColorsRef = useRef(null);
+  committedColorsRef.current = committed.settings;
   useEffect(() => {
     function refresh(event) {
       if (event?.detail?.restaurantSlug && event.detail.restaurantSlug !== slug) return;
       if (!quietRef.current || savingRef.current) return;
       const fresh = loadCommitted(slug);
+      /* A colour that changed elsewhere is a new baseline for its undo. A
+         plain focus that re-reads the same values keeps the history. */
+      const was = committedColorsRef.current || {};
+      const moved = ["primaryColor", "accentColor"].filter(
+        (f) => String(fresh.settings?.[f] ?? "").toLowerCase() !== String(was[f] ?? "").toLowerCase()
+      );
+      if (moved.length) newColorBaseline(moved);
+      /* Quiet means any colour text still held equals the OLD baseline (an
+         undo back to it leaves the text behind); left in place it would be
+         what Save writes, silently reverting the adopted colour. */
+      setHexDraft({ primaryColor: null, accentColor: null });
+      setColorEntry({ primaryColor: null, accentColor: null });
       setCommitted(fresh);
       setDraft(fresh.settings);
       setAlertDraft(fresh.kitchen);
@@ -868,6 +895,7 @@ function SettingsEditor({ restaurant, session, onSignOut, onNavigate }) {
     setHexDraft({ primaryColor: null, accentColor: null });
     setColorEntry({ primaryColor: null, accentColor: null });
     setPickerOpen(null);
+    newColorBaseline();
     setLastSoundPurpose(null);
     setError(null);
     setSaveOutcome(null);
@@ -1009,6 +1037,7 @@ function SettingsEditor({ restaurant, session, onSignOut, onNavigate }) {
       setDraft(out.persisted.settings);
       setHexDraft({ primaryColor: null, accentColor: null });
       setColorEntry({ primaryColor: null, accentColor: null });
+      newColorBaseline();
     }
     if (committedNow("kitchen") && out.persisted.kitchen) setAlertDraft(out.persisted.kitchen);
     if (committedNow("staffCall") && out.persisted.staffCall) setStaffAlertDraft(out.persisted.staffCall);
@@ -1063,6 +1092,8 @@ function SettingsEditor({ restaurant, session, onSignOut, onNavigate }) {
        is left exactly as it is. */
     setColorEntry({ primaryColor: null, accentColor: null });
     setPickerOpen(null);
+    /* A deliberate new draft boundary: pre-reset colours are not undoable. */
+    newColorBaseline();
     setError(null);
   }
 
@@ -1381,8 +1412,9 @@ function SettingsEditor({ restaurant, session, onSignOut, onNavigate }) {
                 <div className="stb__swatches" role="group" aria-labelledby="st-colors-label">
                   {["primaryColor", "accentColor"].map((field) => (
                     <ColorPickerField
-                      key={field}
+                      key={`${slug}:${field}`}
                       field={field}
+                      historyEpoch={colorEpoch[field]}
                       label={field === "primaryColor" ? t("admin.primaryColor", "Primary Color") : t("admin.secondaryColor", "Secondary Color")}
                       color={draft[field]}
                       hexText={hexText(field)}
@@ -1427,19 +1459,9 @@ function SettingsEditor({ restaurant, session, onSignOut, onNavigate }) {
                 </div>
                 <p className="stb__hint">{t("admin.fontsHint", "Fonts apply to the guest menu.")}</p>
               </div>
-
-              {/* Beside what it resets: colours and fonts only, on the draft. */}
-              <div className="stb__reset">
-                <button type="button" className="btn btn--ghost btn--sm stb__reset-btn" onClick={handleResetTheme} disabled={resetDisabled}>
-                  <RotateCcw size={14} strokeWidth={2.2} aria-hidden="true" />
-                  <span>{t("admin.resetToDefault", "Reset to Default")}</span>
-                </button>
-                <span className="stb__hint">{t("admin.themeResetNoteShort", "Colours and fonts only. Save to apply.")}</span>
-              </div>
             </div>
 
             <div className="stb__preview">
-              <span className="stb__preview-label">{t("admin.livePreview", "Live preview")}</span>
               {/* Phase 130.1b — an identity specimen sized to its content
                   (autoHeight) and level with the controls: logo, mark,
                   both fonts, a category, a badge and both button roles. The
@@ -1463,6 +1485,16 @@ function SettingsEditor({ restaurant, session, onSignOut, onNavigate }) {
                 </PreviewFrame>
               </div>
             </div>
+          </div>
+          {/* Phase 130.1c — Reset is the card's footer, under BOTH columns, so
+              neither column is padded to match the other. Same semantics:
+              colours and fonts only, on the draft; Save applies. */}
+          <div className="stb__reset">
+            <button type="button" className="btn btn--ghost btn--sm stb__reset-btn" onClick={handleResetTheme} disabled={resetDisabled}>
+              <RotateCcw size={14} strokeWidth={2.2} aria-hidden="true" />
+              <span>{t("admin.resetToDefault", "Reset to Default")}</span>
+            </button>
+            <span className="stb__hint">{t("admin.themeResetNoteShort", "Colours and fonts only. Save to apply.")}</span>
           </div>
         </Card>
           </div>

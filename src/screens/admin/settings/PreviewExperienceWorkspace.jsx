@@ -249,7 +249,6 @@ function DeviceStage({ exp, title, settings, language, onLanguageChange, restaur
                     restaurantName={restaurantName}
                     language={language}
                     onLanguageChange={onLanguageChange}
-                    density="full"
                   />
                 ) : (
                   <StaffExperience

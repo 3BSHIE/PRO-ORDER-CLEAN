@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Pipette } from "lucide-react";
 import { useLanguage } from "../../../i18n/useLanguage.js";
 import {
   channelsFor,
@@ -7,7 +8,8 @@ import {
   normalizeHexText,
   parseChannels,
 } from "../../../lib/colorModel.js";
-import { createColorHistory, historyKey, recordEdit, redoColor, undoColor } from "../../../lib/colorHistory.js";
+import { createColorHistory, historyKey, isTextEntryEvent, recordEdit, redoColor, undoColor } from "../../../lib/colorHistory.js";
+import { sampleScreenColor, screenColorSupported } from "../../../lib/screenColor.js";
 import AnchoredPopover from "./AnchoredPopover.jsx";
 
 const FORMATS = ["hex", "rgb", "hsl"];
@@ -56,6 +58,19 @@ const CHANNEL_FALLBACK = { rgb: ["Red", "Green", "Blue"], hsl: ["Hue", "Saturati
  * kept here, so it survives closing and reopening the picker, and it moves
  * only this field's draft colour — nothing is saved. With nothing to undo,
  * the keys are left to the text field's own native undo.
+ *
+ * Phase 130.1c —
+ *   · the history is scoped to an editing baseline: `historyEpoch` changes
+ *     (Save that committed settings, Discard, Reset, a clean refresh that
+ *     adopted a new colour) start a fresh one, and an edit still open across
+ *     that change is dropped (see colorHistory);
+ *   · text fields (HEX, R/G/B, H/S/L) ALWAYS keep the browser's own text
+ *     undo/redo — the colour history answers only on the plane, the hue
+ *     strip, the format buttons and the eyedropper, and on the closed swatch
+ *     while it has focus;
+ *   · the eyedropper samples a colour from the screen through the browser's
+ *     EyeDropper (screenColor.js): one sample is one history step, a cancel
+ *     or failure changes nothing.
  */
 export default function ColorPickerField({
   field,
@@ -71,11 +86,20 @@ export default function ColorPickerField({
   onOpenChange,
   focusEntryToken,
   bounds,
+  historyEpoch = 0,
 }) {
   const { t } = useLanguage();
   const swatchRef = useRef(null);
-  /* Undo history for this colour (see colorHistory). */
+  /* Undo history for this colour (see colorHistory), one per editing
+     baseline. Reset during render, so nothing — not even the cleanup of a
+     picker closing in the same commit — can write into the old one after
+     the baseline moved. */
   const historyRef = useRef(createColorHistory());
+  const epochRef = useRef(historyEpoch);
+  if (epochRef.current !== historyEpoch) {
+    epochRef.current = historyEpoch;
+    historyRef.current = createColorHistory();
+  }
   const swatchId = `st-swatch-${field}`;
   const errorId = `${swatchId}-error`;
   const popId = `st-colorpop-${field}`;
@@ -91,6 +115,26 @@ export default function ColorPickerField({
     .replace("{label}", label)
     .replace("{value}", shown.toUpperCase());
 
+  /* One undo/redo step on this colour → the colour applied, or null. */
+  const stepHistory = (action, current) => {
+    const step = action === "undo"
+      ? undoColor(historyRef.current, current)
+      : redoColor(historyRef.current, current);
+    if (!step) return null;
+    historyRef.current = step.history;
+    onEntry(null);
+    onPick(step.color);
+    return step.color;
+  };
+  /* The closed swatch answers Ctrl/⌘+Z and Ctrl/⌘+Shift+Z (Ctrl+Y) while it
+     has focus, for this field only. Open, the picker body handles them. */
+  const onSwatchKey = (e) => {
+    if (open) return;
+    const action = historyKey(e);
+    if (!action) return;
+    if (stepHistory(action, shown)) { e.preventDefault(); e.stopPropagation(); }
+  };
+
   return (
     <div className="stc-field">
       <button
@@ -103,7 +147,9 @@ export default function ColorPickerField({
         aria-expanded={open}
         aria-controls={open ? popId : undefined}
         aria-describedby={message ? errorId : undefined}
+        aria-keyshortcuts="Control+Z Control+Shift+Z"
         onClick={() => onOpenChange(!open)}
+        onKeyDown={onSwatchKey}
       >
         <span className="stc-swatch__chip" style={{ "--stc-color": shown }} aria-hidden="true">
           {message && <span className="stc-swatch__flag">!</span>}
@@ -141,6 +187,8 @@ export default function ColorPickerField({
             onEntry={onEntry}
             focusEntryToken={focusEntryToken}
             historyRef={historyRef}
+            epochRef={epochRef}
+            stepHistory={stepHistory}
           />
         </AnchoredPopover>
       )}
@@ -148,7 +196,7 @@ export default function ColorPickerField({
   );
 }
 
-function PickerBody({ field, label, color, hexText, hexError, entry, entryError, onHexText, onPick, onEntry, focusEntryToken, historyRef }) {
+function PickerBody({ field, label, color, hexText, hexError, entry, entryError, onHexText, onPick, onEntry, focusEntryToken, historyRef, epochRef, stepHistory }) {
   const { t } = useLanguage();
   const [format, setFormat] = useState(entry?.format || "hex");
 
@@ -159,26 +207,69 @@ function PickerBody({ field, label, color, hexText, hexError, entry, entryError,
   const live = useRef(color);
   live.current = color;
   const editFrom = useRef(null);
-  const beginEdit = () => { if (editFrom.current === null) editFrom.current = live.current; };
+  const editEpoch = useRef(null);
+  const beginEdit = () => {
+    if (editFrom.current !== null) return;
+    editFrom.current = live.current;
+    editEpoch.current = epochRef.current;
+  };
   const endEdit = () => {
     if (editFrom.current === null) return;
-    historyRef.current = recordEdit(historyRef.current, editFrom.current, live.current);
+    /* An edit that began under an older baseline (Discard, Save, Reset
+       landed mid-gesture) is dropped rather than written into the new one. */
+    if (editEpoch.current === epochRef.current) {
+      historyRef.current = recordEdit(historyRef.current, editFrom.current, live.current);
+    }
     editFrom.current = null;
   };
+  /* Closing the picker mid-drag or mid-entry finishes that edit: the colour
+     it reached is already the draft, so it becomes one step. */
+  const endEditRef = useRef(endEdit);
+  endEditRef.current = endEdit;
+  useEffect(() => () => endEditRef.current(), []);
   const onHistoryKey = (e) => {
     const action = historyKey(e);
     if (!action) return;
+    /* Text fields keep native text undo/redo, history or not. */
+    if (isTextEntryEvent(e)) return;
     endEdit();
-    const step = action === "undo"
-      ? undoColor(historyRef.current, live.current)
-      : redoColor(historyRef.current, live.current);
-    if (!step) return; // nothing to step: a text field keeps its native undo
+    const applied = stepHistory(action, live.current);
+    if (!applied) return;
     e.preventDefault();
     e.stopPropagation();
-    historyRef.current = step.history;
-    live.current = step.color;
+    live.current = applied;
+  };
+
+  /* ── Eyedropper (screen colour sampling) ─────────────────────────────────
+     Feature-detected; the browser's own picker, started by this click only.
+     A pick is ONE edit through the same draft path as every other colour.
+     Cancel, failure, closing the picker or a new baseline change nothing. */
+  const eyeRef = useRef(null);
+  const sampling = useRef(null);
+  const [sampleNote, setSampleNote] = useState(null); // null | "unsupported" | "failed"
+  const eyeSupported = screenColorSupported();
+  useEffect(() => () => { sampling.current?.abort(); sampling.current = null; }, []);
+  const sampleFromScreen = async () => {
+    if (!eyeSupported) { setSampleNote("unsupported"); return; }
+    if (sampling.current) return;
+    endEdit();
+    setSampleNote(null);
+    const ctl = new AbortController();
+    sampling.current = ctl;
+    const epoch = epochRef.current;
+    const out = await sampleScreenColor({ signal: ctl.signal });
+    if (sampling.current !== ctl) return; // closed (aborted) meanwhile
+    sampling.current = null;
+    if (epoch !== epochRef.current) return; // baseline moved: stale sample
+    eyeRef.current?.focus({ preventScroll: true });
+    if (out.status === "failed") { setSampleNote("failed"); return; }
+    if (out.status !== "picked") return; // canceled
+    const before = live.current;
+    if ((before || "").toLowerCase() === out.hex) return; // same colour: no step
+    historyRef.current = recordEdit(historyRef.current, before, out.hex);
+    live.current = out.hex;
     onEntry(null);
-    onPick(step.color);
+    onPick(out.hex);
   };
   /* HSV is held here so the hue survives a fully desaturated or black colour,
      where the hex alone no longer carries one. Re-derived only when the
@@ -344,6 +435,7 @@ function PickerBody({ field, label, color, hexText, hexError, entry, entryError,
         onPointerDown={planeDown}
         onPointerMove={planeMove}
         onPointerUp={endEdit}
+        onPointerCancel={endEdit}
         onLostPointerCapture={endEdit}
         onKeyDown={planeKey}
         onKeyUp={endEdit}
@@ -368,6 +460,7 @@ function PickerBody({ field, label, color, hexText, hexError, entry, entryError,
         onPointerDown={hueDown}
         onPointerMove={hueMove}
         onPointerUp={endEdit}
+        onPointerCancel={endEdit}
         onLostPointerCapture={endEdit}
         onKeyDown={hueKey}
         onKeyUp={endEdit}
@@ -377,18 +470,34 @@ function PickerBody({ field, label, color, hexText, hexError, entry, entryError,
       </div>
 
       <div className="stc-entry">
-        <div className="stc-formats" role="group" aria-label={t("admin.colorFormat", "Colour format")}>
-          {FORMATS.map((f) => (
-            <button
-              key={f}
-              type="button"
-              className={`stc-formats__btn${format === f ? " is-on" : ""}${entry && entry.format === f ? " has-error" : ""}`}
-              aria-pressed={format === f}
-              onClick={() => setFormat(f)}
-            >
-              {f.toUpperCase()}
-            </button>
-          ))}
+        <div className="stc-entry__top">
+          <div className="stc-formats" role="group" aria-label={t("admin.colorFormat", "Colour format")}>
+            {FORMATS.map((f) => (
+              <button
+                key={f}
+                type="button"
+                className={`stc-formats__btn${format === f ? " is-on" : ""}${entry && entry.format === f ? " has-error" : ""}`}
+                aria-pressed={format === f}
+                onClick={() => setFormat(f)}
+              >
+                {f.toUpperCase()}
+              </button>
+            ))}
+          </div>
+          <button
+            ref={eyeRef}
+            type="button"
+            className={`stc-eye${eyeSupported ? "" : " is-unavailable"}`}
+            aria-label={t("admin.colorEyedropper", "Pick a colour from the screen")}
+            title={eyeSupported
+              ? t("admin.colorEyedropper", "Pick a colour from the screen")
+              : t("admin.colorEyedropperUnavailable", "Picking a colour from the screen isn't available in this browser.")}
+            aria-disabled={eyeSupported ? undefined : "true"}
+            aria-describedby={eyeSupported ? undefined : `st-eye-note-${field}`}
+            onClick={sampleFromScreen}
+          >
+            <Pipette size={16} strokeWidth={2.1} aria-hidden="true" />
+          </button>
         </div>
         {format === "hex" ? (
           <input
@@ -437,6 +546,18 @@ function PickerBody({ field, label, color, hexText, hexError, entry, entryError,
       {(hexError || entryError) && (
         <p className="th-color__error stc-pop__error" role="alert">{hexError || entryError}</p>
       )}
+      {!eyeSupported && (
+        <span id={`st-eye-note-${field}`} className="sr-only">
+          {t("admin.colorEyedropperUnavailable", "Picking a colour from the screen isn't available in this browser.")}
+        </span>
+      )}
+      <p className="stc-pop__note" role="status">
+        {sampleNote === "unsupported"
+          ? t("admin.colorEyedropperUnavailable", "Picking a colour from the screen isn't available in this browser.")
+          : sampleNote === "failed"
+            ? t("admin.colorEyedropperFailed", "Couldn't pick a colour from the screen. Nothing was changed.")
+            : ""}
+      </p>
     </div>
   );
 }

@@ -95,9 +95,15 @@ function ContactRow({ entry, t, inert = false }) {
      dial, mail or open a window. */
   if (!entry.href || inert) {
     /* The icon is decorative and the value is not self-describing, so the
-       channel name has to reach assistive tech some other way (§43). */
+       channel name has to reach assistive tech some other way (§43).
+       Phase 130.1c — a channel that IS a link on the live menu keeps the
+       link's 44px row in the preview, so the footer has the live height. */
+    const keepsTarget = inert && Boolean(entry.href);
     return (
-      <span className="cust-footer__contact-text" aria-label={`${label}: ${entry.value}`}>
+      <span
+        className={`cust-footer__contact-text${keepsTarget ? " cust-footer__contact-text--target" : ""}`}
+        aria-label={`${label}: ${entry.value}`}
+      >
         {body}
       </span>
     );

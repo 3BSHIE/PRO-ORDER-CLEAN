@@ -1,17 +1,12 @@
 import {
-  useState, useMemo, useCallback, useEffect, useLayoutEffect, useRef,
+  useState, useMemo, useCallback, useEffect, useRef,
   useSyncExternalStore,
 } from "react";
-import {
-  SearchX, ShoppingBag, ShoppingCart, Clock, UtensilsCrossed,
-} from "lucide-react";
+import { ShoppingCart, Clock } from "lucide-react";
 import Topbar  from "../../components/layout/Topbar.jsx";
 import Logo    from "../../components/brand/Logo.jsx";
-import Button  from "../../components/ui/Button.jsx";
 import ItemDetailsModal from "./components/ItemDetailsModal.jsx";
 import { GroupedView, ItemGrid } from "./components/ProductCard.jsx";
-import TableBadge from "./components/TableBadge.jsx";
-import ZaatarEntry from "./ai/ZaatarEntry.jsx";
 import AiChatOverlay from "./ai/AiChatOverlay.jsx";
 import { useAiChat } from "../../lib/aiChat.js";
 import { DEV_FLAG_AI_RECS, readFlag, subscribeFlags } from "../../lib/devFlags.js";
@@ -22,16 +17,14 @@ import { DEV_FLAG_AI_RECS, readFlag, subscribeFlags } from "../../lib/devFlags.j
    production build. */
 import { devPreviewIds } from "../../lib/aiRecommendations.js";
 import AssistanceButton from "./components/AssistanceButton.jsx";
-import RestaurantIdentity from "./components/RestaurantIdentity.jsx";
-import BrandMarkStatic from "../../components/brand/BrandMarkStatic.jsx";
-import LanguageSwitcher from "../../components/i18n/LanguageSwitcher.jsx";
 import { resolveEnabledLanguages } from "../../i18n/language.js";
-import { getLocalizedText, localizedVariants } from "../../lib/localizedContent.js";
-import { prefersReducedMotion } from "../../lib/motion.js";
 import CustomerFooter     from "./components/CustomerFooter.jsx";
 import RestaurantClosedNotice from "./components/RestaurantClosedNotice.jsx";
-import RestaurantInfo from "./components/RestaurantInfo.jsx";
-import MenuCover from "./components/MenuCover.jsx";
+import {
+  useMenuChrome, visibleMenuCategories, filterMenuItems,
+  MenuTopbar, MenuIdBar, MenuHeader, MenuSearchBlock, MenuCategoryNav,
+  MenuSectionBar, MenuUnavailable, SearchEmpty,
+} from "./components/MenuChrome.jsx";
 import { useLanguage } from "../../i18n/useLanguage.js";
 import { formatItemCount, formatResultCount } from "../../i18n/counts.js";
 import { resolveCustomerAccess } from "../../lib/tableData.js";
@@ -46,9 +39,6 @@ import { useMenuData } from "../../lib/useMenuData.js";
 import { useSettingsData } from "../../lib/useSettingsData.js";
 import { usePrepTime } from "../../lib/usePrepTime.js";
 import { useAcceptingOrders } from "../../lib/useAcceptingOrders.js";
-import { isCategoryVisibleNow } from "../../lib/categoryVisibility.js";
-import MenuSearchField from "../../components/menu/MenuSearchField.jsx";
-import CategoryTab from "../../components/menu/CategoryTab.jsx";
 import { fmtPrice } from "../../lib/format.js";
 import { buildCartLine } from "../../lib/cartLine.js";
 import { restaurantDisplayName } from "../../lib/restaurantName.js";
@@ -180,7 +170,6 @@ export default function CustomerMenuScreen({
 
 /* ── Menu Shell ──────────────────────────────────────────────────────────── */
 function MenuShell({ restaurant, table, session, onBackToAccess, onViewCart, onViewOrders }) {
-  const [activeCategory, setActiveCategory] = useState(null); // null = All
   const [searchQuery,    setSearchQuery]    = useState("");
   /* Phase 97.7 — `language` is the CUSTOMER language, and it is what resolves
      merchant-authored text (category and product names). System copy keeps
@@ -221,24 +210,6 @@ function MenuShell({ restaurant, table, session, onBackToAccess, onViewCart, onV
      duplicated. */
   const enabledLanguages = resolveEnabledLanguages(settings.languagesEnabled);
 
-  /* Phase 84 §5 — the PRO·ORDER mark's job on the Menu.
-     "Return to the main Customer Menu" while already ON the Menu means
-     getting back to the top of it. Deliberately the least destructive
-     reading: it does not reload, does not touch the session, the cart, the
-     language, the table or any order state, and it does not clear the search
-     or the chosen category either — a guest three screens down a category
-     wants to get back up, not to lose where they were.
-
-     Reduced motion gets an instant jump rather than a smooth scroll, matching
-     revealChip below. */
-  function handleHomeShortcut() {
-    try {
-      window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? "auto" : "smooth" });
-    } catch {
-      window.scrollTo(0, 0);
-    }
-  }
-
   /* ONE shared clock for every scheduled category, not one timer per
      category. Schedules only have minute resolution, so a 30s tick is more
      than precise enough to retire a category within moments of its boundary
@@ -251,26 +222,10 @@ function MenuShell({ restaurant, table, session, onBackToAccess, onViewCart, onV
 
   /* Categories the guest is allowed to see right now. Everything downstream
      — chips, grouped sections, the flat grid, and search — derives from this
-     one list, so there is exactly one place the rule is applied. */
+     one list (Phase 28), and the Special Category leads (Phase 113.0). The
+     rule lives in MenuChrome so Settings' preview applies the same one. */
   const categories = useMemo(
-    () => {
-      const visible = allCategories.filter((c) =>
-        isCategoryVisibleNow(c, { timeZone: settings.timeZone })
-      );
-      /* Phase 113.0 — the Special Category leads.
-
-         Applied HERE, after the visibility filter and to the one list every
-         consumer derives from, which gives three things at once: the chip
-         strip, the product sections and the active-category observer all
-         agree on the order; a designated category that is currently
-         unavailable is already gone before this runs, so Special is never a
-         way around availability; and the stored sortOrder is untouched —
-         this is a view of the Admin's ordering, not a rewrite of it. Drop
-         the designation and the category falls straight back into place. */
-      const at = visible.findIndex((c) => c.isSpecial);
-      if (at <= 0) return visible;
-      return [visible[at], ...visible.slice(0, at), ...visible.slice(at + 1)];
-    },
+    () => visibleMenuCategories(allCategories, settings.timeZone),
     // visibilityTick is an intentional dependency: it is what re-evaluates
     // schedules for a menu that is already open.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -300,55 +255,18 @@ function MenuShell({ restaurant, table, session, onBackToAccess, onViewCart, onV
   const cartTotal = getCartTotal(cart);
   const hasCartItems = cartCount > 0;
 
-  /* Derived: filtered + sorted items. Depends on the live categories/items
-     from useMenuData (Phase 21) so Admin edits — a renamed category, a
-     newly unavailable item, a reordered sort — show up immediately without
-     a page reload. */
-  const filteredItems = useMemo(() => {
-    const catOrder = Object.fromEntries(categories.map((c) => [c.id, c.sortOrder]));
-    const catNames = Object.fromEntries(
-      categories.map((c) => [c.id, localizedVariants(c.name).map((n) => n.toLowerCase())])
-    );
-
-    /* Phase 28 — the gate for EVERY list on this screen. Filtering here
-       rather than only in the grouped view is what stops a hidden
-       category's products leaking through search, which previously bypassed
-       the category list entirely and matched against the raw item array. */
-    const visibleCategoryIds = new Set(categories.map((c) => c.id));
-    let items = allMenuItems.filter((i) => visibleCategoryIds.has(i.categoryId));
-
-    /* Phase 99.0 §10 — the category strip became NAVIGATION, so it no longer
-       filters. Every category section is always rendered and the strip scrolls
-       to one; this is the minimal adaptation the new behaviour requires, and
-       it is the only business-logic change in this phase. Search still
-       filters exactly as before. */
-
-    const q = searchQuery.trim().toLowerCase();
-    if (q) {
-      /* Phase 97.7 §29 — search every language a field holds, not only the one
-         on screen. A guest reading the Arabic menu who types "chicken" still
-         finds برغر دجاج, and the reverse works too. The dataset is local and
-         small, so a couple of extra string compares per item cost nothing and
-         need no index. */
-      const matches = (value) =>
-        localizedVariants(value).some((text) => text.toLowerCase().includes(q));
-      items = items.filter(
-        (i) =>
-          matches(i.name) ||
-          matches(i.description) ||
-          (catNames[i.categoryId] || []).some((n) => n.includes(q))
-      );
-    }
-
-    return items.sort((a, b) => {
-      const cd = (catOrder[a.categoryId] || 99) - (catOrder[b.categoryId] || 99);
-      return cd !== 0 ? cd : (a.sortOrder || 0) - (b.sortOrder || 0);
-    });
-  }, [searchQuery, categories, allMenuItems]);
+  /* Derived: filtered + sorted items, from the live categories/items
+     (Phase 21) so Admin edits show up without a reload. Every list on this
+     screen is gated by category visibility (Phase 28); search matches every
+     language a field holds (Phase 97.7 §29). The strip is navigation, not a
+     filter (Phase 99.0 §10). One rule, shared with the Settings preview. */
+  const filteredItems = useMemo(
+    () => filterMenuItems(allMenuItems, categories, searchQuery),
+    [searchQuery, categories, allMenuItems]
+  );
 
   const isSearching  = searchQuery.trim().length > 0;
   const showGrouped  = !isSearching;
-  const activeCat    = categories.find((c) => c.id === activeCategory);
 
   /* Phase 74 §44/§45 — is there anything at all to order right now?
      Counted BEFORE the category filter and the search query, so this is
@@ -360,266 +278,17 @@ function MenuShell({ restaurant, table, session, onBackToAccess, onViewCart, onV
     return allMenuItems.some((i) => visibleCategoryIds.has(i.categoryId));
   }, [categories, allMenuItems]);
 
-  /* If the category the guest is currently browsing gets hidden underneath
-     them (staff toggled it, or its schedule just ended), drop the highlight
-     rather than underlining a strip entry that no longer exists. */
-  useEffect(() => {
-    if (activeCategory && !activeCat) setActiveCategory(null);
-  }, [activeCategory, activeCat]);
-
-  /* ── Phase 99.0 §9/§10 — category navigation ──────────────────────────
-
-     stickyOffset() is measured, never hardcoded: the topbar and the strip
-     both change height with the viewport and with the language, and a guessed
-     constant would eventually hide a category heading behind them. */
-  const catNavRef = useRef(null);
-  const spyPausedUntil = useRef(0);
-  /* The pending settle frame from a category jump; cancelled on unmount and
-     whenever a new jump starts, so no callback can outlive the screen. */
-  const settleFrame = useRef(0);
-  useEffect(() => () => cancelAnimationFrame(settleFrame.current), []);
-
-  /* ── Phase 113.0 §14–§22 — the smart collapsible header ────────────────
-
-     WHAT COLLAPSES, AND WHAT DOES NOT.
-
-     The expanded header — identity, greeting, prompt, search — is left
-     exactly where it is and simply scrolls away, as it always has. Nothing is
-     removed from the document flow, so the page never reflows and the scroll
-     position cannot jump: §22's hardest requirement is met by not creating
-     the problem rather than by compensating for it afterwards.
-
-     What is added is a compact identity bar that is position:FIXED, so it too
-     is outside the flow. It appears once the expanded header has passed
-     behind the topbar, which keeps the venue present for the whole scroll.
-
-     The category strip stays exactly one sticky element, as before; the only
-     thing that changes is its sticky top, and only by the compact bar's own
-     declared height (--menu-idbar-h in global.css, one source for the CSS and
-     for the measurement below). No stack of hardcoded offsets. */
-  const headerSentinelRef = useRef(null);
-  const idBarRef = useRef(null);
-  const [headerCompact, setHeaderCompact] = useState(false);
-  /* The same boolean, readable from callbacks that must not re-create
-     themselves every time it flips (stickyOffset, the category jump). */
-  const compactRef = useRef(false);
-  useEffect(() => { compactRef.current = headerCompact; }, [headerCompact]);
-  /* The two visual instances of ONE search control. Only one is ever
-     visible, and visibility:hidden keeps the other out of the tab order,
-     the accessibility tree and hit-testing — see .menu-idbar in global.css. */
-  const expandedSearchRef = useRef(null);
-  const compactSearchRef = useRef(null);
-  /* §2 — whether the compact row will show a logo, which is what decides
-     between "logo only" and the constrained name fallback. The same test the
-     expanded header's own logo path uses: a configured source. A source that
-     is set but fails to load leaves the identity empty here, exactly as it
-     does everywhere else, rather than silently resurrecting the name. */
-  const compactLogoShown = (settings.logoUrl || "").trim() !== "";
-  /* The wider identity track is for the one case that needs it: a name with
-     no logo to carry it. With neither (state D) the track holds nothing, so
-     the narrow pair applies and Search keeps the extra width. */
-  const compactNameFallback =
-    !compactLogoShown && (restaurant.name || "").trim() !== "";
-
-  /* The compact bar's height, from the one place it is declared. Read from
-     CSS rather than guessed, and used when a category jump happens while the
-     header is still expanded — that jump is about to collapse it, so the
-     landing offset has to account for the bar that is on its way in. */
-  const idBarHeight = useCallback(() => {
-    const live = idBarRef.current?.getBoundingClientRect().height;
-    if (live) return live;
-    try {
-      const declared = getComputedStyle(document.documentElement)
-        .getPropertyValue("--menu-idbar-h");
-      const px = parseFloat(declared);
-      return Number.isFinite(px) ? px : 0;
-    } catch {
-      return 0;
-    }
-  }, []);
-
-  const stickyOffset = useCallback(() => {
-    const bar = document.querySelector(".topbar");
-    const barH = bar ? bar.getBoundingClientRect().height : 61;
-    const navH = catNavRef.current ? catNavRef.current.getBoundingClientRect().height : 0;
-    /* Phase 113.1 — the bar is mounted even when hidden, so its measured
-       height must only count while it is actually shown. */
-    const idH = compactRef.current && idBarRef.current
-      ? idBarRef.current.getBoundingClientRect().height
-      : 0;
-    return barH + navH + idH;
-  }, []);
-
-  /* Tap a category -> scroll its section clear of the sticky stack. The strip
-     is updated immediately and the observer is muted briefly, because a smooth
-     scroll crosses every section on the way and would otherwise flicker the
-     underline through all of them before settling. */
-  const handleCategoryJump = useCallback((catId, el) => {
-    setActiveCategory(catId);
-    spyPausedUntil.current = Date.now() + 700;
-    if (el) revealChip(el);
-    const target = document.getElementById(`menu-cat-${catId}`);
-    if (!target) return;
-    /* §23 — a jump from the top scrolls far enough to collapse the header, so
-       the landing position has to leave room for the compact bar even though
-       it is not on screen yet. Using its declared height here is what stops
-       the heading settling behind it once the collapse lands. */
-    const incomingBar = compactRef.current ? 0 : idBarHeight();
-    const y =
-      window.scrollY + target.getBoundingClientRect().top - stickyOffset() - incomingBar - 10;
-    try {
-      window.scrollTo({
-        top: Math.max(0, y),
-        behavior: prefersReducedMotion() ? "auto" : "smooth",
-      });
-    } catch {
-      window.scrollTo(0, Math.max(0, y));
-    }
-
-    /* §23 — re-assert the tapped category once the scroll has actually
-       stopped.
-
-       The section observer is edge-triggered: it fires while a smooth scroll
-       crosses section boundaries and then goes quiet. On a long jump the last
-       callback lands mid-flight, so whatever section happened to be at the
-       band THEN is what stays underlined — measured here as "tap Desserts
-       from the top, land on Desserts, and watch Pasta light up". The 700ms
-       pause above was written for a short scroll and is simply outrun by a
-       2000px one.
-
-       Rather than guess at a longer pause, wait for the thing that actually
-       matters: scrollY holding still for two frames. Then the tapped category
-       is set once more and the pause is lifted, so the next genuine scroll is
-       tracked normally. */
-    cancelAnimationFrame(settleFrame.current);
-    const deadline = Date.now() + 1800;
-    let lastY = Number.NaN;
-    let stillFor = 0;
-    const settle = () => {
-      const now = Math.round(window.scrollY);
-      stillFor = now === lastY ? stillFor + 1 : 0;
-      lastY = now;
-      if (stillFor >= 2 || Date.now() > deadline) {
-        setActiveCategory(catId);
-        spyPausedUntil.current = 0;
-        return;
-      }
-      settleFrame.current = requestAnimationFrame(settle);
-    };
-    /* Long enough that the pause cannot expire before the settle does. */
-    spyPausedUntil.current = Date.now() + 2000;
-    settleFrame.current = requestAnimationFrame(settle);
-  }, [stickyOffset, idBarHeight]);
-
-  /* Which section is the guest actually looking at? The bottom rootMargin is
-     what makes this read as "the one at the top of the screen" rather than
-     "any section on screen", and the top margin subtracts the sticky stack so
-     a section counts only once it clears the bar. */
-  useEffect(() => {
-    if (isSearching) return undefined;
-    const ids = categories.map((c) => c.id);
-    const els = ids
-      .map((id) => document.getElementById(`menu-cat-${id}`))
-      .filter(Boolean);
-    if (!els.length || typeof IntersectionObserver === "undefined") return undefined;
-
-    const seen = new Set();
-    const io = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((e) => {
-          if (e.isIntersecting) seen.add(e.target.id);
-          else seen.delete(e.target.id);
-        });
-        if (Date.now() < spyPausedUntil.current) return;
-        const first = els.find((el) => seen.has(el.id));
-        if (first && first.dataset.catId) {
-          setActiveCategory(first.dataset.catId);
-          return;
-        }
-        /* Nothing is inside the band — which happens at the very top of the
-           page, where the first heading still sits below it, and in any gap
-           between two sections. Leaving the previous value there would strand
-           a stale underline, so fall back to the last section that has already
-           passed above the band, or to the first one when we are above them
-           all. */
-        const bandTop = stickyOffset() + 4;
-        const passed = els.filter((el) => el.getBoundingClientRect().top < bandTop);
-        const pick = passed.length ? passed[passed.length - 1] : els[0];
-        if (pick && pick.dataset.catId) setActiveCategory(pick.dataset.catId);
-      },
-      { rootMargin: `-${Math.round(stickyOffset()) + 4}px 0px -62% 0px`, threshold: 0 }
-    );
-    els.forEach((el) => io.observe(el));
-    return () => io.disconnect();
-  }, [categories, isSearching, filteredItems.length, stickyOffset]);
-
-  /* §20 — the collapse trigger is a layout observation, not a pixel count.
-
-     A zero-height sentinel sits at the end of the expanded header. Once it
-     has passed behind the topbar the header is compact; it expands again only
-     when the sentinel comes back into view, which can happen only near the
-     true top. That is the hysteresis the brief asks for, for free: there is
-     one crossing point and it is an entire header's worth of scrolling away
-     from the browsing position, so a few pixels of reverse scroll deep in the
-     menu cannot toggle it, and it cannot oscillate.
-
-     Phase 113.1 removed the suppression this effect used to carry. It existed
-     because the search field lived only in the expanded header, so collapsing
-     while someone was typing hid the control they were using. The compact bar
-     now carries its own instance of the same field, so scrolling past the
-     threshold with a query — or with the field focused — is simply the normal
-     case, and the rule that prevented it would now withhold a usable search
-     from the whole scroll. */
-  useEffect(() => {
-    const el = headerSentinelRef.current;
-    if (!el || typeof IntersectionObserver === "undefined") return undefined;
-    const bar = document.querySelector(".topbar");
-    const barH = bar ? Math.round(bar.getBoundingClientRect().height) : 61;
-    const io = new IntersectionObserver(
-      ([entry]) => setHeaderCompact(!entry.isIntersecting),
-      { rootMargin: `-${barH}px 0px 0px 0px`, threshold: 0 }
-    );
-    io.observe(el);
-    return () => io.disconnect();
-    /* isSearching stays in the deps, but no longer to SUPPRESS anything —
-       it is here because entering and leaving a search re-renders this
-       subtree and can hand us a different sentinel node. Observing the one
-       captured at mount left the observer watching a detached element and
-       the header stopped collapsing entirely after the first search
-       (measured: scrollY 900 of a 3598px page, bar never shown). */
-  }, [isSearching]);
-
-  /* §3.2 — hand the caret over when the header changes state.
-
-     Only when the outgoing field actually had focus: a collapse that happens
-     while the guest is simply scrolling must not steal focus and raise a
-     keyboard. When it did have focus, the incoming field takes it with the
-     same selection range, so typing continues uninterrupted across the
-     threshold. useLayoutEffect, so the move happens in the same frame the
-     visibility flips and no intermediate state is painted. */
-  useLayoutEffect(() => {
-    const from = headerCompact ? expandedSearchRef.current : compactSearchRef.current;
-    const to   = headerCompact ? compactSearchRef.current : expandedSearchRef.current;
-    if (!from || !to || document.activeElement !== from) return;
-    const start = from.selectionStart;
-    const end = from.selectionEnd;
-    /* focus() is a no-op on an element the browser still considers hidden,
-       and the class that reveals it was applied in this same commit. Reading
-       a layout property forces the style recalculation first, so the field is
-       genuinely visible by the time focus moves — measured: without this the
-       collapse direction silently kept focus on the outgoing field. */
-    void to.offsetHeight;
-    to.focus({ preventScroll: true });
-    try { to.setSelectionRange(start, end); } catch { /* type=search on some engines */ }
-  }, [headerCompact]);
-
-  /* Nothing is underlined on first paint until the observer fires, which reads
-     as a missing state. Seed it with the first category instead. */
-  useEffect(() => {
-    if (!isSearching && !activeCategory && categories.length) {
-      setActiveCategory(categories[0].id);
-    }
-  }, [categories, isSearching, activeCategory]);
+  /* ── Phase 99.0 / 113.0 — category navigation and the collapsible header ──
+     The measured sticky offsets, the active-category observer, the jump with
+     its settle, the compact threshold, the caret hand-over and the home
+     shortcut live in useMenuChrome (components/MenuChrome.jsx), unchanged in
+     behaviour, so the Settings preview runs the same code against its own
+     frame instead of a copy. */
+  const chrome = useMenuChrome({
+    categories,
+    isSearching,
+    contentKey: filteredItems.length,
+  });
 
   /* Phase 43 — both counted labels go through the shared formatters so each
      language picks its own shape. The category branch is untouched: the
@@ -753,278 +422,53 @@ function MenuShell({ restaurant, table, session, onBackToAccess, onViewCart, onV
           assignment, cart ownership and staff calls all still read
           table.id/table.tableNumber. Only the pill that displayed it here is
           gone. */}
-      <Topbar
-        left={
-          /* Phase 84 §4–§6 — the static PRO·ORDER mark joins the table pill on
-             the leading edge. It is a wayfinding shortcut, not a brand moment:
-             22px of artwork inside a 44x44 target, in the theme-derived mark
-             colour, and it never animates.
-
-             The table pill keeps the .anim-identity-in class it received in
-             Phase 83.1 as the Welcome badge's destination — untouched. */
-          <div className="menu-topbar-left">
-            <button
-              type="button"
-              className="menu-home-btn"
-              onClick={handleHomeShortcut}
-              aria-label={t("common.backToMenu", "Back to menu")}
-            >
-              <BrandMarkStatic size={22} />
-            </button>
-          </div>
-        }
-        right={
-          <div className="menu-topbar-right">
-            <AssistanceButton
-              restaurantSlug={restaurant.slug}
-              tableId={table.id}
-              tableNumber={table.tableNumber}
-              customerName={session.customerName}
-              variant="compact"
-            />
-            {/* The label is wrapped so it can collapse on narrow phones
-                (§36) while the icon stays. aria-label carries the name in
-                that case, so the control never becomes an unlabelled icon.
-
-                Note: no className is passed — Button spreads ...rest AFTER
-                its own className, so supplying one would replace `btn
-                btn--ghost btn--sm` outright and strip the button's styling. */}
-            <Button
-              variant="ghost"
-              size="sm"
-              icon={ShoppingBag}
-              onClick={onViewOrders}
-              aria-label={t("customer.myOrders", "My Orders")}
-              style={{ fontSize: 13 }}
-            >
-              <span className="menu-orders-label">
-                {t("customer.myOrders", "My Orders")}
-              </span>
-            </Button>
-            {/* Phase 84 §2 — the utility strip is meant to carry Table, Call
-                Staff AND Language. Language was the one missing piece: until
-                now a guest who wanted to switch mid-menu had to go back to the
-                entry screen. Same compact EN | AR control Unit 1 approved, and
-                it renders nothing when the restaurant offers one language. */}
-            <LanguageSwitcher variant="compact" enabled={enabledLanguages} />
-          </div>
-        }
-      />
-
-      {/* ── Phase 113.0 §16/§17 — the compact identity bar ────────────────
-          position:fixed, so it is outside the document flow and its arrival
-          cannot move a single pixel of menu content (§22).
-
-          It carries the restaurant's identity and nothing else. The opposite
-          end of the row is deliberately left empty and structurally free: a
-          future AI assistant control is intended to live there, and the row
-          is a logical flex (justify-content:space-between on .menu-idbar__row)
-          so adding one later is a sibling element, not a rebuild. Nothing is
-          rendered for it now — no placeholder, no disabled button, no
-          reserved width.
-
-          RestaurantIdentity is the SAME component the expanded header uses,
-          in its compact variant, so all four Phase 112.2c identity states —
-          logo+name, logo only, name only, neither — are inherited rather than
-          reimplemented, and a restaurant with no identity renders an empty
-          row rather than a fabricated one. */}
-      {/* Mounted for the whole session and SHOWN by a class (§4). Creating and
-          destroying it would remount the search field inside it on every
-          threshold crossing, which is exactly what loses a half-typed query,
-          the caret and the mobile keyboard. Hidden, it is inert: see the
-          visibility rules on .menu-idbar.
-
-          Phase 113.1 also dropped the Phase 113.0 rule that withheld this bar
-          from a restaurant with no name and no logo. The bar now carries
-          Search, so it is needed in all four identity states; with no identity
-          the row simply starts with the field. */}
-      <div
-        ref={idBarRef}
-        className={`menu-idbar ${headerCompact ? "menu-idbar--shown" : ""}`}
-      >
-        <div
-          className={`container menu-idbar__row ${
-            compactNameFallback ? "menu-idbar__row--nologo" : ""
-          }`}
-        >
-          {/* ── Region 1: identity, LOGO ONLY where there is one ──────────
-              Phase 113.2 §2 — the name is withheld here, and only here. A
-              phone has one row to give and a venue name can be arbitrarily
-              long; letting it set the width would take that width from the
-              two things that have to work, Search and the space the mascot
-              will occupy. The logo already identifies the restaurant, and the
-              expanded header two scroll-positions above still carries the
-              full lockup, so nothing is lost — it is simply not repeated.
-
-              Passing an empty name is what puts RestaurantIdentity into its
-              existing logo-only mode, so the 112.2c sizing, the contain-fit
-              and the translated alt text all come along unchanged. With no
-              logo the name returns as the fallback, constrained by its column
-              and ellipsed — see .menu-idbar .rest-identity__name. */}
-          <RestaurantIdentity
-            name={compactLogoShown ? "" : restaurant.name}
-            logoUrl={settings.logoUrl}
+      <MenuTopbar
+        onHome={chrome.scrollHome}
+        assistance={
+          <AssistanceButton
+            restaurantSlug={restaurant.slug}
+            tableId={table.id}
+            tableNumber={table.tableNumber}
+            customerName={session.customerName}
             variant="compact"
           />
+        }
+        onOrders={onViewOrders}
+        enabledLanguages={enabledLanguages}
+      />
 
-          {/* Middle: the same search control, shorter. It writes to the same
-              searchQuery state as the expanded field, so there is one query,
-              one set of results and nothing to keep in sync. */}
-          <MenuSearchField
-            className="menu-idbar__search"
-            inputRef={compactSearchRef}
-            value={searchQuery}
-            onChange={setSearchQuery}
-            placeholder={t("customer.searchMenuPlaceholder", "Search menu…")}
-            ariaLabel={t("customer.searchMenuPlaceholder", "Search menu…")}
-            clearLabel={t("customer.clearSearch", "Clear search")}
-            iconSize={14}
-            clearIconSize={14}
-          />
-
-          {/* ── Region 3: the mascot's seat ───────────────────────────────
-              Phase 113.2 §6/§7 — a REAL reservation now, not just an
-              available end. It is the third track of the row's grid, the
-              same width as the identity track, and that equality is what
-              makes Search optically centred rather than merely "in the
-              middle somewhere".
-
-              It is empty on purpose and in every sense: no mascot, no icon,
-              no label, no border, no background, nothing focusable, nothing
-              announced, and pointer-events:none so it cannot take a tap meant
-              for the menu behind it. Phase 113.2 implements no AI of any kind.
-
-              When the assistant arrives it replaces the contents of THIS
-              element — a compact mascot control at mobile widths, with room
-              for a short label where the track is wider — without the other
-              two regions moving. */}
-          {/* Phase 121.0 — the compact entry, in the seat Phase 120.1 sized
-              to the restaurant's own logo opposite it. aria-hidden is gone
-              because this now holds a real, named control. */}
-          <div className="menu-idbar__ai">
-            <ZaatarEntry variant="compact" onOpen={ai.open} />
-          </div>
-        </div>
-      </div>
+      {/* ── Phase 113.0–113.2 / 121.0 — the compact identity bar ──────────
+          position:fixed, mounted for the whole session and shown by a class
+          (see MenuIdBar). It writes the same searchQuery as the expanded
+          field: one query, one set of results. */}
+      <MenuIdBar
+        chrome={chrome}
+        logoUrl={settings.logoUrl}
+        restaurantName={restaurant.name}
+        query={searchQuery}
+        onQueryChange={setSearchQuery}
+        onAiOpen={ai.open}
+      />
 
       <main
         className={`container ${hasCartItems ? "container--with-fab" : ""} ${
-          headerCompact ? "menu-shell--compact" : ""
+          chrome.headerCompact ? "menu-shell--compact" : ""
         }`}
       >
-        {/* ── Header ──────────────────────────────────────────────────── */}
-        {/* Phase 83.1, Finding #5 — .anim-rise swapped for .anim-identity-in on
-            this ONE element. Both are entrance animations of the same kind;
-            the new one arrives from below and slightly larger, so it reads as
-            the Welcome identity settling into place rather than as an
-            unrelated 550ms rise that outlasted and masked the transition.
-            Nothing else about the header changes, and every other .anim-rise
-            in this file is untouched (§19). */}
-        <header className={`menu-header anim-identity-in${coverVisible ? " menu-header--cover" : ""}`}>
-          {/* Phase 130.0a — the restaurant's saved cover photo as this
-              welcome area's background: behind the content, no height of its
-              own, faded into the page before the search and categories, and
-              absent (header unchanged) whenever there is no usable photo. */}
-          <MenuCover key={restaurant.slug} value={settings.coverImageUrl} onVisibleChange={setCoverVisible} />
-          {/* Phase 110.3 — the page had seven h2s and no h1, so assistive
-              technology was handed six sibling sections with nothing above
-              them to say which page they belonged to.
-
-              Hidden rather than visible, and the visible "Menu" bar below is
-              NOT promoted, for one reason: that bar is the list’s label and
-              it becomes "3 results for …" the moment the guest searches. A
-              page title that changes as you type is not a page title. This
-              one always says what the page is.
-
-              .sr-only is the existing clip-rect utility, so it stays in the
-              accessibility tree and takes no space — no aria-hidden, no
-              display:none, nothing focusable. It sits above the branch that
-              swaps in the closed/unavailable notices, so the page keeps its
-              title in every state. */}
-          <h1 className="sr-only">{t("customer.menuWord", "Menu")}</h1>
-          {/* ── Phase 120.0 §8/§9 — the identity row ──────────────────────
-              The restaurant at one end, and the far end of the SAME row left
-              structurally free for the assistant that is coming. It is a
-              logical flex, so Arabic mirrors it without a rule of its own:
-              identity at the inline-start, reserved end at the inline-end.
-
-              Nothing is rendered into it. No icon, no label, no border, no
-              background, nothing focusable and nothing announced — Phase
-              120.0 implements no AI of any kind. It exists so that adding one
-              later is a sibling element rather than a re-layout, and so the
-              composition already reads as balanced while it is empty.
-
-              The table badge deliberately does NOT live here (§8): this end
-              belongs to the assistant, and the badge sits with the greeting
-              below where it is context rather than a second focal point. */}
-          <div className="menu-header__idrow">
-          {/* Phase 45 — the restaurant is now the headline. It was an 11px
-              uppercase eyebrow above a 26px greeting, which made the software's
-              copy louder than the venue the guest is sitting in.
-
-              The greeting and table number merged into the single secondary
-              line below: they are context, not the title, and separating them
-              across two lines cost ~38px before any food appeared. The
-              greeting word is translated; the name is never localized. */}
-            <RestaurantIdentity
-              name={restaurant.name}
-              logoUrl={settings.logoUrl}
-              variant="hero"
-            />
-            {/* Phase 121.0 — Zaatar takes the square seat opposite the
-                restaurant identity. He displaces nothing: the seat was
-                already this size and the identity, badge, greeting and
-                search keep every pixel they had. */}
-            <div className="menu-header__ai">
-              <ZaatarEntry variant="hero" onOpen={ai.open} />
-            </div>
-          </div>
-
-          {/* ── Phase 120.0 §6/§7/§9 — table identity, beside the greeting ──
-              The same badge the Welcome screen shows, from the same component,
-              at a smaller scale: it is context for the greeting rather than a
-              second headline, so it shares the greeting's row instead of
-              taking one of its own.
-
-              It belongs to EXPANDED content, which is the whole point of
-              putting it here — when the header collapses it goes with the
-              greeting, exactly like the rest of this block, and the compact
-              bar keeps carrying only identity, Search and the reserved end
-              (§13).
-
-              .anim-identity-in is the destination half of the Welcome
-              hand-off, inherited from the pill this badge replaces. The
-              Welcome badge now travels toward a real badge rather than toward
-              a pill in the bar above. */}
-          <div className="menu-header__context">
-            <TableBadge
-              variant="mini"
-              number={table.tableNumber}
-              className="anim-identity-in"
-            />
-            <div className="menu-header__lines">
-              <p className="menu-header__meta">
-                {t("customer.greeting", "Hi,")} <i>{session.customerName}</i>
-              </p>
-              {/* Phase 84 §9 — one short helper line, and deliberately nothing
-                  more. No restaurant description (that belongs to Restaurant
-                  Info), no marketing copy, no hero. The guest came here to
-                  browse food. */}
-              <p className="menu-header__prompt">
-                {t("customer.orderPrompt", "What would you like to order today?")}
-              </p>
-            </div>
-          </div>
-          {/* Phase 81 §20/§29 — sits with the restaurant's identity rather
-              than in the topbar's action cluster, so Call Staff and My Orders
-              keep their space and the header stays ordering-first. Renders
-              nothing when the restaurant filled none of the five fields. */}
-          <RestaurantInfo
-            settings={settings}
-            restaurantName={restaurant.name}
-            className="menu-header__info-btn"
-          />
-        </header>
+        {/* ── Header ────────────────────────────────────────────────────
+            Phase 83.1 .anim-identity-in, the cover (130.0a), the sr-only
+            page title (110.3), identity + Zaatar (120.0/121.0), the table
+            badge beside the greeting, Restaurant Info (81) — see MenuHeader. */}
+        <MenuHeader
+          settings={settings}
+          restaurantName={restaurant.name}
+          coverKey={restaurant.slug}
+          coverVisible={coverVisible}
+          onCoverVisibleChange={setCoverVisible}
+          onAiOpen={ai.open}
+          tableNumber={table.tableNumber}
+          guestName={session.customerName}
+        />
 
         {/* ── Busy notice (Phase 26) ──────────────────────────────────────
             Informational only — it never disables the menu, the item modal,
@@ -1077,72 +521,18 @@ function MenuShell({ restaurant, table, session, onBackToAccess, onViewCart, onV
           <MenuUnavailable />
         ) : (
         <>
-        {/* ── Search ──────────────────────────────────────────────────── */}
-        {/* Phase 127.2 — the shared MenuSearchField (also Menu Management's
-            search). Same markup and classes as before: the underline field,
-            the icon, the Lucide clear action (Phase 73 §13). */}
-        <MenuSearchField
-          className="anim-rise"
-          style={{ animationDelay: "80ms" }}
-          inputRef={expandedSearchRef}
-          /* §3.2 — exactly one reachable search field at a time. The
-             compact twin is visibility:hidden while expanded, which
-             already removes it from the tab order; this is the other
-             half, for the expanded field once it has scrolled away and
-             the compact one has taken over. */
-          tabIndex={headerCompact ? -1 : 0}
-          value={searchQuery}
-          onChange={setSearchQuery}
-          placeholder={t("customer.searchMenuPlaceholder", "Search menu…")}
-          clearLabel={t("customer.clearSearch", "Clear search")}
-        />
+        {/* ── Search + the collapse sentinel (Phase 113.0 §20) ─────────── */}
+        <MenuSearchBlock chrome={chrome} query={searchQuery} onQueryChange={setSearchQuery} />
 
-        {/* Phase 113.0 §20 — the collapse trigger. Zero height, no paint, no
-            semantics: it exists only so an IntersectionObserver has a precise
-            line to watch at the end of the expanded header. */}
-        <div ref={headerSentinelRef} className="menu-header-sentinel" aria-hidden="true" />
-
-        {/* ── Category navigation (Phase 99.0 §7) ───────────────────────
-            Hidden while searching because there are no sections to navigate
-            to — the results list has replaced them.
-
-            Phase 127.0 — category emoji is discontinued, so the glyph above
-            each name is gone. Phase 127.1 — tiles, with a category's picture
-            at the inline-end edge. Phase 127.2 — every tab is the shared
-            CategoryTab tile (the same one Menu Management filters with),
-            whether or not any category has a picture, and the picture
-            blends into the tile instead of sitting in its own reserved
-            room. Same order, same aria-current, same jump behaviour; the
-            wrapper below keeps the sticky strip exactly where it was. */}
+        {/* ── Category navigation (Phase 99.0 §7 / 127.2) ───────────────
+            Hidden while searching: the results list has replaced the
+            sections it would navigate to. */}
         {!isSearching && categories.length > 0 && (
-          <nav
-            ref={catNavRef}
-            className="menu-cats"
-            aria-label={t("customer.menuWord", "Menu")}
-          >
-            <div className="cat-tabs">
-              {categories.map((cat) => (
-                <CategoryTab
-                  key={cat.id}
-                  label={getLocalizedText(cat.name, language)}
-                  imageUrl={cat.imageUrl}
-                  active={activeCategory === cat.id}
-                  special={Boolean(cat.isSpecial)}
-                  selection="current"
-                  onClick={(e) => handleCategoryJump(cat.id, e.currentTarget)}
-                />
-              ))}
-            </div>
-          </nav>
+          <MenuCategoryNav chrome={chrome} categories={categories} />
         )}
 
         {/* ── Section bar ─────────────────────────────────────────────── */}
-        <div className="menu-section-bar anim-rise" style={{ animationDelay: "160ms" }}>
-          <h2 className="menu-section-title">{sectionTitle}</h2>
-          {sectionCount && (
-            <span className="menu-section-count">{sectionCount}</span>
-          )}
-        </div>
+        <MenuSectionBar title={sectionTitle} count={sectionCount} />
 
         {/* ── Content ─────────────────────────────────────────────────── */}
         {showGrouped ? (
@@ -1200,33 +590,6 @@ function MenuShell({ restaurant, table, session, onBackToAccess, onViewCart, onV
   );
 }
 
-/**
- * Phase 73 §12 — bring a just-selected chip fully into the horizontal strip.
- *
- * `inline:"nearest"` is the whole point: a chip already fully visible does
- * not move at all, so tapping the chip you are looking at never shifts the
- * row under your finger. `block:"nearest"` keeps it from scrolling the page
- * vertically as a side effect.
- *
- * Smooth scrolling is skipped outright when the guest asks for reduced
- * motion — the global CSS rule collapses durations but cannot reach a
- * scroll behaviour passed in JS.
- */
-function revealChip(el) {
-  if (!el?.scrollIntoView) return;
-  let smooth = true;
-  try {
-    smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  } catch {
-    /* matchMedia unavailable — fall back to smooth, which degrades safely. */
-  }
-  el.scrollIntoView({
-    behavior: smooth ? "smooth" : "auto",
-    inline: "nearest",
-    block: "nearest",
-  });
-}
-
 /* ── Product card, grid and grouped view ───────────────────────
    Phase 121.2 moved these to components/ProductCard.jsx so the AI waiter can
    render the guest's own card rather than a copy of it. They are re-exported
@@ -1234,67 +597,5 @@ function revealChip(el) {
    screen imports productMonogram, and neither should have to care that the
    card now lives next door. */
 export { GroupedView, ItemGrid, productMonogram } from "./components/ProductCard.jsx";
-
-/* ── Menu unavailable — rare zero-products safety net (Phase 74 §44) ─────
-   Not a normal restaurant workflow: a venue should never go live with an
-   empty menu. This exists purely so that if it happens the page reads as a
-   deliberate state rather than a rendering failure. Same shared recovery
-   geometry as the other empty states, in the neutral/gold family because
-   nothing has gone wrong — there is simply nothing to show yet. */
-function MenuUnavailable() {
-  const { t } = useLanguage();
-  return (
-    <div className="menu-unavailable anim-rise" role="status">
-      <span className="menu-unavailable__icon">
-        <UtensilsCrossed size={26} strokeWidth={1.8} />
-      </span>
-      <h3 className="menu-unavailable__title">
-        {t("customer.menuUnavailableTitle", "Menu temporarily unavailable")}
-      </h3>
-      <p className="menu-unavailable__sub">
-        {t(
-          "customer.menuUnavailableSub",
-          "There are no items available to order right now. Please ask a staff member for assistance."
-        )}
-      </p>
-    </div>
-  );
-}
-
-/* ── Search empty state ─────────────────────────────────────────────────── */
-function SearchEmpty({ query }) {
-  const { t } = useLanguage();
-  const hasQuery = !!query.trim();
-  return (
-    /* Phase 73 §14 — this state is specifically "the menu HAS products, this
-       query matched none", which is why it keeps its own component and copy
-       and is not merged with the (separate) no-products-at-all case. The raw
-       emoji became a Lucide SearchX inside the shared rounded-square mark. */
-    <div className="menu-search-empty anim-fade-in">
-      <span className="menu-search-empty__icon">
-        <SearchX size={26} strokeWidth={1.8} />
-      </span>
-      {/* Phase 97.6 §4 — one component, two different facts. With a query
-          this is "nothing matched what you typed"; with none it is a chosen
-          category that happens to be empty right now, and saying "No items
-          found" there reads like a search failure the guest never caused.
-          The behaviour, the icon and the layout are unchanged. */}
-      <h3 className="menu-search-empty__title">
-        {hasQuery
-          ? t("customer.noItemsFound", "No items found")
-          : t("customer.noItemsInCategory", "No items available in this category right now")}
-      </h3>
-      {/* Phase 43 — the query keeps its own <strong> so it stays visually
-          distinct in both languages, and is never translated. */}
-      {hasQuery && (
-        <p className="menu-search-empty__sub">
-          {t("customer.nothingMatched", "Nothing matched")}{" "}
-          <strong>"{query.trim()}"</strong>.<br />
-          {t("customer.tryDifferentWord", "Try a different word or browse by category.")}
-        </p>
-      )}
-    </div>
-  );
-}
 
 /* ── Invalid QR view ────────────────────────────────────────────────────── */

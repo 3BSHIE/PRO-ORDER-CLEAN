@@ -45,12 +45,15 @@ Object.defineProperty(globalThis, "window", { value: new EventTarget(), configur
 
 const load = (p) => import(pathToFileURL(path.join(repoRoot, p)).href).catch((e) => { console.log(`  (load ${p}: ${e.message})`); return null; });
 const src = (p) => { try { return readFileSync(path.join(repoRoot, p), "utf8"); } catch { return ""; } };
+/* Code only: block and line comments removed, so a word in prose is not a call. */
+const code = (s) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\{\/\*[\s\S]*?\*\/\}/g, "").replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
 
 const PX = await load("src/lib/previewExperiences.js");
 const PP = await load("src/lib/popoverPlacement.js");
 const SS = await load("src/lib/settingsSave.js");
 const TR = await load("src/i18n/translations.js");
 const CH = await load("src/lib/colorHistory.js");
+const SC = await load("src/lib/screenColor.js");
 
 let pass = 0, fail = 0;
 const failures = [];
@@ -236,7 +239,8 @@ if (CH) {
   check("a drag is one step (opened on change, closed on pointer-up)", cp.includes("onPointerUp={endEdit}") && cp.includes("onLostPointerCapture={endEdit}") && /const apply = \(nextHsv\) => \{\s*beginEdit\(\);/.test(cp));
   check("an arrow press/hold is one step", (cp.match(/onKeyUp=\{endEdit\}/g) || []).length === 2);
   check("a text-field visit is one step, opened before the text is applied", /beginEdit\(\);\s*onHexText\(e\.target\.value\)/.test(cp) && (cp.match(/onBlur=\{endEdit\}/g) || []).length >= 3);
-  check("nothing to undo → native text undo kept", cp.includes("if (!step) return;"));
+  check("text fields keep native undo (returned before any preventDefault)", /if \(isTextEntryEvent\(e\)\) return;\s*endEdit\(\);\s*const applied = stepHistory/.test(cp));
+  check("nothing to undo → the key passes through (no preventDefault)", cp.includes("if (!applied) return;\n    e.preventDefault();"));
   check("undo moves only this draft colour (no save)", !/saveSettings|persist|localStorage/.test(cp));
 } else {
   check("colorHistory loads", false);
@@ -287,7 +291,9 @@ section("inert data and links");
     const m = info.replace(/\r\n/g, "\n").match(/if \(preview\) \{([\s\S]*?)\n  \}\n/);
     return !!m && m[1].includes("rinfo-btn") && !/onClick|createPortal|useBodyScrollLock/.test(m[1]);
   })());
-  check("guest preview places Restaurant Info by the live rule (preview flag)", /<RestaurantInfo[\s\S]{0,200}preview\s*\/>/.test(guest));
+  const chromeSrc = src("src/screens/customer/components/MenuChrome.jsx");
+  check("guest preview places Restaurant Info by the live rule (preview flag)",
+    /<RestaurantInfo[\s\S]{0,200}preview=\{infoPreview\}/.test(chromeSrc) && /<MenuHeader[\s\S]{0,400}\binfoPreview\b/.test(guest));
   check("link guard is cross-realm: the target's own Element", guest.includes("ownerDocument?.defaultView?.Element") && !/e\.target instanceof Element/.test(guest));
   check("no repeated read-only ribbon in the guest preview", !guest.includes("stp-guest__ribbon"));
 }
@@ -316,6 +322,107 @@ if (SS) {
   check("a blocked Save reopens the picker on the HEX field too", cp.includes("hexRef.current?.focus") && st.includes("focusField(blocking.section, blocking.focusId, blocking.field)"));
   check("Reset clears pending colour entry", /function handleResetTheme\(\) \{[\s\S]{0,600}setColorEntry\(\{ primaryColor: null, accentColor: null \}\)/.test(st));
   check("identity strip removed", !st.includes("stb__lockup"));
+}
+
+/* ═══ Phase 130.1c — colour history lifecycle ══════════════════════════ */
+section("130.1c colour history lifecycle");
+if (CH && typeof CH.isTextEntryEvent === "function") {
+  const ev = (target, extra = {}) => ({ target, ...extra });
+  check("text input is native text undo", CH.isTextEntryEvent(ev({ tagName: "INPUT", type: "text" })) === true);
+  check("textarea / contenteditable are native", CH.isTextEntryEvent(ev({ tagName: "TEXTAREA" })) && CH.isTextEntryEvent(ev({ tagName: "DIV", isContentEditable: true })));
+  check("range / button / plain div are not text", !CH.isTextEntryEvent(ev({ tagName: "INPUT", type: "range" })) && !CH.isTextEntryEvent(ev({ tagName: "BUTTON" })) && !CH.isTextEntryEvent(ev({ tagName: "DIV" })));
+  check("IME composition is left alone", CH.isTextEntryEvent(ev({ tagName: "DIV" }, { isComposing: true })) && CH.isTextEntryEvent(ev({ tagName: "DIV" }, { keyCode: 229 })));
+} else {
+  check("isTextEntryEvent exported", false);
+}
+{
+  const cp = src("src/screens/admin/settings/ColorPickerField.jsx");
+  const st = src("src/screens/admin/AdminSettingsScreen.jsx").replace(/\r\n/g, "\n");
+  check("history resets when the epoch moves (render-time, per field)", /if \(epochRef\.current !== historyEpoch\) \{\s*epochRef\.current = historyEpoch;\s*historyRef\.current = createColorHistory\(\);/.test(cp));
+  check("an edit begun before a baseline change is not recorded", /if \(editEpoch\.current === epochRef\.current\) \{\s*historyRef\.current = recordEdit/.test(cp));
+  check("a cancelled pointer ends the drag as one step", (cp.match(/onPointerCancel=\{endEdit\}/g) || []).length === 2);
+  check("closed swatch handles Ctrl/Cmd+Z and announces it", cp.includes("onKeyDown={onSwatchKey}") && (cp.match(/aria-keyshortcuts="Control\+Z Control\+Shift\+Z"/g) || []).length >= 2);
+  check("Primary and Secondary keep independent histories", st.includes("key={`${slug}:${field}`}") && st.includes("historyEpoch={colorEpoch[field]}"));
+  check("Discard starts a new baseline", /function discardAll\(\) \{[\s\S]{0,700}newColorBaseline\(\);/.test(st));
+  check("Reset to Default starts a new baseline", /function handleResetTheme\(\) \{[\s\S]{0,900}newColorBaseline\(\);/.test(st));
+  check("only a Save that committed settings starts a new baseline", /if \(committedNow\("settings"\) && out\.persisted\.settings\) \{[\s\S]{0,300}newColorBaseline\(\);/.test(st));
+  check("a refused save returns before any baseline change", /setSaveOutcome\("failed"\);\s*return;\s*\}\s*const committedNow/.test(st));
+  check("a clean external refresh rebases only the colours that moved", st.includes("if (moved.length) newColorBaseline(moved);"));
+  check("quiet adoption drops stale colour text (no silent revert on Save)", /newColorBaseline\(moved\);[\s\S]{0,400}setHexDraft\(\{ primaryColor: null, accentColor: null \}\);\s*setColorEntry\(\{ primaryColor: null, accentColor: null \}\);\s*setCommitted\(fresh\);/.test(st));
+}
+
+/* ═══ Phase 130.1c — eyedropper ═════════════════════════════════════════ */
+section("130.1c eyedropper");
+if (SC) {
+  check("unsupported without EyeDropper", SC.screenColorSupported({}) === false && SC.screenColorSupported({ EyeDropper: function () {}, isSecureContext: false }) === false);
+  check("supported with EyeDropper in a secure context", SC.screenColorSupported({ EyeDropper: function () {}, isSecureContext: true }) === true);
+  const winWith = (open) => ({ isSecureContext: true, EyeDropper: class { open(o) { return open(o); } } });
+  const picked = await SC.sampleScreenColor({ win: winWith(() => Promise.resolve({ sRGBHex: "#AABBCC" })) });
+  check("a pick returns the exact normalised colour", picked.status === "picked" && picked.hex === "#aabbcc", picked);
+  const cancel = await SC.sampleScreenColor({ win: winWith(() => Promise.reject(Object.assign(new Error("x"), { name: "AbortError" }))) });
+  check("Escape / abort → canceled", cancel.status === "canceled", cancel);
+  const failed = await SC.sampleScreenColor({ win: winWith(() => Promise.reject(Object.assign(new Error("x"), { name: "NotAllowedError" }))) });
+  check("a refusal → failed, never thrown", failed.status === "failed", failed);
+  const none = await SC.sampleScreenColor({ win: {} });
+  check("no API → unsupported", none.status === "unsupported", none);
+} else {
+  check("screenColor.js loads", false);
+}
+{
+  const sc = src("src/lib/screenColor.js");
+  const cp = src("src/screens/admin/settings/ColorPickerField.jsx");
+  const banned = /getDisplayMedia|getUserMedia|mediaDevices|clipboard|fetch\(|XMLHttpRequest|sendBeacon|localStorage|sessionStorage|indexedDB/;
+  check("no camera, screen capture, clipboard, network or storage", !banned.test(code(sc)) && !banned.test(code(cp)), (code(sc).match(banned) || code(cp).match(banned) || [])[0]);
+  check("started from the button's own click", cp.includes("onClick={sampleFromScreen}"));
+  check("a stale or closed sample is ignored", cp.includes("if (sampling.current !== ctl) return;") && cp.includes("if (epoch !== epochRef.current) return;"));
+  check("same colour adds no step; a pick is one recorded edit", cp.includes("=== out.hex) return;") && cp.includes("recordEdit(historyRef.current, before, out.hex)"));
+  check("closing the picker aborts a pending sample", cp.includes("sampling.current?.abort()"));
+  check("unsupported keeps the control, disabled and explained", cp.includes('aria-disabled={eyeSupported ? undefined : "true"}') || /aria-disabled=\{[^}]*eyeSupported/.test(cp));
+  for (const lang of ["en", "ar"]) {
+    check(`eyedropper copy present (${lang})`, ["colorEyedropper", "colorEyedropperUnavailable", "colorEyedropperFailed"].every((k) => typeof tr(lang, `admin.${k}`) === "string" && tr(lang, `admin.${k}`).length > 0));
+  }
+}
+
+/* ═══ Phase 130.1c — Branding switch and footer ═════════════════════════ */
+section("130.1c Branding switch and footer");
+{
+  const sw = src("src/screens/admin/settings/AppearanceSwitch.jsx");
+  const st = src("src/screens/admin/AdminSettingsScreen.jsx").replace(/\r\n/g, "\n");
+  const css = src("src/theme/global.css").replace(/\r\n/g, "\n");
+  check("one native switch: role=switch, aria-checked = Light", sw.includes('role="switch"') && sw.includes("aria-checked={light}") && (sw.match(/<button/g) || []).length === 1);
+  check("no radio group or side buttons", !/radiogroup|role="radio"/.test(sw));
+  check("one sliding selected surface", sw.includes("stsw__thumb") && css.includes(".stsw--on .stsw__thumb{inset-inline-start:50%}"));
+  check("arrow keys follow the reading direction", /ArrowLeft|ArrowRight/.test(sw) && /rtl|dir/.test(sw));
+  check("reduced motion stops the slide", /prefers-reduced-motion[\s\S]{0,400}\.stsw__thumb\{transition:none\}|\.stsw,\.stsw__thumb\{transition:none\}/.test(css));
+  {
+    const grid = st.indexOf('<div className="stb__grid">');
+    const reset = st.indexOf('<div className="stb__reset">');
+    const between = code(st.slice(grid, reset));
+    const opens = (between.match(/<div\b/g) || []).length;
+    const closes = (between.match(/<\/div>/g) || []).length;
+    check("Reset is a card footer below both columns", grid > 0 && reset > grid && opens === closes && css.includes(".stb > .stb__reset{margin-top:16px}"), { opens, closes });
+  }
+  check("specimen merges the Guest-menu strip into its header row", !src("src/screens/admin/settings/BrandPreview.jsx").includes("stp-brand__bar") && src("src/screens/admin/settings/BrandPreview.jsx").includes("stp-brand__head"));
+}
+
+/* ═══ Phase 130.1c — guest preview is the live menu's chrome ════════════ */
+section("130.1c guest preview uses the live chrome");
+{
+  const guest = src("src/screens/admin/settings/GuestMenuPreview.jsx");
+  const live = src("src/screens/customer/CustomerMenuScreen.jsx").replace(/\r\n/g, "\n");
+  const chromeSrc = src("src/screens/customer/components/MenuChrome.jsx");
+  check("no second copy of the sticky markup in the preview", !/className=\{?["`]menu-idbar|menu-header-sentinel|className="menu-cats"|className=\{`menu-header/.test(guest));
+  for (const piece of ["useMenuChrome", "MenuTopbar", "MenuIdBar", "MenuHeader", "MenuSearchBlock", "MenuCategoryNav", "MenuSectionBar"]) {
+    check(`live menu and preview both render ${piece}`, live.includes(piece) && guest.includes(piece));
+  }
+  check("one search rule for both", live.includes("filterMenuItems(") && guest.includes("filterMenuItems(") && live.includes("visibleMenuCategories(") && guest.includes("visibleMenuCategories("));
+  check("chrome is realm-aware (frame document, window and observer root)", chromeSrc.includes("node?.ownerDocument") && chromeSrc.includes("doc.defaultView") && chromeSrc.includes("root: doc") && !/\bwindow\.scroll(To|Y)\b|document\.(getElementById|querySelector|activeElement)/.test(chromeSrc));
+  check("chrome cleans up its observers and frames", (chromeSrc.match(/io\.disconnect\(\)/g) || []).length === 2 && chromeSrc.includes("useEffect(() => cancelSettle, [])"));
+  const liveHooks = /use(MenuData|SettingsData|AiChat|AcceptingOrders|PrepTime|StaffCalls)\b|AssistanceButton|AiChatOverlay|customerCart|customerSession/;
+  check("preview and shared chrome mount no live hooks", !liveHooks.test(code(guest)) && !liveHooks.test(code(chromeSrc)), (code(guest).match(liveHooks) || code(chromeSrc).match(liveHooks) || [])[0]);
+  check("language switch is the live rule (both languages enabled)", guest.includes("resolveEnabledLanguages(settings.languagesEnabled)") && chromeSrc.includes("<LanguageSwitcher variant=\"compact\" enabled={enabledLanguages} />"));
+  check("home shortcut scrolls the frame, not the Admin page", chromeSrc.includes("const scrollHome") && guest.includes("onHome={chrome.scrollHome}"));
+  check("inert footer keeps the live link row height", src("src/screens/customer/components/CustomerFooter.jsx").includes("cust-footer__contact-text--target"));
 }
 
 /* ═══ revealDelta ═══════════════════════════════════════════════════════ */

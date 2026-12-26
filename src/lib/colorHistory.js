@@ -12,6 +12,17 @@
  *
  * Only the draft colour moves. Nothing here saves, and an undo never reaches
  * any other field.
+ *
+ * Phase 130.1c — lifecycle. A history belongs to ONE editing baseline. The
+ * Settings screen hands each colour a generation number and starts a fresh,
+ * empty history whenever that baseline changes: a successful Save that
+ * committed the settings store, Discard, Reset to Default (a deliberate new
+ * draft boundary, although it does not persist), and a clean refresh that
+ * adopted a different committed colour from elsewhere. A Save that did not
+ * commit the settings store (refused, failed, or one that only touched the
+ * alerts) keeps the history, because the pending colour edits are still the
+ * owner's unsaved work. An edit that was still open when its generation
+ * ended is dropped, never recorded into the new history.
  */
 export const COLOR_HISTORY_LIMIT = 50;
 
@@ -47,6 +58,22 @@ export function redoColor(history, current) {
     color,
     history: { past: [...history.past, norm(current)], future: rest },
   };
+}
+
+/** True when the key event belongs to a text-editing element (a text-like
+    <input>, a <textarea>, anything contentEditable) or to an IME
+    composition. Those keep the browser's own text undo/redo and caret
+    handling, even while this colour has history steps (Phase 130.1c). */
+const NON_TEXT_INPUTS = new Set(["button", "checkbox", "color", "file", "hidden", "image", "radio", "range", "reset", "submit"]);
+export function isTextEntryEvent(e) {
+  if (e?.isComposing || e?.nativeEvent?.isComposing || e?.keyCode === 229) return true;
+  const el = e?.target;
+  if (!el || typeof el !== "object") return false;
+  if (el.isContentEditable) return true;
+  const tag = (el.tagName || "").toLowerCase();
+  if (tag === "textarea") return true;
+  if (tag === "input") return !NON_TEXT_INPUTS.has((el.type || "text").toLowerCase());
+  return false;
 }
 
 /** Ctrl+Z / ⌘Z → "undo"; Ctrl+Shift+Z / ⌘⇧Z / Ctrl+Y → "redo"; else null.

@@ -24,6 +24,12 @@ import { fmtPrice } from "../../../lib/format.js";
  *
  * Inert: rendered in an inert PreviewFrame, every control is presentational.
  * The full menu and the staff screens are what Preview Experience is for.
+ *
+ * Phase 130.1c — shorter, so it sits level with the controls instead of
+ * leaving blank space under them: the "Guest menu" strip and the identity
+ * are ONE header row (restaurant logo/name, then the PRO·ORDER mark and a
+ * small "Live preview" label at the end), with tighter spacing. No type or
+ * control was shrunk to get there.
  */
 export default function BrandPreview({ settings, restaurantName, language }) {
   const override = useLanguageOverride(language, () => {});
@@ -42,19 +48,20 @@ function Specimen({ settings, restaurantName }) {
       className="restaurant-theme restaurant-theme--customer customer-theme stp-brand"
       style={buildCustomerThemeVars(settings)}
     >
-      <div className="stp-brand__bar">
-        <BrandMarkStatic size={20} />
-        <span className="stp-brand__tag">{t("admin.brandPreviewTag", "Guest menu")}</span>
-      </div>
-
-      <div className="stp-brand__id">
-        <RestaurantIdentity name={restaurantName} logoUrl={settings.logoUrl} variant="hero" />
+      <div className="stp-brand__head">
+        <div className="stp-brand__id">
+          <RestaurantIdentity name={restaurantName} logoUrl={settings.logoUrl} variant="hero" />
+        </div>
+        <div className="stp-brand__meta">
+          <BrandMarkStatic size={20} />
+          <span className="stp-brand__tag">{t("admin.livePreview", "Live preview")}</span>
+        </div>
       </div>
 
       <div className="stp-brand__type">
         <h3 className="stp-brand__heading">{t("admin.brandSampleHeading", "Today's specials")}</h3>
         <p className="stp-brand__body">
-          {t("admin.brandSampleBody", "Fresh ingredients, prepared to order and served at your table.")}
+          {t("admin.brandSampleBody", "Fresh ingredients, prepared to order.")}
         </p>
       </div>
 
