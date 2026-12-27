@@ -16689,14 +16689,25 @@ html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !importan
 /* Hour and minute scroll like a wheel: room at both ends so the first and
    last values can sit in the middle too. */
 .rsv-tp__list--wheel{padding-block:68px}
-.rsv-tp__list:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
+/* Phase 130.2b — AM / PM is a fixed pair, not a wheel: two equal halves that
+   fill the same height as the hour and minute wheels, each half one target.
+   Nothing to scroll, so no spacer and no hidden extra row. */
+.rsv-tp__list--period{display:grid;grid-template-rows:repeat(2,minmax(0,1fr));overflow:hidden}
+.rsv-tp__list--period .rsv-tp__opt{min-height:0;font-size:13.5px}
+/* Focus and selection use the theme's contrast-solved pairs: --gold-ring for
+   rings (3:1 on its surface), and the primary button's own gradient with
+   --on-primary for a filled choice — the pair theme.js solved together, so a
+   pale or very dark primary still gets a readable label. */
+.rsv-tp__list:focus-visible{outline:2px solid var(--gold-ring);outline-offset:1px}
 .rsv-tp__opt{
   flex:none;display:grid;place-items:center;min-height:32px;
   border:1px solid transparent;border-radius:var(--r-sm);cursor:pointer;
   font-size:13px;font-weight:600;color:var(--text-2);font-variant-numeric:tabular-nums;
   transition:background .14s var(--ease),color .14s var(--ease),border-color .14s var(--ease)}
 .rsv-tp__opt:hover{background:var(--surface-3);color:var(--text-1)}
-.rsv-tp__opt.is-on{background:var(--gold);color:var(--on-primary);border-color:var(--gold)}
+/* The edge is --gold-ring so the chosen value keeps a 3:1 boundary even
+   when the fill is a pale primary on a pale list. */
+.rsv-tp__opt.is-on{background:linear-gradient(180deg,var(--btn-primary-from),var(--btn-primary-to));color:var(--on-primary);border-color:var(--gold-ring)}
 .rsv-tp__foot{display:flex;gap:6px;margin-top:8px}
 .rsv-tp__fine,.rsv-tp__done{
   flex:1 1 0;min-height:30px;padding:0 8px;border-radius:var(--r-sm);cursor:pointer;
@@ -16705,8 +16716,8 @@ html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !importan
 .rsv-tp__fine{border:1px solid var(--border);background:none;color:var(--text-2)}
 .rsv-tp__fine:hover{color:var(--gold-ink);border-color:var(--gold-line)}
 .rsv-tp__fine[aria-pressed="true"]{color:var(--gold-ink);border-color:var(--gold-line);background:var(--gold-soft)}
-.rsv-tp__done{border:1px solid var(--gold);background:var(--gold);color:var(--on-primary);font-weight:700}
-.rsv-tp__fine:focus-visible,.rsv-tp__done:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.rsv-tp__done{border:1px solid transparent;background:linear-gradient(180deg,var(--btn-primary-from),var(--btn-primary-to));color:var(--on-primary);font-weight:700}
+.rsv-tp__fine:focus-visible,.rsv-tp__done:focus-visible{outline:2px solid var(--gold-ring);outline-offset:2px}
 @media (pointer:coarse){
   .rsv-pop--date .ad-cal{width:min(308px, calc(100vw - 32px))}
   .rsv-pop--date .ad-cal__day{min-height:40px}
@@ -17938,7 +17949,7 @@ html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !importan
   box-shadow:var(--shadow);animation:calin .14s var(--ease) both}
 .tz-search{display:flex;align-items:center;gap:8px;padding:0 10px;color:var(--text-3);
   border:1px solid var(--border-strong);border-radius:var(--r-sm);background:var(--surface-2)}
-.tz-search:focus-within{border-color:var(--gold)}
+.tz-search:focus-within{border-color:var(--gold-ring)}
 .tz-search__input{flex:1;min-width:0;border:0;background:none;outline:none;padding:9px 0;
   color:var(--text-1);font:500 13.5px var(--font-body)}
 .tz-search__input::-webkit-search-cancel-button{cursor:pointer}
@@ -17947,6 +17958,11 @@ html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !importan
 .tz-opt{display:flex;align-items:center;justify-content:space-between;gap:10px;flex:none;
   padding:7px 9px;border-radius:var(--r-sm);cursor:pointer}
 .tz-opt.is-active{background:var(--surface-3)}
+/* Phase 130.2b — the committed zone carries the primary tint; the keyboard /
+   hover row stays neutral, and the two together add a ring-coloured edge so
+   "here" and "chosen" never read as the same thing. */
+.tz-opt.is-on{background:var(--gold-soft)}
+.tz-opt.is-on.is-active{box-shadow:inset 0 0 0 1px var(--gold-ring)}
 .tz-opt__main{display:flex;flex-direction:column;min-width:0}
 .tz-opt__id{font-size:13px;font-weight:600;color:var(--text-1);overflow-wrap:anywhere}
 .tz-opt.is-on .tz-opt__id{color:var(--gold-ink)}
@@ -17956,22 +17972,28 @@ html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !importan
 .tz-empty,.tz-foot{margin:0;font-size:11.5px;line-height:1.4;color:var(--text-3)}
 .tz-empty{padding:10px 9px}
 
-/* ── Customer Experience: languages beside payments ───────────────────── */
-.ste{padding:16px 20px;container:ste/inline-size}
-.ste__grid{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start}
-.ste__block{display:flex;flex-direction:column;gap:14px;min-width:0}
-.ste__grid > .ste__block + .ste__block{border-top:1px solid var(--border);padding-top:16px}
-@container ste (min-width:760px){
-  .ste__grid{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:0}
-  .ste__grid > .ste__block:first-child{padding-inline-end:22px}
-  .ste__grid > .ste__block + .ste__block{border-top:0;padding-top:0;padding-inline-start:22px;
-    border-inline-start:1px solid var(--border);align-self:stretch}
+/* ── Customer Experience — Phase 130.2b composition ──────────────────────
+   Two columns of compact cards instead of one wide card and a page-wide
+   Zaatar row: the guest side (Guest languages with the default, then
+   Zaatar, same width) and Payments & Receipts (the methods, then the
+   receipt language under a hairline). Columns follow the section's own
+   width, not the viewport, and keep their natural heights — nothing is
+   stretched to line bottoms up. Below ~700px of section width they stack in
+   DOM order: languages, Zaatar, payments. Logical properties throughout, so
+   Arabic puts the guest side on the right with no [dir] rule. */
+.ste-wrap{container:stew/inline-size}
+.ste-layout{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start}
+.ste-layout__col{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-content:start;min-width:0}
+@container stew (min-width:700px){
+  .ste-layout{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
-/* Default and receipt language share a row where the block is wide enough. */
-.ste__pair{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;min-width:0}
-.ste__block{container-type:inline-size}
-@container (min-width:520px){.ste__pair{grid-template-columns:minmax(0,2fr) minmax(0,3fr)}}
-.ste__langs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;max-width:420px}
+.ste{padding:16px 20px;container:ste/inline-size}
+.ste__block{display:flex;flex-direction:column;gap:14px;min-width:0;container-type:inline-size}
+/* Segmented choices span their own card here: the generic 420px cap left a
+   two-way choice stranded at the start of a wider card. */
+.ste-layout .st-seg{max-width:none}
+.ste__receipt{padding-top:14px;border-top:1px solid var(--border)}
+.ste__langs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 /* Below ~400px of block width two cards can't hold a name and a switch:
    stack them rather than truncate the language name. */
 @container (max-width:400px){.ste__langs{grid-template-columns:minmax(0,1fr)}}
@@ -17986,8 +18008,9 @@ html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !importan
   padding:8px 10px;padding-inline:10px 8px;min-height:50px;border-top:1px solid var(--border)}
 .ste__pay-row:first-child{border-top:0}
 /* Narrow cards: the "Coming soon" badge drops under its text instead of
-   squeezing the explanation to a word per line. */
-@container ste (max-width:360px){
+   squeezing the label. Phase 130.2b — the row lost its second line, so it
+   only needs to wrap on the narrowest cards. */
+@container ste (max-width:280px){
   .ste__pay-row--soon{grid-template-columns:32px minmax(0,1fr);row-gap:6px}
   .ste__pay-row--soon .ste__soon{grid-column:2;justify-self:start}
 }
@@ -17996,7 +18019,6 @@ html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !importan
   background:var(--surface-2);color:var(--text-3)}
 .ste__pay-row.is-on .ste__pay-icon{background:var(--gold-soft);color:var(--gold-ink)}
 .ste__pay-name{display:flex;flex-direction:column;gap:1px;min-width:0;font-size:13.5px;font-weight:600;color:var(--text-1)}
-.ste__pay-sub{font-size:11.5px;font-weight:500;line-height:1.35;color:var(--text-3)}
 .ste__pay-row--soon{background:color-mix(in srgb,var(--surface-2) 55%,transparent)}
 .ste__pay-row--soon .ste__pay-name{color:var(--text-2)}
 .ste__soon{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:999px;white-space:nowrap;
@@ -18008,27 +18030,29 @@ html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !importan
 .stz-card{padding:0;overflow:hidden;container:stz/inline-size}
 .stz{
   --stz-dir:to right;
-  display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:16px 18px;
-  padding-block:14px;padding-inline:14px 20px;
+  display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:14px 16px;
+  padding-block:14px;padding-inline:14px 18px;
   background-image:linear-gradient(var(--stz-dir),color-mix(in srgb,var(--gold) 10%,transparent),transparent 58%)}
 [dir="rtl"] .stz{--stz-dir:to left}
 .stz__stage{
-  position:relative;width:88px;height:88px;border-radius:var(--r-lg);overflow:hidden;
+  position:relative;width:84px;height:84px;border-radius:var(--r-lg);overflow:hidden;
   display:grid;place-items:end center;
   border:1px solid var(--gold-line);
   background:radial-gradient(circle at 50% 78%,var(--gold-soft),transparent 68%),var(--surface-2)}
 .stz__face{display:block;height:94%;width:auto;max-width:100%;object-fit:contain;object-position:bottom center}
 .stz--off .stz__stage{border-color:var(--border)}
 .stz__body{min-width:0}
-.stz__title{margin:0;font-family:var(--font-display);font-size:17px;font-weight:700;color:var(--text-1)}
+/* Title and its switch share a line, wrapping the switch under the title
+   only when the card is too narrow for both. */
+.stz__head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px}
+.stz__title{margin:0;min-width:0;font-family:var(--font-display);font-size:17px;font-weight:700;color:var(--text-1)}
 .stz__text{margin:3px 0 0;font-size:12.5px;line-height:1.45;color:var(--text-2)}
 .stz__status{display:flex;align-items:flex-start;gap:6px;margin:6px 0 0;font-size:12px;line-height:1.45;color:var(--text-3)}
 .stz__status svg{flex:none;margin-top:2px}
 .stz__switch{--st-sw-text:3.4em}
-@container stz (max-width:540px){
-  .stz{grid-template-columns:auto minmax(0,1fr);padding-inline:12px 14px}
-  .stz__stage{width:68px;height:68px;align-self:start}
-  .stz__switch{grid-column:1 / -1;justify-self:start}
+@container stz (max-width:420px){
+  .stz{padding-inline:12px 14px;align-items:start}
+  .stz__stage{width:68px;height:68px}
 }
 
 @media (pointer:coarse){

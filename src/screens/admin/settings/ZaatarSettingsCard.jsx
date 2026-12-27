@@ -40,9 +40,23 @@ export default function ZaatarSettingsCard({ value, onChange }) {
         )}
       </div>
       <div className="stz__body">
-        <h3 className="stz__title" id="st-zaatar-title">
-          {withName(t("admin.zaatarTitle", "{name} AI Assistant"), name)}
-        </h3>
+        {/* Phase 130.2b — the switch sits on the title line, beside the
+            mascot and the words it controls, not across the page. */}
+        <div className="stz__head">
+          <h3 className="stz__title" id="st-zaatar-title">
+            {withName(t("admin.zaatarTitle", "{name} AI Assistant"), name)}
+          </h3>
+          <SettingsSwitch
+            id="st-zaatar-enabled"
+            className="stz__switch"
+            checked={on}
+            label={withName(t("admin.zaatarToggle", "Show “{ask}” to guests").replace("{ask}", ask), name)}
+            describedBy="st-zaatar-help st-zaatar-status"
+            onText={t("admin.zaatarShown", "Shown")}
+            offText={t("admin.zaatarHidden", "Hidden")}
+            onChange={(next) => onChange(next)}
+          />
+        </div>
         <p className="stz__text" id="st-zaatar-help">
           {withName(t("admin.zaatarHelp", "Shows “{ask}” to guests in the menu header and the compact bar.").replace("{ask}", ask), name)}
         </p>
@@ -51,16 +65,6 @@ export default function ZaatarSettingsCard({ value, onChange }) {
           <span>{t("admin.zaatarStatus", "The assistant interface is available; AI responses are not connected yet.")}</span>
         </p>
       </div>
-      <SettingsSwitch
-        id="st-zaatar-enabled"
-        className="stz__switch"
-        checked={on}
-        label={withName(t("admin.zaatarToggle", "Show “{ask}” to guests").replace("{ask}", ask), name)}
-        describedBy="st-zaatar-help st-zaatar-status"
-        onText={t("admin.zaatarShown", "Shown")}
-        offText={t("admin.zaatarHidden", "Hidden")}
-        onChange={(next) => onChange(next)}
-      />
     </div>
   );
 }

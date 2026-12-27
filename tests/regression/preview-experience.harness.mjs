@@ -495,6 +495,37 @@ section("130.2a guest topbar and the measured sticky stack");
   check("Need Help and My Orders keep their labels", /menu-orders-label/.test(chrome) && /\n\.menu-topbar-right \.menu-orders-label\{display:inline\}/.test(css) && !/\.menu-topbar-right[^{,]*(?:menu-orders-label|help-btn__label)\{[^}]*display:none/.test(css));
 }
 
+section("130.2b picker theme, period column and Customer Experience grouping");
+{
+  const pick = src("src/screens/admin/tables/ReservationPickers.jsx").replace(/\r\n/g, "\n");
+  const css = src("src/theme/global.css").replace(/\r\n/g, "\n");
+  const admin = src("src/screens/admin/AdminSettingsScreen.jsx").replace(/\r\n/g, "\n");
+  const exp = src("src/screens/admin/settings/ExperienceControls.jsx");
+  const card = src("src/screens/admin/settings/ZaatarSettingsCard.jsx");
+  const tr = src("src/i18n/translations.js");
+  const rule = (sel) => (css.match(new RegExp("\\n" + sel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\{[^}]*\\}")) || [""])[0];
+  // Theme: the popover lands in the nearest themed ancestor, dialog first.
+  check("FieldPopover hosts in the dialog, else the field's .restaurant-theme, else body", /anchor\?\.closest\("\.modal"\) \|\| anchor\?\.closest\("\.restaurant-theme"\) \|\| document\.body/.test(pick));
+  check("a box-less (display:contents) host is treated as the viewport, never clamped to 0x0", /import \{ hasArea \} from "\.\.\/\.\.\/\.\.\/lib\/popoverPlacement\.js"/.test(pick) && /hasArea\(hostBox\) \? hostBox : \{ left: 0, top: 0, right: innerWidth, bottom: innerHeight \}/.test(pick));
+  check("the popover copies no theme value and touches no root style", !/setProperty\(|getComputedStyle\([^)]*\)\.getPropertyValue\("--/.test(pick) && !/documentElement\.style/.test(pick));
+  check("selected choice and Done use the solved gradient / --on-primary pair", /linear-gradient\(180deg,var\(--btn-primary-from\),var\(--btn-primary-to\)\);color:var\(--on-primary\);border-color:var\(--gold-ring\)/.test(rule(".rsv-tp__opt.is-on")) && /var\(--btn-primary-from\)/.test(rule(".rsv-tp__done")) && /var\(--on-primary\)/.test(rule(".rsv-tp__done")));
+  check("picker focus rings and the zone search use --gold-ring", /var\(--gold-ring\)/.test(rule(".rsv-tp__list:focus-visible")) && /var\(--gold-ring\)/.test(rule(".rsv-tp__fine:focus-visible,.rsv-tp__done:focus-visible")) && /var\(--gold-ring\)/.test(rule(".tz-search:focus-within")));
+  check("the committed zone is tinted, the keyboard row stays neutral", /var\(--gold-soft\)/.test(rule(".tz-opt.is-on")) && /var\(--surface-3\)/.test(rule(".tz-opt.is-active")) && /var\(--gold-ring\)/.test(rule(".tz-opt.is-on.is-active")));
+  // Period column.
+  check("only the AM / PM column is a period column (explicit prop, not DOM order)", (pick.match(/ period\n/g) || []).length === 1 && /value=\{draft\.period\} period/.test(pick) && /period \? "rsv-tp__list--period" : ""/.test(pick) && !/nth-child|last-child/.test(rule(".rsv-tp__list--period")));
+  check("AM and PM are two equal rows filling the list, nothing to scroll, no fixed px", /grid-template-rows:repeat\(2,minmax\(0,1fr\)\)/.test(rule(".rsv-tp__list--period")) && /overflow:hidden/.test(rule(".rsv-tp__list--period")) && !/height:\d/.test(rule(".rsv-tp__list--period")) && /min-height:0/.test(rule(".rsv-tp__list--period .rsv-tp__opt")));
+  check("hour and minute stay wheels; 12-hour conversion untouched", (pick.match(/ wheel\n/g) || []).length === 2 && /timeKeyFromParts\(draft\)/.test(pick) && /clockParts\(value\)/.test(pick));
+  // Customer Experience grouping.
+  const iLang = admin.indexOf("<LanguageControls"), iZ = admin.indexOf("<ZaatarSettingsCard"), iPay = admin.indexOf("<PaymentControls"), iRec = admin.indexOf("<ReceiptLanguageControl"), iPayEnd = admin.indexOf("</PaymentControls>");
+  check("DOM order is guest languages, Zaatar, then Payments & Receipts", iLang > 0 && iLang < iZ && iZ < iPay && iPay < iRec && iRec < iPayEnd);
+  check("guest languages and Zaatar share one column; the old one-card grid is gone", /className="ste-layout__col"/.test(admin) && !/ste__grid|ste__pair/.test(admin + exp) && !/\.ste__grid|\.ste__pair/.test(css));
+  check("one instance of each control id", ["st-default-language", "st-receipt-language", "st-zaatar-enabled", "st-lang-receipt"].every((id) => (exp + card).split(`id="${id}"`).length === 2) && /FIELD_IDS\.languages/.test(exp));
+  check("the receipt control keeps its values and is not tied to guest languages", /export function ReceiptLanguageControl\(\{ draft, onReceipt \}\)/.test(exp) && /resolveReceiptLanguage\(draft\.receiptLanguage\)/.test(exp) && /RECEIPT_LANGUAGES\.includes\(code\)/.test(exp) && !/onReceipt/.test(exp.slice(exp.indexOf("export function LanguageControls"), exp.indexOf("export function ReceiptLanguageControl"))));
+  check("Payments & Receipts heading is a real EN / AR key; online payment stays control-free", /paymentsReceipts: "Payments & Receipts"/.test(tr) && /paymentsReceipts: "الدفع والإيصالات"/.test(tr) && /\{children\}/.test(exp) && !/ste__pay-sub/.test(exp));
+  check("the Zaatar switch sits on the title line, beside the mascot", /className="stz__head"[\s\S]*?id="st-zaatar-title"[\s\S]*?id="st-zaatar-enabled"/.test(card) && /character\.headerImage/.test(card));
+  check("columns follow the section width; segmented choices span their card", /@container stew \(min-width:700px\)\{\n  \.ste-layout\{grid-template-columns:repeat\(2,minmax\(0,1fr\)\)\}/.test(css) && /\.ste-layout \.st-seg\{max-width:none\}/.test(css) && /max-width:420px/.test(rule(".st-seg")));
+}
+
 console.log(`\nPreview experience: ${scenarios.size} scenarios, ${pass} passed, ${fail} failed`);
 if (fail) console.log("FAILED:\n  " + failures.join("\n  "));
 process.exitCode = fail ? 1 : 0;

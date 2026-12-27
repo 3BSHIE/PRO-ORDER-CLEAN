@@ -10,6 +10,13 @@ import { SettingsSwitch, SegmentedChoice } from "./SettingsControls.jsx";
    ExperienceControls — Phase 130.2. Languages and Payment Methods, two
    blocks of one card. Every control reports to the screen's one draft.
 
+   Phase 130.2b — regrouped, not rewritten. Guest languages and the default
+   guest language are one surface (LanguageControls); the receipt language
+   moved beside the payment methods under "Payments & Receipts"
+   (PaymentControls renders it as its last part, via children), because it
+   is what bills print in, not a guest-facing language. Same draft fields,
+   same handlers, same ids, one instance of each control.
+
    Languages, in the order a manager decides them:
      1. Guest languages — two switches. The last enabled language cannot be
         switched off here (the Save-side no_language rule stays the backstop
@@ -33,20 +40,18 @@ const LANG_NAMES = { en: "English", ar: "العربية" };
 /* Display order only; the values are RECEIPT_LANGUAGES' own. */
 const RECEIPT_ORDER = ["en", "ar", "bilingual"];
 
-export function LanguageControls({ draft, effectiveDefault, onLanguage, onDefault, onReceipt, error }) {
+export function LanguageControls({ draft, effectiveDefault, onLanguage, onDefault, error }) {
   const { t } = useLanguage();
   const map = draft.languagesEnabled || {};
   const enabled = resolveEnabledLanguages(map);
   const onCount = ["en", "ar"].filter((c) => !!map[c]).length;
-  const receipt = resolveReceiptLanguage(draft.receiptLanguage);
 
   return (
     <div className="ste__block" role="group" aria-labelledby="st-lang-title">
-      <h3 className="ste__title" id="st-lang-title">{t("admin.languages", "Languages")}</h3>
+      <h3 className="ste__title" id="st-lang-title">{t("admin.guestLanguages", "Guest languages")}</h3>
 
       <div className="ste__field">
-        <span className="field__label" id="st-lang-guest">{t("admin.guestLanguages", "Guest languages")}</span>
-        <div className="ste__langs" role="group" aria-labelledby="st-lang-guest" aria-describedby={error ? "st-lang-error" : "st-lang-last"}>
+        <div className="ste__langs" role="group" aria-labelledby="st-lang-title" aria-describedby={error ? "st-lang-error" : "st-lang-last"}>
           {["en", "ar"].map((code) => {
             const on = !!map[code];
             const locked = on && onCount === 1;
@@ -72,7 +77,6 @@ export function LanguageControls({ draft, effectiveDefault, onLanguage, onDefaul
           : <p className="stb__hint" id="st-lang-last">{t("admin.languagesKeepOne", "At least one language stays on.")}</p>}
       </div>
 
-      <div className="ste__pair">
       <div className="ste__field">
         <span className="field__label" id="st-lang-default">{t("admin.defaultGuestLanguage", "Default guest language")}</span>
         <SegmentedChoice
@@ -92,26 +96,34 @@ export function LanguageControls({ draft, effectiveDefault, onLanguage, onDefaul
           {t("admin.defaultLanguageHintShort", "For first-time guests. Returning guests keep their own choice.")}
         </p>
       </div>
+    </div>
+  );
+}
 
-      <div className="ste__field">
-        <span className="field__label" id="st-lang-receipt">{t("admin.receiptLanguage", "Receipt Language")}</span>
-        <SegmentedChoice
-          id="st-receipt-language"
-          labelledBy="st-lang-receipt"
-          describedBy="st-lang-receipt-hint"
-          value={receipt}
-          onChange={onReceipt}
-          options={RECEIPT_ORDER.filter((code) => RECEIPT_LANGUAGES.includes(code)).map((code) => ({
-            value: code,
-            label: code === "bilingual" ? t("admin.receiptLanguageBoth", "Bilingual") : LANG_NAMES[code],
-            lang: code === "bilingual" ? undefined : code,
-          }))}
-        />
-        <p className="stb__hint" id="st-lang-receipt-hint">
-          {t("admin.receiptLanguageHint", "Used for printed bills and payment receipts.")}
-        </p>
-      </div>
-      </div>
+/** Receipt language — English / Arabic / Bilingual, independent of the
+    guest languages. Rendered inside Payments & Receipts. */
+export function ReceiptLanguageControl({ draft, onReceipt }) {
+  const { t } = useLanguage();
+  const receipt = resolveReceiptLanguage(draft.receiptLanguage);
+
+  return (
+    <div className="ste__field ste__receipt">
+      <span className="field__label" id="st-lang-receipt">{t("admin.receiptLanguage", "Receipt Language")}</span>
+      <SegmentedChoice
+        id="st-receipt-language"
+        labelledBy="st-lang-receipt"
+        describedBy="st-lang-receipt-hint"
+        value={receipt}
+        onChange={onReceipt}
+        options={RECEIPT_ORDER.filter((code) => RECEIPT_LANGUAGES.includes(code)).map((code) => ({
+          value: code,
+          label: code === "bilingual" ? t("admin.receiptLanguageBoth", "Bilingual") : LANG_NAMES[code],
+          lang: code === "bilingual" ? undefined : code,
+        }))}
+      />
+      <p className="stb__hint" id="st-lang-receipt-hint">
+        {t("admin.receiptLanguageHint", "Used for printed bills and payment receipts.")}
+      </p>
     </div>
   );
 }
@@ -121,15 +133,15 @@ const METHODS = [
   { id: "card_at_table", icon: CreditCard, key: "payment.cardAtTable", fallback: "Card / Visa at the table" },
 ];
 
-export function PaymentControls({ draft, onMethod }) {
+export function PaymentControls({ draft, onMethod, children = null }) {
   const { t } = useLanguage();
   const flags = draft.paymentMethodsEnabled || {};
   const none = getSelectablePaymentMethods(draft).length === 0;
 
   return (
     <div className="ste__block" role="group" aria-labelledby="st-pay-title">
-      <h3 className="ste__title" id="st-pay-title">{t("admin.paymentMethodsSection", "Payment Methods")}</h3>
-      <ul className="ste__pay">
+      <h3 className="ste__title" id="st-pay-title">{t("admin.paymentsReceipts", "Payments & Receipts")}</h3>
+      <ul className="ste__pay" aria-label={t("admin.paymentMethodsSection", "Payment Methods")}>
         {METHODS.map(({ id, icon: Icon, key, fallback }) => {
           const on = flags[id] !== false;
           const label = t(key, fallback);
@@ -150,10 +162,7 @@ export function PaymentControls({ draft, onMethod }) {
         })}
         <li className="ste__pay-row ste__pay-row--soon">
           <span className="ste__pay-icon" aria-hidden="true"><Smartphone size={16} strokeWidth={2} /></span>
-          <span className="ste__pay-name">
-            {t("payment.onlinePayment", "Online payment")}
-            <span className="ste__pay-sub">{t("admin.onlinePaymentUnavailable", "Not available yet — guests never see it.")}</span>
-          </span>
+          <span className="ste__pay-name">{t("payment.onlinePayment", "Online payment")}</span>
           <span className="ste__soon">
             <Lock size={12} strokeWidth={2.4} aria-hidden="true" />
             {t("common.comingSoon", "Coming soon")}
@@ -166,6 +175,7 @@ export function PaymentControls({ draft, onMethod }) {
           <span>{t("admin.paymentNoneWarning", "With both methods off, guests can't complete checkout.")}</span>
         </p>
       )}
+      {children}
     </div>
   );
 }

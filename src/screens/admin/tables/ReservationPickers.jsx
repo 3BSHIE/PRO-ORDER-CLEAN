@@ -5,6 +5,7 @@ import PeriodCalendar from "../PeriodCalendar.jsx";
 import { useLanguage } from "../../../i18n/useLanguage.js";
 import { formatDayKey, formatTimeKey, dayPeriodNames } from "../../../lib/reservationTime.js";
 import { MINUTE_STEP, clockParts, timeKeyFromParts, minuteChoices } from "../../../lib/reservationSchedule.js";
+import { hasArea } from "../../../lib/popoverPlacement.js";
 
 /* ═══════════════════════════════════════════════════════════════════════════
    ReservationPickers — Phase 129.5a. The Date and Reservation time fields of
@@ -41,6 +42,19 @@ import { MINUTE_STEP, clockParts, timeKeyFromParts, minuteChoices } from "../../
    `placeholder` is what the field says when it holds no readable time, and
    `disabled` makes the field inert (a closed day). FieldPopover is exported
    for the Settings time-zone list, with the same `bounds` option.
+
+   Phase 130.2b — the theme travels with the field. A portal does not inherit
+   custom properties from its React parent, only from its DOM parent, and
+   Settings has no dialog: its pickers went to <body>, outside the
+   `.restaurant-theme` scope, and painted the shipped gold beside burgundy
+   controls. The popover now lands in the nearest themed ancestor — the
+   dialog when there is one (unchanged for reservations), otherwise the
+   field's own `.restaurant-theme` — so every token the field sees (primary,
+   ink, ring, the contrast-solved foreground, surfaces) is the one the popup
+   sees, with nothing copied. That host is display:contents, so it has no box:
+   a box-less host is treated as the viewport rather than clamped to 0x0
+   (the Phase 130.0b lesson). The period column is a fixed pair, not a wheel:
+   two equal halves that fill the column (`rsv-tp__list--period`).
    ═══════════════════════════════════════════════════════════════════════ */
 
 const GAP = 6;
@@ -49,7 +63,8 @@ const EDGE = 8;
 const FOCUSABLE = 'button:not(:disabled), [tabindex="0"], input:not(:disabled)';
 
 /** Fixed-position popover beside `anchorRef`, inside the nearest dialog
-    (or, when `bounds` returns a box, inside that box and the viewport). */
+    (or, when `bounds` returns a box, inside that box and the viewport).
+    Rendered into the nearest themed ancestor so it inherits its tokens. */
 export function FieldPopover({ anchorRef, onTabAway, className = "", bounds = null, children }) {
   const popRef = useRef(null);
   const [host, setHost] = useState(null);
@@ -57,7 +72,7 @@ export function FieldPopover({ anchorRef, onTabAway, className = "", bounds = nu
 
   useLayoutEffect(() => {
     const anchor = anchorRef.current;
-    setHost(anchor?.closest(".modal") || document.body);
+    setHost(anchor?.closest(".modal") || anchor?.closest(".restaurant-theme") || document.body);
     setRtl(getComputedStyle(anchor || document.documentElement).direction === "rtl");
   }, [anchorRef]);
 
@@ -68,7 +83,8 @@ export function FieldPopover({ anchorRef, onTabAway, className = "", bounds = nu
     const place = () => {
       if (!anchor.isConnected) return;
       const a = anchor.getBoundingClientRect();
-      const box = (bounds && bounds()) || (host === document.body ? { left: 0, top: 0, right: innerWidth, bottom: innerHeight } : host.getBoundingClientRect());
+      const hostBox = host === document.body ? null : host.getBoundingClientRect();
+      const box = (bounds && bounds()) || (hasArea(hostBox) ? hostBox : { left: 0, top: 0, right: innerWidth, bottom: innerHeight });
       const L = Math.max(box.left + EDGE, EDGE);
       const R = Math.min(box.right - EDGE, innerWidth - EDGE);
       const T = Math.max(box.top + EDGE, EDGE);
@@ -238,7 +254,7 @@ const HOURS = [12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
 const two = (n) => String(n).padStart(2, "0");
 
 /** One scrollable column of choices: a listbox with a roving selection. */
-function Column({ id, label, options, value, onChange, onEnter, render, wheel = false }) {
+function Column({ id, label, options, value, onChange, onEnter, render, wheel = false, period = false }) {
   const listRef = useRef(null);
   const first = useRef(true);
   const at = options.indexOf(value);
@@ -270,7 +286,7 @@ function Column({ id, label, options, value, onChange, onEnter, render, wheel = 
       <span className="rsv-tp__head" id={`${id}-h`}>{label}</span>
       <div
         ref={listRef}
-        className={`rsv-tp__list ${wheel ? "rsv-tp__list--wheel" : ""}`}
+        className={`rsv-tp__list ${wheel ? "rsv-tp__list--wheel" : ""} ${period ? "rsv-tp__list--period" : ""}`}
         role="listbox"
         tabIndex={0}
         aria-labelledby={`${id}-h`}
@@ -324,7 +340,7 @@ function TimePanel({ value, onApply, panelRef }) {
           onChange={(minute) => setDraft((d) => ({ ...d, minute }))} onEnter={apply} render={two}
         />
         <Column
-          id={`${uid}-p`} label={t("reservations.dayPeriod", "AM / PM")} options={["am", "pm"]} value={draft.period}
+          id={`${uid}-p`} label={t("reservations.dayPeriod", "AM / PM")} options={["am", "pm"]} value={draft.period} period
           onChange={(period) => setDraft((d) => ({ ...d, period }))} onEnter={apply} render={(p) => names[p]}
         />
       </div>

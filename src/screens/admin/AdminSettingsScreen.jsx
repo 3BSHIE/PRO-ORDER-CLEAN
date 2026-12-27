@@ -66,7 +66,7 @@ import BrandPreview from "./settings/BrandPreview.jsx";
 import PreviewExperienceWorkspace from "./settings/PreviewExperienceWorkspace.jsx";
 import WeeklyHoursEditor from "./settings/WeeklyHoursEditor.jsx";
 import TimeZoneField from "./settings/TimeZoneField.jsx";
-import { LanguageControls, PaymentControls } from "./settings/ExperienceControls.jsx";
+import { LanguageControls, PaymentControls, ReceiptLanguageControl } from "./settings/ExperienceControls.jsx";
 import ZaatarSettingsCard from "./settings/ZaatarSettingsCard.jsx";
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -1562,33 +1562,41 @@ function SettingsEditor({ restaurant, session, onSignOut, onNavigate }) {
       </section>
 
       {/* ── Customer Experience ──────────────────────────────────────────────
-          Phase 130.2 — Languages and Payment Methods as two blocks of one
-          card, then Zaatar's own card. Same section key, same draft, same
-          Save; no new navigation entry. */}
+          Phase 130.2 — same section key, same draft, same Save; no new
+          navigation entry. Phase 130.2b — two columns: the guest side (guest
+          languages with the default, then Zaatar) and Payments & Receipts
+          (the methods, then the receipt language). DOM order is the reading
+          order, so the narrow single column needs no reordering. */}
       <section {...sectionProps("experience")}>
         {sectionHead("experience", "admin.groupExperienceHint", "What guests can choose when they order.")}
-          <div className="ad-settings__row">
-        <Card className="ad-settings__section ste">
-          <div className="ste__grid">
-            <LanguageControls
-              draft={draft}
-              effectiveDefault={effectiveDefaultLanguage}
-              onLanguage={setGuestLanguage}
-              onDefault={(code) => setField("defaultLanguage", code)}
-              onReceipt={(code) => setField("receiptLanguage", code)}
-              error={languageError}
-            />
-            <PaymentControls
-              draft={draft}
-              onMethod={(id, on) => setNested("paymentMethodsEnabled", id, on)}
-            />
-          </div>
-        </Card>
-          </div>
-          <div className="ad-settings__row">
-        <Card className="ad-settings__section stz-card">
-          <ZaatarSettingsCard value={draft.zaatarEnabled} onChange={(on) => setField("zaatarEnabled", on)} />
-        </Card>
+          <div className="ad-settings__row ste-wrap">
+            <div className="ste-layout">
+              <div className="ste-layout__col">
+                <Card className="ad-settings__section ste">
+                  <LanguageControls
+                    draft={draft}
+                    effectiveDefault={effectiveDefaultLanguage}
+                    onLanguage={setGuestLanguage}
+                    onDefault={(code) => setField("defaultLanguage", code)}
+                    error={languageError}
+                  />
+                </Card>
+                <Card className="ad-settings__section stz-card">
+                  <ZaatarSettingsCard value={draft.zaatarEnabled} onChange={(on) => setField("zaatarEnabled", on)} />
+                </Card>
+              </div>
+              <Card className="ad-settings__section ste">
+                <PaymentControls
+                  draft={draft}
+                  onMethod={(id, on) => setNested("paymentMethodsEnabled", id, on)}
+                >
+                  <ReceiptLanguageControl
+                    draft={draft}
+                    onReceipt={(code) => setField("receiptLanguage", code)}
+                  />
+                </PaymentControls>
+              </Card>
+            </div>
           </div>
       </section>
 
