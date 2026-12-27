@@ -179,12 +179,41 @@ export function useMenuChrome({ categories, isSearching, contentKey }) {
     }
   }, [realm]);
 
+  /* Phase 130.2a — the sticky stack follows the topbar's REAL height. The
+     compact bar (fixed) and the category strip (sticky) used to sit at a
+     hardcoded 61px, so any wrap of the topbar — a long label, a larger
+     system font, browser zoom — slid the compact bar underneath it. The menu
+     topbar is measured in its own document (the live page, or the preview's
+     iframe) and published there as --menu-topbar-h, which the CSS reads with
+     61px as the fallback; topbarH re-arms the collapse sentinel below. */
+  const [topbarH, setTopbarH] = useState(0);
+  useLayoutEffect(() => {
+    const { doc, win } = realm();
+    const bar = doc.querySelector(".topbar--menu");
+    if (!bar) return undefined;
+    const root = doc.documentElement;
+    const apply = () => {
+      const h = Math.round(bar.getBoundingClientRect().height);
+      if (h <= 0) return;
+      root.style.setProperty("--menu-topbar-h", `${h}px`);
+      setTopbarH(h);
+    };
+    apply();
+    const RO = win.ResizeObserver;
+    const ro = typeof RO === "function" ? new RO(apply) : null;
+    ro?.observe(bar);
+    return () => {
+      ro?.disconnect();
+      root.style.removeProperty("--menu-topbar-h");
+    };
+  }, [realm]);
+
   /* Phase 99.0 — measured, never hardcoded: the topbar and the strip change
      height with the viewport and the language. The bar counts only while it
      is actually shown (Phase 113.1). */
   const stickyOffset = useCallback(() => {
     const { doc } = realm();
-    const bar = doc.querySelector(".topbar");
+    const bar = doc.querySelector(".topbar--menu") || doc.querySelector(".topbar");
     const barH = bar ? bar.getBoundingClientRect().height : 61;
     const navH = catNavRef.current ? catNavRef.current.getBoundingClientRect().height : 0;
     const idH = compactRef.current && idBarRef.current
@@ -292,7 +321,7 @@ export function useMenuChrome({ categories, isSearching, contentKey }) {
     const el = sentinelRef.current;
     if (!el) return undefined;
     const { doc, win } = realmOf(el);
-    const bar = doc.querySelector(".topbar");
+    const bar = doc.querySelector(".topbar--menu") || doc.querySelector(".topbar");
     const barH = bar ? Math.round(bar.getBoundingClientRect().height) : 61;
     const io = observerIn(doc, win,
       ([entry]) => setHeaderCompact(!entry.isIntersecting),
@@ -301,7 +330,7 @@ export function useMenuChrome({ categories, isSearching, contentKey }) {
     if (!io) return undefined;
     io.observe(el);
     return () => io.disconnect();
-  }, [isSearching]);
+  }, [isSearching, topbarH]);
 
   /* §3.2 — hand the caret over when the header changes state, only if the
      outgoing field had focus, with the same selection, in the same frame. */
@@ -351,6 +380,7 @@ export function MenuTopbar({ onHome, assistance, onOrders, enabledLanguages }) {
   const { t } = useLanguage();
   return (
     <Topbar
+      className="topbar--menu"
       left={
         <div className="menu-topbar-left">
           <button

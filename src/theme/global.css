@@ -543,7 +543,9 @@ button{font-family:var(--font-body)}
 :root{--menu-idbar-h:46px;--menu-idbar-shown:0px}
 .menu-shell--compact{--menu-idbar-shown:var(--menu-idbar-h)}
 .menu-cats{
-  position:sticky;top:calc(61px + var(--menu-idbar-shown,0px));z-index:30;
+  /* Phase 130.2a — under the topbar's measured height (MenuChrome publishes
+     --menu-topbar-h); 61px only until the first measurement. */
+  position:sticky;top:calc(var(--menu-topbar-h,61px) + var(--menu-idbar-shown,0px));z-index:30;
   margin:0 -20px 20px;padding:0 20px;
   background:var(--bg);border-bottom:1px solid var(--border);
   /* Moves WITH the bar that is sliding in above it, so the two read as one
@@ -565,7 +567,7 @@ button{font-family:var(--font-body)}
    leading end and the trailing end stays structurally free for the future
    assistant control (§18). Arabic mirrors it with no second rule. */
 .menu-idbar{
-  position:fixed;top:61px;inset-inline:0;z-index:31;
+  position:fixed;top:var(--menu-topbar-h,61px);inset-inline:0;z-index:31;
   height:var(--menu-idbar-h);
   /* Phase 113.1 — the shared token, so Light and Dark are one decision. */
   background:var(--chrome-bar);backdrop-filter:blur(14px);
@@ -18037,4 +18039,28 @@ html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !importan
 @media (prefers-reduced-motion:reduce){
   .st-sw,.st-sw__track,.st-sw__thumb,.st-seg__opt{transition:none}
   .tz-panel{animation:none}
+}
+
+/* ══ Phase 130.2a — the Menu topbar keeps one row at 320px ════════════════
+   Phase 123.0 lengthened the help label to "Need Help?", and at 320px the
+   English row then wanted about 16px more than the 304px the bar leaves: it
+   wrapped to 108px and the compact bar (fixed at 61px) slid underneath it.
+
+   The room comes back the way Phase 120.0 took it — from spacing nobody
+   can touch — with no label dropped, no type below 11px, and the Home
+   button and both language codes still 44x44:
+     · My Orders' icon-to-label gap 8px -> 3px, the same 3px Need Help uses
+     · one pixel less inline padding on each labelled button
+     · the bar's own edge padding 8px -> 6px and its gap 4px -> 2px, with the
+       Home button's invisible leading margin matched so it still starts at
+       the screen edge
+   Scoped to .topbar--menu, so Cart, Tracking, Admin and Kitchen bars are
+   unchanged. Measured afterwards: ~5px of slack in English, more in Arabic.
+   Anything that still wraps (system font size, zoom) no longer hides the
+   compact bar: the sticky stack follows the measured --menu-topbar-h. */
+@media(max-width:340px){
+  .topbar--menu .topbar__inner{padding-inline:6px;gap:2px}
+  .topbar--menu .menu-home-btn{margin-inline-start:-6px}
+  .topbar--menu .menu-topbar-right .btn--sm{padding-inline:3px;gap:3px}
+  .topbar--menu .menu-topbar-right .help-btn--compact{padding-inline:4px}
 }

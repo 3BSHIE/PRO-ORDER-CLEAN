@@ -474,6 +474,27 @@ section("130.2 Zaatar visibility, settings controls and picker reuse");
   check("Accepting Orders, speed and Busy Mode stay off Settings", !/BusyMode|busyMode|serviceSpeed|AcceptingOrdersControl/.test(admin));
 }
 
+
+section("130.2a guest topbar and the measured sticky stack");
+{
+  const chrome = src("src/screens/customer/components/MenuChrome.jsx");
+  const css = src("src/theme/global.css").replace(/\r\n/g, "\n");
+  const rule = (sel) => (css.match(new RegExp("\\n" + sel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\{[^}]*\\}")) || [""])[0];
+  const cats = rule(".menu-cats");
+  const idbar = rule(".menu-idbar");
+  check("the category strip sits under the measured topbar, not a literal", /top:calc\(var\(--menu-topbar-h,61px\) \+ var\(--menu-idbar-shown,0px\)\)/.test(cats) && !/top:calc\(61px/.test(cats));
+  check("the compact bar sits under the measured topbar, not a literal", /top:var\(--menu-topbar-h,61px\)/.test(idbar) && !/top:61px/.test(idbar));
+  check("the menu topbar carries its own class", /className="topbar--menu"/.test(chrome));
+  check("MenuChrome measures the topbar in its own realm and publishes the variable", /doc\.querySelector\("\.topbar--menu"\)/.test(chrome) && /setProperty\("--menu-topbar-h"/.test(chrome) && /win\.ResizeObserver/.test(chrome) && /removeProperty\("--menu-topbar-h"\)/.test(chrome));
+  check("the collapse sentinel re-arms when the topbar height changes", /\[isSearching, topbarH\]\)/.test(chrome));
+  check("the JS offsets prefer the menu topbar", (chrome.match(/querySelector\("\.topbar--menu"\) \|\| doc\.querySelector\("\.topbar"\)/g) || []).length === 2);
+  const narrow = (css.match(/@media\(max-width:340px\)\{\n  \.topbar--menu[\s\S]*?\n\}/) || [""])[0];
+  check("the 320px fit is scoped to the menu topbar", narrow.length > 0 && narrow.split("\n").filter((l) => /^\s+\./.test(l)).every((l) => /^\s+\.topbar--menu /.test(l)));
+  const narrowRules = narrow.split("\n").slice(1).join("\n");
+  check("the fit keeps 44px targets and 11px type (no size, font or width rules)", narrowRules.length > 0 && !/font-size|width:|height:|display:none/.test(narrowRules));
+  check("Need Help and My Orders keep their labels", /menu-orders-label/.test(chrome) && /\n\.menu-topbar-right \.menu-orders-label\{display:inline\}/.test(css) && !/\.menu-topbar-right[^{,]*(?:menu-orders-label|help-btn__label)\{[^}]*display:none/.test(css));
+}
+
 console.log(`\nPreview experience: ${scenarios.size} scenarios, ${pass} passed, ${fail} failed`);
 if (fail) console.log("FAILED:\n  " + failures.join("\n  "));
 process.exitCode = fail ? 1 : 0;

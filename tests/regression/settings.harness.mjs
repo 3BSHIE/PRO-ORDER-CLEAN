@@ -594,7 +594,17 @@ section("SS8 Phase 130.2 operations, experience and Zaatar");
     check("search: full id", top("Asia/Amman") === "Asia/Amman");
     check("search: two words across city and region", top("new york") === "America/New_York");
     check("search: no match is empty", TZ.searchZones(entries, "zzzz").length === 0);
-    check("offset is computed for the given day", TZ.zoneOffsetLabel("Asia/Amman", now) === "GMT+3" && TZ.zoneOffsetLabel("Europe/London", now) === "GMT+1" && TZ.zoneOffsetLabel("Europe/London", new Date("2026-01-15T12:00:00Z")) === "GMT");
+    /* Phase 130.2a — a zero offset is spelled by ICU, not by the app: ICU 77
+       says "GMT" for London in January, ICU 78.3 (Node 24) says "GMT+0". Both
+       mean UTC+00:00, so the winter case accepts any zero-offset spelling —
+       and nothing else: "GMT+1", "GMT-0:30" and "" still fail. The non-zero
+       checks stay exact, and winter must still differ from summer, so a DST
+       regression cannot hide behind the looser spelling. */
+    const isZeroOffset = (s) => /^(?:GMT|UTC)(?:[+-]0{1,2}(?::?00)?)?$/.test(s);
+    const londonWinter = TZ.zoneOffsetLabel("Europe/London", new Date("2026-01-15T12:00:00Z"));
+    const londonSummer = TZ.zoneOffsetLabel("Europe/London", now);
+    check("zero-offset matcher accepts only zero spellings", ["GMT", "UTC", "GMT+0", "GMT-0", "GMT+00", "GMT+0:00", "GMT+00:00", "UTC+0"].every(isZeroOffset) && !["GMT+1", "GMT-1", "GMT+0:30", "GMT+10", "GMT+05:00", "", "EST"].some(isZeroOffset));
+    check("offset is computed for the given day", TZ.zoneOffsetLabel("Asia/Amman", now) === "GMT+3" && londonSummer === "GMT+1" && isZeroOffset(londonWinter) && londonWinter !== londonSummer);
     check("zone parts", JSON.stringify(TZ.zoneParts("America/Argentina/Buenos_Aires")) === JSON.stringify({ city: "Buenos Aires", region: "America / Argentina" }) && TZ.zoneParts("UTC").region === "");
   }
 
