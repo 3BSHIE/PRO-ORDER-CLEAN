@@ -505,6 +505,159 @@ section("SS7 permissions and assistance independence");
   } else check("settingsSave exports settingsPatch", false);
 }
 
+/* ══ SS8 — Phase 130.2 ═════════════════════════════════════════════════════ */
+section("SS8 Phase 130.2 operations, experience and Zaatar");
+{
+  const SCH = await mod("src/lib/settingsSchedule.js").catch(() => null);
+  const TZ = await mod("src/lib/timeZones.js").catch(() => null);
+  const ZA = await mod("src/lib/zaatarAvailability.js").catch(() => null);
+  const CV = await mod("src/lib/categoryVisibility.js");
+  const AO = await mod("src/lib/acceptingOrders.js");
+  const PM = await mod("src/data/paymentMethods.js");
+  const RM = await mod("src/lib/receiptModel.js");
+  check("the Phase 130.2 modules load", !!(SCH && TZ && ZA && SV));
+
+  /* ── Zaatar availability: one boolean, default true, only false disables ── */
+  if (ZA) {
+    const R = ZA.resolveZaatarEnabled;
+    check("default is true", ZA.DEFAULT_ZAATAR_ENABLED === true && R(undefined) === true);
+    check("only boolean false disables", R(false) === false && [true, null, 0, "", "false", "no", 1, {}, []].every((v) => R(v) === true));
+  }
+  reset();
+  check("an absent record resolves Zaatar shown, and the read writes nothing", SD.getSettings(A).zaatarEnabled === true && ls.writes === 0 && !ls.getItem(sKey(A)));
+  reset({ [sKey(A)]: fullSettings() });
+  check("a record written before 130.2 resolves Zaatar shown without migration", SD.getSettings(A).zaatarEnabled === true && ls.writes === 0 && !("zaatarEnabled" in stored(sKey(A))));
+  reset({ [sKey(A)]: fullSettings({ zaatarEnabled: "false" }) });
+  check("a malformed stored value resolves to the default", SD.getSettings(A).zaatarEnabled === true);
+  reset({ [sKey(A)]: fullSettings({ zaatarEnabled: false }) });
+  check("a stored false reads as hidden", SD.getSettings(A).zaatarEnabled === false);
+  check("zaatarEnabled is patchable and maps to Customer Experience", SD.SETTINGS_PATCHABLE_FIELDS.includes("zaatarEnabled") && SV.sectionForField("zaatarEnabled") === "experience");
+  {
+    reset({ [sKey(A)]: fullSettings() });
+    const base = SD.getSettings(A);
+    const patch = SV.settingsPatch({ ...base, zaatarEnabled: false }, base);
+    check("toggling Zaatar off produces exactly that patch", JSON.stringify(patch) === JSON.stringify({ zaatarEnabled: false }), patch);
+    const before = dump();
+    const r = SD.saveSettingsPatch(A, patch, { baseline: base });
+    const rec = stored(sKey(A));
+    check("the save writes false and keeps unknown fields", r.ok && rec.zaatarEnabled === false && rec.futureField?.keep === 1);
+    check("only the settings key changed, one change event", JSON.stringify(changedKeys(before)) === JSON.stringify([sKey(A)]) && events.length === 1, { keys: changedKeys(before), events });
+    const back = SD.getSettings(A);
+    const r2 = SD.saveSettingsPatch(A, SV.settingsPatch({ ...back, zaatarEnabled: true }, back), { baseline: back });
+    check("re-enabling writes true", r2.ok && stored(sKey(A)).zaatarEnabled === true);
+  }
+  {
+    reset({ [sKey(A)]: fullSettings() });
+    const base = SD.getSettings(A);
+    const r = SD.saveSettingsPatch(A, SV.settingsPatch({ ...base, contactPhone: "+962 6 000 2222" }, base), { baseline: base });
+    check("an unrelated save never seeds zaatarEnabled", r.ok && !("zaatarEnabled" in stored(sKey(A))));
+  }
+  {
+    reset({ [sKey(A)]: fullSettings() });
+    const base = SD.getSettings(A);
+    ls.m.set(sKey(A), JSON.stringify(fullSettings({ zaatarEnabled: false })));   // another tab hid it
+    const before = dump();
+    const r = SD.saveSettingsPatch(A, { zaatarEnabled: true }, { baseline: base });
+    check("a stale conflicting Zaatar edit is refused and writes nothing", r.ok === false && changedKeys(before).length === 0, r);
+  }
+
+  /* ── time zone: runtime acceptance, catalogue, search ── */
+  check("isUsableTimeZone agrees with the runtime clock", CV.isUsableTimeZone("Asia/Amman") && CV.isUsableTimeZone("UTC") && !CV.isUsableTimeZone("Mars/Olympus") && !CV.isUsableTimeZone("") && !CV.isUsableTimeZone(null));
+  check("every usable zone is one resolveTimeZone keeps", ["Asia/Amman", "UTC", "America/New_York", "Asia/Calcutta"].every((z) => CV.resolveTimeZone(z) === z));
+  {
+    const V = SV.validateSettingsDraft;
+    const ok = fullSettings();
+    let v = V({ ...ok, timeZone: "Mars/Olympus" }, ok);
+    check("an edited invalid time zone blocks Save in Operations", v.errors.some((e) => e.field === "timeZone" && e.code === "invalid_timezone" && e.section === "operations" && e.focusId === "st-timezone"), v.errors);
+    const legacy = fullSettings({ timeZone: "Mars/Olympus" });
+    v = V({ ...legacy, contactPhone: "+962 6 000 3333" }, legacy);
+    check("an untouched legacy invalid zone only warns", !v.errors.some((e) => e.field === "timeZone") && v.warnings.some((e) => e.field === "timeZone"));
+    reset({ [sKey(A)]: legacy });
+    const base = SD.getSettings(A);
+    const r = SD.saveSettingsPatch(A, SV.settingsPatch({ ...base, contactPhone: "+962 6 000 3333" }, base), { baseline: base });
+    check("an unrelated save keeps the legacy zone string byte-for-byte", r.ok && stored(sKey(A)).timeZone === "Mars/Olympus");
+    check("language focus target is the first language switch", SV.FIELD_IDS?.languages === "st-lang-en" || V({ ...ok, languagesEnabled: { en: false, ar: false } }, ok).errors.some((e) => e.focusId === "st-lang-en"));
+  }
+  if (TZ) {
+    const cat = TZ.timeZoneCatalogue("Asia/Amman");
+    check("the catalogue enumerates the runtime and starts with the restaurant's zone", cat.enumerated && cat.ids[0] === "Asia/Amman" && cat.ids.includes("UTC") && cat.ids.length > 100);
+    check("a valid alias that the runtime does not enumerate is kept", TZ.timeZoneCatalogue("Asia/Calcutta").ids.includes("Asia/Calcutta"));
+    check("an invalid current value is not offered", !TZ.timeZoneCatalogue("Mars/Olympus").ids.includes("Mars/Olympus"));
+    const fake = { DateTimeFormat: Intl.DateTimeFormat };   // no supportedValuesOf
+    const fb = TZ.timeZoneCatalogue("Europe/Paris", fake);
+    check("without enumeration a tested fallback list is used", fb.enumerated === false && fb.ids.includes("Asia/Amman") && fb.ids.includes("UTC") && fb.ids.includes("Europe/Paris") && fb.ids.every((z) => CV.isUsableTimeZone(z)));
+    check("every fallback id is a real zone", TZ.FALLBACK_ZONE_IDS.every((z) => CV.isUsableTimeZone(z)));
+    const now = new Date("2026-07-01T12:00:00Z");
+    const entries = TZ.buildZoneEntries(cat.ids, { languages: ["en", "ar"], now });
+    const top = (q) => TZ.searchZones(entries, q)[0]?.id;
+    check("search: city", top("amman") === "Asia/Amman");
+    check("search: full id", top("Asia/Amman") === "Asia/Amman");
+    check("search: two words across city and region", top("new york") === "America/New_York");
+    check("search: no match is empty", TZ.searchZones(entries, "zzzz").length === 0);
+    check("offset is computed for the given day", TZ.zoneOffsetLabel("Asia/Amman", now) === "GMT+3" && TZ.zoneOffsetLabel("Europe/London", now) === "GMT+1" && TZ.zoneOffsetLabel("Europe/London", new Date("2026-01-15T12:00:00Z")) === "GMT");
+    check("zone parts", JSON.stringify(TZ.zoneParts("America/Argentina/Buenos_Aires")) === JSON.stringify({ city: "Buenos Aires", region: "America / Argentina" }) && TZ.zoneParts("UTC").region === "");
+  }
+
+  /* ── schedule rows ── */
+  if (SCH) {
+    const D = (openTime, closeTime, isClosed = false) => SCH.describeDay({ isClosed, openTime, closeTime });
+    check("canonical keys keep every minute", SCH.canonicalTimeKey("00:00") === "00:00" && SCH.canonicalTimeKey("23:59") === "23:59" && SCH.canonicalTimeKey("9:17") === "09:17" && SCH.canonicalTimeKey("24:00") === null && SCH.canonicalTimeKey("") === null);
+    check("equal times are 24 hours, never closed", D("00:00", "00:00").state === "allDay" && D("09:17", "09:17").state === "allDay" && D("9:17", "09:17").state === "allDay");
+    check("closing earlier is next day", D("18:00", "02:00").state === "overnight" && D("23:59", "00:00").state === "overnight");
+    check("an ordinary window", D("09:17", "23:59").state === "hours");
+    const bad = D("", "17:00");
+    check("a missing time is invalid, not midnight", bad.state === "invalid" && bad.openValid === false && bad.closeValid === true && bad.openKey === null);
+    check("a closed day keeps its times dormant", D("09:00", "17:00", true).state === "closed" && D("09:00", "17:00", true).openKey === "09:00");
+    const week = (over = {}) => {
+      const base = { isClosed: false, openTime: "09:00", closeTime: "17:00" };
+      return Object.fromEntries(["sun", "mon", "tue", "wed", "thu", "fri", "sat"].map((k) => [k, { ...base, ...(over[k] || {}) }]));
+    };
+    let h = week({ mon: { openTime: "18:00", closeTime: "02:00" }, fri: { isClosed: true, openTime: "11:11", closeTime: "12:12" }, sat: { openTime: "10:00", closeTime: "22:00", note: "keep" } });
+    let p = SCH.planCopyHours(h, "mon");
+    check("copy targets only other open days", p.ok && JSON.stringify(p.targets) === JSON.stringify(["sun", "tue", "wed", "thu", "sat"]) && JSON.stringify(p.skippedClosed) === JSON.stringify(["fri"]));
+    check("copy moves only the two times", p.next.sat.openTime === "18:00" && p.next.sat.closeTime === "02:00" && p.next.sat.note === "keep" && p.next.sat.isClosed === false);
+    check("closed days and the source are untouched", p.next.fri === h.fri && p.next.mon === h.mon && h.sat.openTime === "10:00");
+    h = week();
+    p = SCH.planCopyHours(h, "mon");
+    check("a no-op copy returns the same object", p.ok && p.next === h && p.changed.length === 0);
+    check("a closed or invalid source is refused", !SCH.planCopyHours(week({ mon: { isClosed: true } }), "mon").ok && !SCH.planCopyHours(week({ mon: { openTime: "" } }), "mon").ok && !SCH.planCopyHours(h, "xyz").ok);
+    check("Monday is suggested when it qualifies", SCH.suggestedCopySource(h) === "mon" && SCH.suggestedCopySource(week({ mon: { isClosed: true } })) === "sun");
+    check("copy preserves the exact strings (09:17 stays 09:17)", SCH.planCopyHours(week({ mon: { openTime: "09:17", closeTime: "09:17" } }), "mon").next.tue.openTime === "09:17");
+  }
+
+  /* ── the schedule engine the rows describe ── */
+  {
+    const hrs = { sun: { isClosed: false, openTime: "18:00", closeTime: "02:00" }, mon: { isClosed: true, openTime: "18:00", closeTime: "02:00" } };
+    // Monday 01:00 in Amman = Sunday 22:00 UTC
+    const tail = AO.getWorkingHoursState(hrs, { timeZone: "Asia/Amman", now: new Date("2026-12-27T22:00:00Z") });
+    check("Sunday's overnight shift still covers Monday 01:00 though Monday is closed", tail.open === true, tail);
+    const utc = AO.getWorkingHoursState(hrs, { timeZone: "UTC", now: new Date("2026-12-27T22:00:00Z") });
+    check("the same instant in UTC is Sunday 22:00, inside the evening half", utc.open === true && utc.today === "sun");
+    const allDay = AO.getWorkingHoursState({ tue: { isClosed: false, openTime: "09:17", closeTime: "09:17" } }, { timeZone: "Asia/Amman", now: new Date("2026-12-29T03:00:00Z") });
+    check("equal times evaluate open all day", allDay.open === true);
+    const dst = AO.getWorkingHoursState({ sun: { isClosed: false, openTime: "09:00", closeTime: "17:00" } }, { timeZone: "Europe/London", now: new Date("2026-03-29T08:30:00Z") });
+    check("a DST day uses local wall-clock time (09:30 BST is open)", dst.open === true);
+  }
+
+  /* ── payments, receipt, languages ── */
+  {
+    const ids = (flags) => PM.getSelectablePaymentMethods({ paymentMethodsEnabled: flags }).map((m) => m.id).join(",");
+    check("both on", ids({ cash_at_table: true, card_at_table: true }) === "cash_at_table,card_at_table");
+    check("cash only / card only", ids({ cash_at_table: true, card_at_table: false }) === "cash_at_table" && ids({ cash_at_table: false, card_at_table: true }) === "card_at_table");
+    check("none selectable", ids({ cash_at_table: false, card_at_table: false }) === "");
+    check("a legacy online flag never makes online selectable", !ids({ online_payment: true }).includes("online_payment"));
+    check("absent flags keep checkout", ids(undefined) === "cash_at_table,card_at_table");
+    check("receipt language resolver unchanged", RM.resolveReceiptLanguage("ar") === "ar" && RM.resolveReceiptLanguage("bilingual") === "bilingual" && RM.resolveReceiptLanguage("both") === "en" && RM.resolveReceiptLanguage(undefined) === "en");
+    const V = SV.validateSettingsDraft;
+    const ok = fullSettings();
+    check("no_language still blocks an edited both-off draft", V({ ...ok, languagesEnabled: { en: false, ar: false } }, ok).errors.some((e) => e.code === "no_language"));
+    reset({ [sKey(A)]: fullSettings({ languagesEnabled: { en: false, ar: false } }) });
+    const legacy = SD.getSettings(A);
+    const r = SD.saveSettingsPatch(A, SV.settingsPatch({ ...legacy, languagesEnabled: { en: true, ar: false } }, legacy), { baseline: legacy });
+    check("a legacy both-off record can be repaired", r.ok && stored(sKey(A)).languagesEnabled.en === true);
+  }
+}
+
 console.log(`\nRestaurant settings: ${scenarios.size} scenarios, ${pass} passed, ${fail} failed`);
 if (fail) console.log("FAILED:\n  " + failures.join("\n  "));
 process.exitCode = fail ? 1 : 0;

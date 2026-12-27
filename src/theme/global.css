@@ -17791,3 +17791,250 @@ html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !importan
   .st-head__preview,.stc-swatch,.stx__opt{transition:none}
   .stsw__half{transition:none}
 }
+
+/* ═══ Phase 130.2 — Operations, Customer Experience and Zaatar ═══════════════
+   Scoped to the new Settings classes (st-sw, st-seg, sto, wh2, tz-, ste, stz)
+   plus two guest-menu modifiers that let the header reflow when a restaurant
+   turns Zaatar off. Nothing here restyles an existing approved control. */
+
+/* Guest header without Zaatar: the seat is removed, not left empty. */
+.menu-header__idrow--noai{grid-template-columns:minmax(0,1fr)}
+.menu-idbar__row--noai{grid-template-columns:auto minmax(0,1fr)}
+
+/* ── The shared switch (built on the approved .tb-status pill) ─────────── */
+.st-sw{
+  display:inline-flex;align-items:center;gap:8px;flex:none;
+  min-height:32px;padding-block:0;padding-inline:6px 11px;
+  border-radius:999px;border:1px solid var(--border-strong);cursor:pointer;
+  background:transparent;color:var(--text-2);
+  font-family:var(--font-body);font-size:12.5px;font-weight:600;white-space:nowrap;
+  transition:background-color .15s var(--ease),border-color .15s var(--ease),color .15s var(--ease)}
+.st-sw:hover{border-color:var(--text-3);color:var(--text-1)}
+.st-sw:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.st-sw__track{
+  position:relative;flex:none;width:30px;height:18px;border-radius:999px;
+  background:var(--surface-3);border:1px solid var(--text-3);
+  transition:background-color .15s var(--ease),border-color .15s var(--ease)}
+.st-sw__thumb{
+  position:absolute;top:2px;inset-inline-start:2px;width:12px;height:12px;border-radius:50%;
+  background:var(--text-2);transition:inset-inline-start .15s var(--ease),background-color .15s var(--ease)}
+.st-sw--on{border-color:var(--gold-line);background:var(--gold-soft);color:var(--gold-ink)}
+.st-sw--on:hover{border-color:var(--gold);color:var(--gold-ink)}
+.st-sw--on .st-sw__track{background:var(--gold);border-color:var(--gold)}
+.st-sw--on .st-sw__thumb{inset-inline-start:14px;background:var(--on-primary,#1a1405)}
+.st-sw.is-disabled{cursor:not-allowed;opacity:.62}
+.st-sw.is-disabled:hover{border-color:var(--gold-line)}
+.st-sw__text{min-width:var(--st-sw-text,0);text-align:start}
+
+/* ── The segmented choice ─────────────────────────────────────────────── */
+.st-seg{
+  display:grid;grid-template-columns:repeat(var(--st-seg-n,2),minmax(0,1fr));gap:3px;
+  width:100%;max-width:420px;padding:3px;border-radius:999px;
+  border:1px solid var(--border-strong);background:var(--surface-2)}
+.st-seg__opt{
+  min-height:32px;padding:0 12px;border:1px solid transparent;border-radius:999px;cursor:pointer;
+  background:none;color:var(--text-2);font-family:var(--font-body);font-size:12.5px;font-weight:600;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  transition:background-color .15s var(--ease),color .15s var(--ease)}
+/* Very narrow blocks (320px phones): trim segment padding so a three-way
+   choice keeps whole words ("ثنائية اللغة") instead of an ellipsis. */
+@container (max-width:300px){.st-seg__opt{padding:0 6px}}
+.st-seg__opt:hover:not(.is-on):not(.is-disabled){color:var(--text-1);background:var(--surface-3)}
+.st-seg__opt.is-on{background:var(--gold);border-color:var(--gold);color:var(--on-primary)}
+.st-seg__opt.is-disabled{cursor:not-allowed;opacity:.45}
+.st-seg__opt:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
+
+/* ── Shared card furniture ────────────────────────────────────────────── */
+.ste__title{margin:0;font-size:15px;font-weight:700;color:var(--text-1)}
+.ste__field{display:flex;flex-direction:column;gap:6px;min-width:0}
+.ste__field .field__label{margin:0}
+.ste__error{margin:0}
+
+/* ── Operations: schedule beside the business column ──────────────────── */
+.sto{padding:16px 20px;container:sto/inline-size}
+.sto__grid{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start}
+.sto__hours,.sto__biz{display:flex;flex-direction:column;gap:12px;min-width:0}
+.sto__biz{border-top:1px solid var(--border);padding-top:16px}
+@container sto (min-width:860px){
+  .sto__grid{grid-template-columns:minmax(0,1.7fr) minmax(250px,1fr);gap:0}
+  .sto__hours{padding-inline-end:22px}
+  .sto__biz{border-top:0;padding-top:0;padding-inline-start:22px;border-inline-start:1px solid var(--border);align-self:stretch}
+}
+.sto__pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}
+.sto__pair .field{margin:0;min-width:0}
+@container sto (max-width:380px){.sto__pair{grid-template-columns:minmax(0,1fr)}}
+
+/* The weekly table. One grid per row so every column lines up. */
+.wh2{display:flex;flex-direction:column;gap:6px;min-width:0;container:wh2/inline-size;--st-sw-text:4.4em}
+.wh2__head,.wh2__row{
+  display:grid;align-items:center;column-gap:10px;
+  grid-template-columns:minmax(78px,1fr) var(--wh2-sw,116px) minmax(100px,124px) minmax(100px,124px) minmax(58px,.7fr)}
+/* The header sits outside the bordered list: inset by the list's 1px edge so
+   every label starts exactly over its column. */
+.wh2__head{padding-inline:11px;font-size:11px;font-weight:600;letter-spacing:.02em;color:var(--text-3)}
+.wh2__switch{justify-self:start}
+.wh2__list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;
+  border:1px solid var(--border);border-radius:var(--r-md);overflow:hidden}
+.wh2__row{padding:6px 10px;min-height:48px;border-top:1px solid var(--border)}
+.wh2__row:first-child{border-top:0}
+.wh2__day{font-size:13.5px;font-weight:600;color:var(--text-1);min-width:0;overflow-wrap:anywhere}
+.wh2__row--closed .wh2__day{color:var(--text-3)}
+.wh2__cell{min-width:0}
+.wh2__cell-label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.wh2__pick.rsv-pick{min-height:36px;padding:6px 10px;border-radius:var(--r-sm);font-size:13px}
+.wh2__pick.rsv-pick:disabled{opacity:.42;cursor:not-allowed}
+.wh2__note{font-size:11.5px;font-weight:600;line-height:1.3;color:var(--text-3);min-width:0}
+.wh2__note--allDay{color:var(--gold-ink)}
+.wh2__note--overnight{color:var(--text-2)}
+.wh2__note--invalid{color:var(--preparing)}
+.wh2__foot{display:flex;flex-direction:column;gap:10px}
+.wh2__foot-row{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap}
+.wh2__copy-btn{display:inline-flex;align-items:center;gap:6px}
+.wh2__hint{margin:0;font-size:12px;color:var(--text-3)}
+.wh2__copy{display:flex;flex-direction:column;gap:8px;padding:12px;
+  border:1px solid var(--border-strong);border-radius:var(--r-md);background:var(--surface-2)}
+.wh2__days.st-seg{display:flex;flex-wrap:wrap;max-width:none;border-radius:var(--r-md);background:var(--surface-1)}
+.wh2__days .st-seg__opt{flex:1 1 auto}
+.wh2__copy-sum{margin:0;font-size:12.5px;line-height:1.5;color:var(--text-2)}
+.wh2__copy-actions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+/* A narrow schedule: day and switch on one line, the two times below with
+   their own labels, the status under them only when there is one. */
+@container wh2 (max-width:540px){
+  .wh2__head{display:none}
+  .wh2__row{
+    grid-template-columns:minmax(0,1fr) minmax(0,1fr);row-gap:6px;padding:10px 12px;
+    grid-template-areas:"day sw" "note sw" "open close"}
+  /* The status note sits under the day name, beside the switch, so a
+     stacked row costs no extra line for it. */
+  .wh2__day{grid-area:day;align-self:end}
+  .wh2__row:has(.wh2__note:empty) .wh2__day{grid-row:1 / span 2;align-self:center}
+  .wh2__switch{grid-area:sw;justify-self:end}
+  .wh2__cell:nth-of-type(1){grid-area:open}
+  .wh2__cell:nth-of-type(2){grid-area:close}
+  .wh2__note{grid-area:note;align-self:start}
+  .wh2__note:empty{display:none}
+  .wh2__cell{display:flex;flex-direction:column;gap:3px}
+  .wh2__cell-label{position:static;width:auto;height:auto;overflow:visible;clip:auto;
+    font-size:11px;font-weight:600;color:var(--text-3)}
+  .wh2__pick.rsv-pick{min-height:40px}
+}
+
+/* ── Time zone field and list ─────────────────────────────────────────── */
+.tz-pick{display:flex;align-items:center;gap:10px;text-align:start;cursor:pointer;font:inherit;
+  padding:8px 12px;min-height:46px;color:var(--text-1)}
+.tz-pick__icon{flex:none;color:var(--text-3)}
+.tz-pick:hover .tz-pick__icon,.tz-pick.is-open .tz-pick__icon{color:var(--gold-ink)}
+.tz-pick.is-open:not(.input--error){border-color:var(--gold-line)}
+.tz-pick--invalid:not(.input--error){border-color:var(--preparing)}
+.tz-pick__text{display:flex;flex-direction:column;gap:1px;min-width:0}
+.tz-pick__id{font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tz-pick__sub{font-size:12px;color:var(--text-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tz-note{margin:0;font-size:12px;line-height:1.45}
+.tz-panel{
+  width:min(360px,calc(100vw - 32px));padding:10px;display:flex;flex-direction:column;gap:8px;
+  background:var(--surface-1);border:1px solid var(--border-strong);border-radius:var(--r-md);
+  box-shadow:var(--shadow);animation:calin .14s var(--ease) both}
+.tz-search{display:flex;align-items:center;gap:8px;padding:0 10px;color:var(--text-3);
+  border:1px solid var(--border-strong);border-radius:var(--r-sm);background:var(--surface-2)}
+.tz-search:focus-within{border-color:var(--gold)}
+.tz-search__input{flex:1;min-width:0;border:0;background:none;outline:none;padding:9px 0;
+  color:var(--text-1);font:500 13.5px var(--font-body)}
+.tz-search__input::-webkit-search-cancel-button{cursor:pointer}
+.tz-list{display:flex;flex-direction:column;gap:1px;max-height:min(296px,42vh);overflow-y:auto;
+  overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--border-strong) transparent}
+.tz-opt{display:flex;align-items:center;justify-content:space-between;gap:10px;flex:none;
+  padding:7px 9px;border-radius:var(--r-sm);cursor:pointer}
+.tz-opt.is-active{background:var(--surface-3)}
+.tz-opt__main{display:flex;flex-direction:column;min-width:0}
+.tz-opt__id{font-size:13px;font-weight:600;color:var(--text-1);overflow-wrap:anywhere}
+.tz-opt.is-on .tz-opt__id{color:var(--gold-ink)}
+.tz-opt__sub{font-size:11.5px;color:var(--text-3)}
+.tz-opt__end{display:flex;align-items:center;gap:6px;flex:none;color:var(--gold-ink)}
+.tz-opt__off{font-size:11.5px;color:var(--text-3);font-variant-numeric:tabular-nums}
+.tz-empty,.tz-foot{margin:0;font-size:11.5px;line-height:1.4;color:var(--text-3)}
+.tz-empty{padding:10px 9px}
+
+/* ── Customer Experience: languages beside payments ───────────────────── */
+.ste{padding:16px 20px;container:ste/inline-size}
+.ste__grid{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start}
+.ste__block{display:flex;flex-direction:column;gap:14px;min-width:0}
+.ste__grid > .ste__block + .ste__block{border-top:1px solid var(--border);padding-top:16px}
+@container ste (min-width:760px){
+  .ste__grid{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:0}
+  .ste__grid > .ste__block:first-child{padding-inline-end:22px}
+  .ste__grid > .ste__block + .ste__block{border-top:0;padding-top:0;padding-inline-start:22px;
+    border-inline-start:1px solid var(--border);align-self:stretch}
+}
+/* Default and receipt language share a row where the block is wide enough. */
+.ste__pair{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;min-width:0}
+.ste__block{container-type:inline-size}
+@container (min-width:520px){.ste__pair{grid-template-columns:minmax(0,2fr) minmax(0,3fr)}}
+.ste__langs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;max-width:420px}
+/* Below ~400px of block width two cards can't hold a name and a switch:
+   stack them rather than truncate the language name. */
+@container (max-width:400px){.ste__langs{grid-template-columns:minmax(0,1fr)}}
+.ste__lang{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;
+  padding-block:6px;padding-inline:12px 6px;border:1px solid var(--border);border-radius:var(--r-md);background:var(--surface-2)}
+.ste__lang.is-on{border-color:var(--gold-line)}
+.ste__lang-name{font-size:13.5px;font-weight:600;color:var(--text-1);min-width:0;overflow:hidden;text-overflow:ellipsis}
+.ste__lang .st-sw{--st-sw-text:1.9em}
+.ste__pay{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;
+  border:1px solid var(--border);border-radius:var(--r-md);overflow:hidden}
+.ste__pay-row{display:grid;grid-template-columns:32px minmax(0,1fr) auto;align-items:center;gap:10px;
+  padding:8px 10px;padding-inline:10px 8px;min-height:50px;border-top:1px solid var(--border)}
+.ste__pay-row:first-child{border-top:0}
+/* Narrow cards: the "Coming soon" badge drops under its text instead of
+   squeezing the explanation to a word per line. */
+@container ste (max-width:360px){
+  .ste__pay-row--soon{grid-template-columns:32px minmax(0,1fr);row-gap:6px}
+  .ste__pay-row--soon .ste__soon{grid-column:2;justify-self:start}
+}
+.ste__pay-row .st-sw{--st-sw-text:1.9em}
+.ste__pay-icon{display:grid;place-items:center;width:32px;height:32px;border-radius:var(--r-sm);
+  background:var(--surface-2);color:var(--text-3)}
+.ste__pay-row.is-on .ste__pay-icon{background:var(--gold-soft);color:var(--gold-ink)}
+.ste__pay-name{display:flex;flex-direction:column;gap:1px;min-width:0;font-size:13.5px;font-weight:600;color:var(--text-1)}
+.ste__pay-sub{font-size:11.5px;font-weight:500;line-height:1.35;color:var(--text-3)}
+.ste__pay-row--soon{background:color-mix(in srgb,var(--surface-2) 55%,transparent)}
+.ste__pay-row--soon .ste__pay-name{color:var(--text-2)}
+.ste__soon{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:999px;white-space:nowrap;
+  border:1px dashed var(--border-strong);font-size:11.5px;font-weight:600;color:var(--text-3)}
+.ste__warn{display:flex;align-items:flex-start;gap:6px;margin:0;font-size:12.5px;line-height:1.45}
+.ste__warn svg{flex:none;margin-top:2px}
+
+/* ── Zaatar's own card ────────────────────────────────────────────────── */
+.stz-card{padding:0;overflow:hidden;container:stz/inline-size}
+.stz{
+  --stz-dir:to right;
+  display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:16px 18px;
+  padding-block:14px;padding-inline:14px 20px;
+  background-image:linear-gradient(var(--stz-dir),color-mix(in srgb,var(--gold) 10%,transparent),transparent 58%)}
+[dir="rtl"] .stz{--stz-dir:to left}
+.stz__stage{
+  position:relative;width:88px;height:88px;border-radius:var(--r-lg);overflow:hidden;
+  display:grid;place-items:end center;
+  border:1px solid var(--gold-line);
+  background:radial-gradient(circle at 50% 78%,var(--gold-soft),transparent 68%),var(--surface-2)}
+.stz__face{display:block;height:94%;width:auto;max-width:100%;object-fit:contain;object-position:bottom center}
+.stz--off .stz__stage{border-color:var(--border)}
+.stz__body{min-width:0}
+.stz__title{margin:0;font-family:var(--font-display);font-size:17px;font-weight:700;color:var(--text-1)}
+.stz__text{margin:3px 0 0;font-size:12.5px;line-height:1.45;color:var(--text-2)}
+.stz__status{display:flex;align-items:flex-start;gap:6px;margin:6px 0 0;font-size:12px;line-height:1.45;color:var(--text-3)}
+.stz__status svg{flex:none;margin-top:2px}
+.stz__switch{--st-sw-text:3.4em}
+@container stz (max-width:540px){
+  .stz{grid-template-columns:auto minmax(0,1fr);padding-inline:12px 14px}
+  .stz__stage{width:68px;height:68px;align-self:start}
+  .stz__switch{grid-column:1 / -1;justify-self:start}
+}
+
+@media (pointer:coarse){
+  .st-sw{min-height:44px}
+  .st-seg__opt{min-height:40px}
+  .tz-opt{min-height:44px}
+}
+@media (prefers-reduced-motion:reduce){
+  .st-sw,.st-sw__track,.st-sw__thumb,.st-seg__opt{transition:none}
+  .tz-panel{animation:none}
+}

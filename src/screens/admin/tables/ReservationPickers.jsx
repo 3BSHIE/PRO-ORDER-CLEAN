@@ -33,6 +33,14 @@ import { MINUTE_STEP, clockParts, timeKeyFromParts, minuteChoices } from "../../
 
    Neither picker writes anything: they hand a day key or a time key back to
    the editor's draft, and Save Reservation remains the only write.
+
+   Phase 130.2 — Restaurant Settings' weekly hours use the same Time field.
+   Three optional props, all absent in the reservation editor (whose
+   behaviour is therefore unchanged): `bounds` keeps the popover inside a
+   caller-supplied band (Settings: between its sticky header and save bar),
+   `placeholder` is what the field says when it holds no readable time, and
+   `disabled` makes the field inert (a closed day). FieldPopover is exported
+   for the Settings time-zone list, with the same `bounds` option.
    ═══════════════════════════════════════════════════════════════════════ */
 
 const GAP = 6;
@@ -40,8 +48,9 @@ const EDGE = 8;
 
 const FOCUSABLE = 'button:not(:disabled), [tabindex="0"], input:not(:disabled)';
 
-/** Fixed-position popover beside `anchorRef`, inside the nearest dialog. */
-function FieldPopover({ anchorRef, onTabAway, className = "", children }) {
+/** Fixed-position popover beside `anchorRef`, inside the nearest dialog
+    (or, when `bounds` returns a box, inside that box and the viewport). */
+export function FieldPopover({ anchorRef, onTabAway, className = "", bounds = null, children }) {
   const popRef = useRef(null);
   const [host, setHost] = useState(null);
   const [rtl, setRtl] = useState(false);
@@ -59,7 +68,7 @@ function FieldPopover({ anchorRef, onTabAway, className = "", children }) {
     const place = () => {
       if (!anchor.isConnected) return;
       const a = anchor.getBoundingClientRect();
-      const box = host === document.body ? { left: 0, top: 0, right: innerWidth, bottom: innerHeight } : host.getBoundingClientRect();
+      const box = (bounds && bounds()) || (host === document.body ? { left: 0, top: 0, right: innerWidth, bottom: innerHeight } : host.getBoundingClientRect());
       const L = Math.max(box.left + EDGE, EDGE);
       const R = Math.min(box.right - EDGE, innerWidth - EDGE);
       const T = Math.max(box.top + EDGE, EDGE);
@@ -96,7 +105,7 @@ function FieldPopover({ anchorRef, onTabAway, className = "", children }) {
       window.removeEventListener("resize", place);
       window.removeEventListener("scroll", place, true);
     };
-  }, [host, anchorRef, rtl]);
+  }, [host, anchorRef, rtl, bounds]);
 
   if (!host) return null;
   return createPortal(
@@ -329,7 +338,7 @@ function TimePanel({ value, onApply, panelRef }) {
   );
 }
 
-export function ReservationTimeField({ id, labelId, describedBy, invalid, value, open, onOpen, onClose, onChange }) {
+export function ReservationTimeField({ id, labelId, describedBy, invalid, value, open, onOpen, onClose, onChange, bounds = null, placeholder = "", disabled = false, className = "" }) {
   const { language } = useLanguage();
   const btnRef = useRef(null);
   const panelRef = useRef(null);
@@ -360,19 +369,20 @@ export function ReservationTimeField({ id, labelId, describedBy, invalid, value,
         ref={btnRef}
         id={id}
         type="button"
-        className={`input rsv-pick ${invalid ? "input--error" : ""} ${open ? "is-open" : ""}`}
+        className={`input rsv-pick ${invalid ? "input--error" : ""} ${open ? "is-open" : ""} ${className}`.trim()}
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-invalid={invalid || undefined}
+        disabled={disabled || undefined}
         aria-labelledby={`${labelId} ${valueId}`}
         aria-describedby={describedBy}
         onClick={toggle}
       >
-        <bdi id={valueId} className="rsv-pick__value">{formatTimeKey(value, language)}</bdi>
+        <bdi id={valueId} className="rsv-pick__value">{formatTimeKey(value, language) || placeholder}</bdi>
         <Clock className="rsv-pick__icon" size={16} strokeWidth={2} aria-hidden="true" />
       </button>
       {open && (
-        <FieldPopover anchorRef={btnRef} className="rsv-pop--time" onTabAway={(dir) => { close(false); focusFrom(btnRef.current, dir); }}>
+        <FieldPopover anchorRef={btnRef} className="rsv-pop--time" bounds={bounds} onTabAway={(dir) => { close(false); focusFrom(btnRef.current, dir); }}>
           <TimePanel
             value={value}
             panelRef={panelRef}

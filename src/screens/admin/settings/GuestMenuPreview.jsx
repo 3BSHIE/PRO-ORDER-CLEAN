@@ -13,6 +13,7 @@ import { formatItemCount, formatResultCount } from "../../../i18n/counts.js";
 import { buildCustomerThemeVars } from "../../../lib/theme.js";
 import { peekMenu } from "../../../lib/menuData.js";
 import { getCustomLabels } from "../../../lib/productLabels.js";
+import { resolveZaatarEnabled } from "../../../lib/zaatarAvailability.js";
 
 /**
  * GuestMenuPreview — Phase 130.1, rebuilt in 130.1c.
@@ -93,6 +94,10 @@ function PreviewBody({ settings, restaurantSlug, restaurantName }) {
 
   const chrome = useMenuChrome({ categories, isSearching: searching, contentKey: items.length });
   const enabled = resolveEnabledLanguages(settings.languagesEnabled);
+  /* Phase 130.2 — the DRAFT's Zaatar availability, through the same resolver
+     and the same MenuChrome conditional as the live menu. Nothing opens:
+     the entries stay inert and no chat hook is mounted here. */
+  const zaatarOn = resolveZaatarEnabled(settings.zaatarEnabled);
 
   /* Real actions are off in the preview: every guest action lands here. */
   const inert = useCallback(() => {}, []);
@@ -134,6 +139,7 @@ function PreviewBody({ settings, restaurantSlug, restaurantName }) {
           query={query}
           onQueryChange={setQuery}
           onAiOpen={inert}
+          zaatarEnabled={zaatarOn}
         />
         <main className={`container ${chrome.headerCompact ? "menu-shell--compact" : ""}`}>
           <MenuHeader
@@ -143,6 +149,7 @@ function PreviewBody({ settings, restaurantSlug, restaurantName }) {
             coverVisible={coverVisible}
             onCoverVisibleChange={setCoverVisible}
             onAiOpen={inert}
+            zaatarEnabled={zaatarOn}
             tableNumber="12"
             guestName={t("admin.previewGuestName", "Guest")}
             infoPreview

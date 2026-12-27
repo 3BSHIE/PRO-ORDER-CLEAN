@@ -14,7 +14,6 @@ import KitchenAlertsCard from "./KitchenAlertsCard.jsx";
 import StaffCallAlertsCard from "./StaffCallAlertsCard.jsx";
 import AssistanceServicesCard from "./AssistanceServicesCard.jsx";
 import { getSettings, readSettingsStored, SETTINGS_CHANGE_EVENT } from "../../lib/settingsData.js";
-import { WEEKDAY_KEYS } from "../../lib/acceptingOrders.js";
 import { registerNavigationGuard } from "../../lib/navigationGuard.js";
 import { useAssistanceServices } from "../../lib/useAssistanceServices.js";
 import {
@@ -51,7 +50,6 @@ import { can, PERMISSIONS } from "../../lib/permissions.js";
 import { MAX_LOGO_EDGE, MAX_LOGO_BYTES } from "../../lib/restaurantLogoAssets.js";
 import ImageAssetField from "../../components/admin/ImageAssetField.jsx";
 import { ensureFontsLoaded } from "../../lib/fontLoader.js";
-import { RECEIPT_LANGUAGES, resolveReceiptLanguage } from "../../lib/receiptModel.js";
 import {
   defaultThemeFields,
   isDefaultTheme,
@@ -66,6 +64,10 @@ import AppearanceSwitch from "./settings/AppearanceSwitch.jsx";
 import PreviewFrame from "./settings/PreviewFrame.jsx";
 import BrandPreview from "./settings/BrandPreview.jsx";
 import PreviewExperienceWorkspace from "./settings/PreviewExperienceWorkspace.jsx";
+import WeeklyHoursEditor from "./settings/WeeklyHoursEditor.jsx";
+import TimeZoneField from "./settings/TimeZoneField.jsx";
+import { LanguageControls, PaymentControls } from "./settings/ExperienceControls.jsx";
+import ZaatarSettingsCard from "./settings/ZaatarSettingsCard.jsx";
 
 /* ═══════════════════════════════════════════════════════════════════════════
    AdminSettingsScreen — Phase 23
@@ -99,20 +101,8 @@ import PreviewExperienceWorkspace from "./settings/PreviewExperienceWorkspace.js
    below as a third, redundant layer.
    ═══════════════════════════════════════════════════════════════════════ */
 
-/* Phase 79.1 — the day list is no longer declared here. WEEKDAY_KEYS is the
-   project's one weekday vocabulary (see acceptingOrders.js) and the schedule
-   evaluator reads the very same keys, so a second list in this file could
-   only ever be a way for the editor and the rule to disagree. Labels come
-   from translations, keyed by the same strings. */
-const DAY_LABEL_KEY = {
-  sun: "admin.sunday", mon: "admin.monday", tue: "admin.tuesday",
-  wed: "admin.wednesday", thu: "admin.thursday", fri: "admin.friday",
-  sat: "admin.saturday",
-};
-const DAY_LABEL_FALLBACK = {
-  sun: "Sunday", mon: "Monday", tue: "Tuesday", wed: "Wednesday",
-  thu: "Thursday", fri: "Friday", sat: "Saturday",
-};
+/* Phase 79.1 / 130.2 — the weekday rows (WEEKDAY_KEYS, the evaluator's own
+   vocabulary, labelled from translations) live in settings/WeeklyHoursEditor. */
 
 /* ── Phase 79.2 — dirty detection ─────────────────────────────────────────
    Key order is not meaning. The draft is built by spreading over the loaded
@@ -163,7 +153,6 @@ function previewHex(value) {
 /* Phase 117.0 — so a blocked Save can put the cursor on the thing that
    blocked it, exactly as the colour and sound gates already do. */
 const GOOGLE_REVIEW_FIELD_ID = "st-google-review-url";
-const LANGUAGES_FIELD_ID = "st-default-language";
 
 /* Phase 112.2 — one localized message per refusal reason, so an owner whose
    file was rejected is told which rule it broke. */
@@ -218,6 +207,7 @@ const ERROR_COPY = {
   invalid_email: ["admin.invalidEmail", "Enter a valid email address, e.g. name@example.com."],
   invalid_image_url: ["admin.invalidImageUrl", "Use an image link that starts with https://"],
   invalid_google: ["admin.googleReviewInvalid", "Enter a valid Google review link."],
+  invalid_timezone: ["admin.timeZoneInvalidEdited", "Choose a time zone from the list."],
 };
 const BANNER_COPY = {
   invalid_phone: ["admin.fixFieldBeforeSave", "Fix the highlighted field before saving."],
@@ -227,6 +217,7 @@ const BANNER_COPY = {
   no_language: ["admin.atLeastOneLanguageRequired", "At least one language must stay enabled."],
   invalid_hex: ["admin.invalidHexBlocksSave", "Fix the colour value before saving."],
   sound_conflict: ["kitchen.soundConflictBlocksSave", "Give each alert its own sound before saving."],
+  invalid_timezone: ["admin.timeZoneInvalidBlocksSave", "Choose a valid time zone before saving."],
 };
 /* Contact and image checks are new in Phase 130.0, so they speak up once the
    owner has left the field or pressed Save — never mid-keystroke. The rules
@@ -533,11 +524,15 @@ function SettingsEditor({ restaurant, session, onSignOut, onNavigate }) {
   const googleReviewError = !!errorFor("googleReviewUrl");
 
   /* Phase 82.1 — derived, never stored. */
-  const draftEnabledLanguages = resolveEnabledLanguages(draft.languagesEnabled);
   const effectiveDefaultLanguage = coerceDefaultLanguage(
     draft.defaultLanguage,
     draft.languagesEnabled
   );
+  /* Phase 130.2 — the no_language refusal, shown inside the language group
+     (whose English switch is where a blocked Save puts focus). */
+  const languageError = errorVisible(errorFor("languages"))
+    ? t(BANNER_COPY.no_language[0], BANNER_COPY.no_language[1])
+    : null;
 
   /* ── Phase 79.2 — unsaved-changes guard (real exit, sign-out, refresh) ──
      Switching section is NOT navigation: it never reaches this guard,
@@ -947,17 +942,22 @@ function SettingsEditor({ restaurant, session, onSignOut, onNavigate }) {
       },
     }));
   }
-  /* Skips days marked Closed — those were a decision. */
-  function copyMondayToOpenDays() {
+  /* Phase 130.2 — Copy hours hands back the whole seven-row value it
+     computed from the current draft (settingsSchedule.planCopyHours): only
+     open days' two times changed, closed days and the source untouched. One
+     draft change; Discard and Save treat it like any other edit. */
+  function replaceWorkingHours(next) {
+    setDraft((prev) => (prev.workingHours === next ? prev : { ...prev, workingHours: next }));
+  }
+  /* Phase 130.2 — the last enabled guest language cannot be switched off
+     from here; the Save-side no_language rule remains the backstop for a
+     stored record that already has neither (either switch repairs it). */
+  function setGuestLanguage(code, on) {
     setDraft((prev) => {
-      const source = prev.workingHours.mon;
-      if (!source) return prev;
-      const next = { ...prev.workingHours };
-      for (const key of WEEKDAY_KEYS) {
-        if (key === "mon" || next[key]?.isClosed) continue;
-        next[key] = { ...next[key], openTime: source.openTime, closeTime: source.closeTime };
-      }
-      return { ...prev, workingHours: next };
+      const map = prev.languagesEnabled || {};
+      const others = ["en", "ar"].filter((c) => c !== code && !!map[c]);
+      if (!on && others.length === 0) return prev;
+      return { ...prev, languagesEnabled: { ...map, [code]: on } };
     });
   }
 
@@ -1500,220 +1500,94 @@ function SettingsEditor({ restaurant, session, onSignOut, onNavigate }) {
           </div>
       </section>
 
-      {/* ── Operations ───────────────────────────────────────────────────── */}
+      {/* ── Operations ───────────────────────────────────────────────────────
+          Phase 130.2 — one card, two columns where there is room: the weekly
+          schedule leads (about three fifths), the restaurant clock, currency
+          and service charge sit beside it, and the two stack in a narrow
+          column. Every control edits the ONE draft; Save is the only write.
+          Accepting Orders (Auto / Open / Closed), service speed and Busy
+          Mode stay on Overview — this section supplies the schedule and the
+          clock they read, never a second operational control. */}
       <section {...sectionProps("operations")}>
         {sectionHead("operations", "admin.groupOperationsHint", "When and how the restaurant takes orders.")}
           <div className="ad-settings__row">
-        <Card className="ad-settings__section">
-          <h3 className="mm-section-title">{t("admin.workingHours", "Working Hours")}</h3>
-          {/* Phase 79 §31 — these fields had no effect on anything until that
-              phase, so the section said nothing about what they were for. Now
-              that Accepting Orders' Auto mode consumes them, the one sentence
-              a manager needs is which control reads them and where it lives. */}
-          <p className="ad-settings__hint" style={{ margin: "0 0 14px" }}>
-            {t(
-              "accepting.workingHoursHint",
-              "Used by Accepting Orders on the Overview page when its mode is set to Auto. Each day is independent: a closing time earlier than the opening time keeps that day open past midnight, and setting both to the same time means open 24 hours."
-            )}
-          </p>
-
-          {/* Phase 79.1 — seven independent rows, one per weekday.
-              Deliberately a plain vertical list rather than a table or a
-              timeline: a manager scans down the days looking for the one they
-              need to change, and every extra structure between them is
-              something to read past. Each row is self-contained, so nothing
-              here can make one day's hours depend on another's. */}
-          <div className="wh-list">
-            {WEEKDAY_KEYS.map((key) => {
-              const day = draft.workingHours[key] || {};
-              const label = t(DAY_LABEL_KEY[key], DAY_LABEL_FALLBACK[key]);
-              const closed = !!day.isClosed;
-              return (
-                <div key={key} className={`wh-row ${closed ? "wh-row--closed" : ""}`}>
-                  <span className="wh-row__day">{label}</span>
-
-                  {/* The state is written out, never carried by colour alone
-                      (§31). aria-pressed exposes it to assistive tech, and the
-                      accessible name names the day so a screen reader user
-                      knows which row they are on. */}
-                  <button
-                    type="button"
-                    className={`wh-toggle ${closed ? "wh-toggle--closed" : "wh-toggle--open"}`}
-                    onClick={() => toggleDayClosed(key)}
-                    aria-pressed={!closed}
-                    aria-label={`${label} — ${closed ? t("accepting.dayClosed", "Closed") : t("accepting.dayOpen", "Open")}`}
-                  >
-                    {closed ? t("accepting.dayClosed", "Closed") : t("accepting.dayOpen", "Open")}
-                  </button>
-
-                  <div className="wh-row__times">
-                    <input
-                      type="time"
-                      className="wh-time"
-                      value={day.openTime || ""}
-                      disabled={closed}
-                      onChange={(e) => setDayField(key, "openTime", e.target.value)}
-                      aria-label={`${label} — ${t("admin.openingTime", "Opening Time")}`}
-                    />
-                    <span className="wh-row__dash" aria-hidden="true">–</span>
-                    <input
-                      type="time"
-                      className="wh-time"
-                      value={day.closeTime || ""}
-                      disabled={closed}
-                      onChange={(e) => setDayField(key, "closeTime", e.target.value)}
-                      aria-label={`${label} — ${t("admin.closingTime", "Closing Time")}`}
-                    />
-                  </div>
+        <Card className="ad-settings__section sto">
+          <div className="sto__grid">
+            <div className="sto__hours" role="group" aria-labelledby="st-hours-title">
+              <h3 className="ste__title" id="st-hours-title">{t("admin.workingHours", "Working Hours")}</h3>
+              <WeeklyHoursEditor
+                hours={draft.workingHours}
+                onDayField={setDayField}
+                onToggleDay={toggleDayClosed}
+                onReplaceHours={replaceWorkingHours}
+                bounds={popoverBounds}
+              />
+            </div>
+            <div className="sto__biz" role="group" aria-labelledby="st-biz-title">
+              <h3 className="ste__title" id="st-biz-title">{t("admin.business", "Business Settings")}</h3>
+              <div className="ste__field">
+                <span className="field__label" id="st-timezone-label">{t("admin.restaurantTimeZone", "Restaurant time zone")}</span>
+                <TimeZoneField
+                  id={FIELD_IDS.timeZone}
+                  labelId="st-timezone-label"
+                  value={draft.timeZone}
+                  onChange={(zone) => setField("timeZone", zone)}
+                  bounds={popoverBounds}
+                  invalidEdited={!!fieldError("timeZone")}
+                />
+                {fieldError("timeZone") && <p className="field__error">{fieldError("timeZone")}</p>}
+                <p className="stb__hint">{t("admin.timeZoneHint", "Working hours and category schedules follow this clock, not the device's.")}</p>
+              </div>
+              {/* Phase 82.1 — Currency is shown, not edited: every price comes
+                  from fmtPrice(), which formats JOD, and normalizeCurrency()
+                  resolves whatever is stored to JOD. A plain read-only value,
+                  never a disabled input. Service Charge is the same Input with
+                  the same value, null-on-clear and placeholder fallback. */}
+              <div className="sto__pair">
+                <div className="ad-settings__readonly sto__currency">
+                  <span className="ad-settings__readonly-label">{t("admin.currency", "Currency")}</span>
+                  <span className="ad-settings__readonly-value">{SUPPORTED_CURRENCY}</span>
+                  <span className="ad-settings__readonly-note">
+                    {t("admin.currencyFixedHint", "JOD only in this version.")}
+                  </span>
                 </div>
-              );
-            })}
-          </div>
-
-          <div className="wh-actions">
-            <Button variant="outline" size="sm" onClick={copyMondayToOpenDays}>
-              {t("accepting.copyMondayToAll", "Copy Monday to all open days")}
-            </Button>
-          </div>
-        </Card>
-          </div>
-          <div className="ad-settings__row">
-        <Card className="ad-settings__section">
-          <h3 className="mm-section-title">{t("admin.business", "Business Settings")}</h3>
-          {/* Phase 107.0 §25 — three short values that were stacked down a
-              full-width card, so the card was 300px tall to hold about 60px of
-              content. Service Charge, Currency and Time Zone sit on one row on
-              desktop and stack on a phone. Nothing about any of the three
-              values, their validation or their storage changes. */}
-          <div className="st-grid-3">
-          <Input label={t("admin.serviceChargeLabel", "Service Charge %")} type="number" min="0" step="0.1"
-            value={draft.serviceChargePercent ?? ""} placeholder={String(restaurant.serviceChargePercent)}
-            onChange={(e) => setField("serviceChargePercent", e.target.value === "" ? null : Number(e.target.value))} />
-          {/* Phase 82.1 — Currency is shown, not edited.
-
-              This was a free-text input for many phases, and nothing ever read
-              what it stored: every price in Customer, Kitchen and Admin comes
-              from fmtPrice(), which formats JOD. A manager could type "USD",
-              save successfully, and change nothing anywhere — the exact
-              "saves but does nothing" class of defect Phase 82 called a P0
-              blocker.
-
-              Rendered as a plain read-only value rather than a disabled input
-              (§23): a greyed-out field still reads as "editable, just not
-              right now", which would be a second small lie. The field itself
-              stays in the settings record — it is the seam multi-currency
-              grows from — and normalizeCurrency() in settingsData resolves
-              whatever is stored, including a legacy "USD", to JOD. */}
-          <div className="ad-settings__readonly">
-            <span className="ad-settings__readonly-label">{t("admin.currency", "Currency")}</span>
-            <span className="ad-settings__readonly-value">{SUPPORTED_CURRENCY}</span>
-            <span className="ad-settings__readonly-note">
-              {t("admin.currencyFixedHint", "JOD only in this version.")}
-            </span>
-          </div>
-          {/* §28 — still the restaurant's own timezone field, still editable,
-              still resolved through the existing fallback. Only its column
-              changed. */}
-          <Input label={t("admin.timeZone", "Time Zone")} value={draft.timeZone}
-            onChange={(e) => setField("timeZone", e.target.value)} />
+                <Input label={t("admin.serviceChargeLabel", "Service Charge %")} type="number" min="0" step="0.1"
+                  value={draft.serviceChargePercent ?? ""} placeholder={String(restaurant.serviceChargePercent)}
+                  onChange={(e) => setField("serviceChargePercent", e.target.value === "" ? null : Number(e.target.value))} />
+              </div>
+            </div>
           </div>
         </Card>
           </div>
       </section>
 
-      {/* ── Customer Experience ──────────────────────────────────────────── */}
+      {/* ── Customer Experience ──────────────────────────────────────────────
+          Phase 130.2 — Languages and Payment Methods as two blocks of one
+          card, then Zaatar's own card. Same section key, same draft, same
+          Save; no new navigation entry. */}
       <section {...sectionProps("experience")}>
         {sectionHead("experience", "admin.groupExperienceHint", "What guests can choose when they order.")}
-          <div className="ad-settings__row ad-settings__row--pair">
-        <Card className="ad-settings__section">
-          <h3 className="mm-section-title">{t("admin.languages", "Languages")}</h3>
-          {/* ── Phase 118.0 §31 — one compact setting, no receipt page ────
-              Printed bills and payment receipts follow the restaurant's
-              choice rather than whichever language the cashier happens to
-              be working in: a till set to English in Amman still hands out
-              Arabic receipts. Sits with Languages because that is what it
-              is — no Receipt Settings section, no paper size, no margins. */}
-          <label className="field mm-field" style={{ marginBottom: 14 }}>
-            <span className="field__label">{t("admin.receiptLanguage", "Receipt Language")}</span>
-            <select
-              className="mm-select mm-select--full"
-              value={resolveReceiptLanguage(draft.receiptLanguage)}
-              onChange={(e) => setField("receiptLanguage", e.target.value)}
-            >
-              {RECEIPT_LANGUAGES.map((code) => (
-                <option key={code} value={code}>
-                  {code === "ar"
-                    ? t("admin.receiptLanguageAr", "Arabic")
-                    : code === "en"
-                      ? t("admin.receiptLanguageEn", "English")
-                      : t("admin.receiptLanguageBoth", "Bilingual")}
-                </option>
-              ))}
-            </select>
-            <span className="field__hint">
-              {t("admin.receiptLanguageHint", "Used for printed bills and payment receipts.")}
-            </span>
-          </label>
-
-          <label className="field mm-field" style={{ marginBottom: 14 }}>
-            <span className="field__label">{t("admin.defaultLanguage", "Default Language")}</span>
-            {/* Phase 82.1 — the list offers exactly the languages this
-                restaurant has enabled, so a default it cannot honour is not
-                selectable in the first place (§12). The displayed value is the
-                COERCED one, which matters when the admin unticks the language
-                that was the default: the control immediately shows what Save
-                would actually store instead of continuing to display a choice
-                that no longer exists.
-
-                draft.defaultLanguage itself is left alone, so re-ticking that
-                language restores their original default rather than silently
-                keeping the fallback. Save-side coercion in settingsData
-                remains the last word regardless of what this control does. */}
-            <select
-              className="mm-select mm-select--full"
-              value={effectiveDefaultLanguage}
-              id={LANGUAGES_FIELD_ID}
-              onChange={(e) => setField("defaultLanguage", e.target.value)}
-            >
-              {draftEnabledLanguages.map((code) => (
-                <option key={code} value={code}>
-                  {code === "ar" ? t("common.arabic", "Arabic") : t("common.english", "English")}
-                </option>
-              ))}
-            </select>
-          </label>
-          <p className="ad-settings__hint">{t("admin.defaultLanguageHint", "Used only for first-time visitors — returning visitors keep their own saved language.")}</p>
-          <div className="mm-toggles">
-            <label className="mm-toggle-row">
-              <input type="checkbox" checked={draft.languagesEnabled.en} onChange={(e) => setNested("languagesEnabled", "en", e.target.checked)} />
-              <span>{t("admin.enableEnglish", "Enable English")}</span>
-            </label>
-            <label className="mm-toggle-row">
-              <input type="checkbox" checked={draft.languagesEnabled.ar} onChange={(e) => setNested("languagesEnabled", "ar", e.target.checked)} />
-              <span>{t("admin.enableArabic", "Enable Arabic")}</span>
-            </label>
+          <div className="ad-settings__row">
+        <Card className="ad-settings__section ste">
+          <div className="ste__grid">
+            <LanguageControls
+              draft={draft}
+              effectiveDefault={effectiveDefaultLanguage}
+              onLanguage={setGuestLanguage}
+              onDefault={(code) => setField("defaultLanguage", code)}
+              onReceipt={(code) => setField("receiptLanguage", code)}
+              error={languageError}
+            />
+            <PaymentControls
+              draft={draft}
+              onMethod={(id, on) => setNested("paymentMethodsEnabled", id, on)}
+            />
           </div>
         </Card>
-        <Card className="ad-settings__section">
-          <h3 className="mm-section-title">{t("admin.paymentMethodsSection", "Payment Methods")}</h3>
-          {/* §15 — the inline flex overrides are gone; .ad-settings__section
-              .mm-toggles is already a column, and the page-scoped rule now
-              renders these as plain setting rows rather than a filled box. */}
-          <div className="mm-toggles">
-            <label className="mm-toggle-row">
-              <input type="checkbox" checked={draft.paymentMethodsEnabled.cash_at_table} onChange={(e) => setNested("paymentMethodsEnabled", "cash_at_table", e.target.checked)} />
-              <span>{t("payment.cashAtTable", "Cash at the table")}</span>
-            </label>
-            <label className="mm-toggle-row">
-              <input type="checkbox" checked={draft.paymentMethodsEnabled.card_at_table} onChange={(e) => setNested("paymentMethodsEnabled", "card_at_table", e.target.checked)} />
-              <span>{t("payment.cardAtTable", "Card / Visa at the table")}</span>
-            </label>
-            <label className="mm-toggle-row">
-              <input type="checkbox" checked={draft.paymentMethodsEnabled.online_payment} onChange={(e) => setNested("paymentMethodsEnabled", "online_payment", e.target.checked)} />
-              <span>{t("payment.onlinePayment", "Online payment")}</span>
-            </label>
           </div>
-          <p className="ad-settings__hint">{t("admin.onlinePaymentStillDisabledHint", "Online Payment remains functionally disabled — this only controls whether it's shown as an upcoming option.")}</p>
+          <div className="ad-settings__row">
+        <Card className="ad-settings__section stz-card">
+          <ZaatarSettingsCard value={draft.zaatarEnabled} onChange={(on) => setField("zaatarEnabled", on)} />
         </Card>
           </div>
       </section>

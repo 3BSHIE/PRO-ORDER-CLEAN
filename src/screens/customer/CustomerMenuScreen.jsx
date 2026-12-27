@@ -42,6 +42,7 @@ import { useAcceptingOrders } from "../../lib/useAcceptingOrders.js";
 import { fmtPrice } from "../../lib/format.js";
 import { buildCartLine } from "../../lib/cartLine.js";
 import { restaurantDisplayName } from "../../lib/restaurantName.js";
+import { resolveZaatarEnabled } from "../../lib/zaatarAvailability.js";
 
 /* Stable identity, so an unchanged "no recommendations" never re-renders
    the assistant. */
@@ -290,6 +291,41 @@ function MenuShell({ restaurant, table, session, onBackToAccess, onViewCart, onV
     contentKey: filteredItems.length,
   });
 
+  /* ── Phase 130.2 — Zaatar availability ────────────────────────────────
+     The restaurant's committed settings.zaatarEnabled, read through the
+     one resolver (absent → shown). The chat hook stays mounted either way
+     (no conditional hooks, no new storage writes, the same session's
+     conversation kept): only the entries, the opener and the overlay are
+     gated. Turned off while the chat is open, the overlay closes the normal
+     way (its scroll lock releases with it) and focus moves to the menu's
+     Home control, which is always present, instead of the vanished entry. */
+  const zaatarOn = resolveZaatarEnabled(settings.zaatarEnabled);
+  const zaatarOnRef = useRef(zaatarOn);
+  zaatarOnRef.current = zaatarOn;
+  const aiOpen = ai.open;
+  const aiClose = ai.close;
+  const openZaatar = useCallback(() => {
+    if (zaatarOnRef.current) aiOpen();
+  }, [aiOpen]);
+  const zaatarGateClosedRef = useRef(false);
+  useEffect(() => {
+    if (zaatarOn || !ai.isOpen) return;
+    zaatarGateClosedRef.current = true;
+    aiClose();
+  }, [zaatarOn, ai.isOpen, aiClose]);
+  /* Runs in the commit where the panel reports closed, after the panel's own
+     cleanup has tried (and, with its opener gone, failed) to return focus.
+     The panel may still be animating out with focus inside it, so focus is
+     moved now rather than waiting for a frame that a later render could
+     cancel. Nothing is moved when focus already sits somewhere live. */
+  useEffect(() => {
+    if (ai.isOpen || !zaatarGateClosedRef.current) return;
+    zaatarGateClosedRef.current = false;
+    const el = document.activeElement;
+    const lost = !el || el === document.body || !el.isConnected || !!el.closest?.('[role="dialog"]');
+    if (lost) document.querySelector(".menu-home-btn")?.focus({ preventScroll: true });
+  }, [ai.isOpen]);
+
   /* Phase 43 — both counted labels go through the shared formatters so each
      language picks its own shape. The category branch is untouched: the
      name is Admin-entered content, not UI copy. */
@@ -374,7 +410,7 @@ function MenuShell({ restaurant, table, session, onBackToAccess, onViewCart, onV
 
   /* Phase 121.4 — see the branch at the end of the JSX below. */
   const aiChatProps = {
-    open: ai.isOpen,
+    open: ai.isOpen && zaatarOn,
     onClose: ai.close,
     messages: ai.messages,
     phase: ai.phase,
@@ -447,7 +483,8 @@ function MenuShell({ restaurant, table, session, onBackToAccess, onViewCart, onV
         restaurantName={restaurant.name}
         query={searchQuery}
         onQueryChange={setSearchQuery}
-        onAiOpen={ai.open}
+        onAiOpen={openZaatar}
+        zaatarEnabled={zaatarOn}
       />
 
       <main
@@ -465,7 +502,8 @@ function MenuShell({ restaurant, table, session, onBackToAccess, onViewCart, onV
           coverKey={restaurant.slug}
           coverVisible={coverVisible}
           onCoverVisibleChange={setCoverVisible}
-          onAiOpen={ai.open}
+          onAiOpen={openZaatar}
+          zaatarEnabled={zaatarOn}
           tableNumber={table.tableNumber}
           guestName={session.customerName}
         />

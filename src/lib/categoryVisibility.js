@@ -142,6 +142,21 @@ export function resolveTimeZone(timeZone) {
 }
 
 /**
+ * Phase 130.2 — would the restaurant clock use this zone AS GIVEN?
+ *
+ * The same acceptance test resolveTimeZone applies (this engine's Intl can
+ * format with it), asked directly. Comparing resolveTimeZone(x) === x is not
+ * the same question: it is true for "Asia/Amman" even on an engine that
+ * cannot use Asia/Amman, because that is also the fallback's own name.
+ *
+ * @param {unknown} timeZone
+ * @returns {boolean}
+ */
+export function isUsableTimeZone(timeZone) {
+  return typeof timeZone === "string" && !!formatInZone(timeZone, new Date(), { hour: "2-digit" });
+}
+
+/**
  * Minutes since midnight *in the restaurant's timezone*.
  *
  * ── Phase 79.1: the device clock is no longer a fallback ────────────────

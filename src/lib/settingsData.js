@@ -26,6 +26,7 @@ import { coerceDefaultLanguage } from "../i18n/language.js";
 import { normalizeCurrency } from "./format.js";
 import { resolveAppearance, DEFAULT_APPEARANCE } from "./theme.js";
 import { readStoredRecord, writeVerified, sameValue } from "./checkedStorage.js";
+import { DEFAULT_ZAATAR_ENABLED, resolveZaatarEnabled } from "./zaatarAvailability.js";
 
 const SETTINGS_KEY_PREFIX = "pro_order_settings";
 
@@ -96,6 +97,12 @@ function defaultSettings(restaurantSlug) {
        resolves to English through resolveReceiptLanguage, which is the
        documented fallback; nothing is rewritten for legacy records. */
     receiptLanguage: "en",
+    /* Phase 130.2 — whether guests are offered the Zaatar assistant
+       interface. A record written before this phase has no such key and
+       reads as shown (the behaviour it always had); see
+       zaatarAvailability.js. Read, never seeded: no record is rewritten to
+       carry it, and only a Save that edits it writes it. */
+    zaatarEnabled: DEFAULT_ZAATAR_ENABLED,
     /* Phase 79 — these hours became functional this phase: Accepting Orders'
        Auto mode now reads them, and Auto is the default mode. The previous
        10:00–23:00 default was inherited from Phase 23, when the fields were
@@ -197,6 +204,9 @@ function normalizeSettings(defaults, stored) {
         ? stored.displayNameSet
         : (typeof stored.name === "string" && stored.name.trim() !== ""),
       defaultLanguage: coerceDefaultLanguage(stored.defaultLanguage ?? defaults.defaultLanguage, languagesEnabled),
+      /* Phase 130.2 — only a stored boolean false turns Zaatar off; absent
+         or malformed reads as the default. The stored bytes are untouched. */
+      zaatarEnabled: resolveZaatarEnabled(stored.zaatarEnabled),
       /* Phase 79.1 — normalized, NOT shallow-merged.
 
          The old `{...defaults.workingHours, ...stored.workingHours}` would
@@ -248,6 +258,7 @@ export const SETTINGS_PATCHABLE_FIELDS = [
   "headingFont", "bodyFont", "appearance", "serviceChargePercent", "timeZone",
   "defaultLanguage", "languagesEnabled", "paymentMethodsEnabled", "contactPhone",
   "contactEmail", "contactAddress", "googleReviewUrl", "receiptLanguage", "workingHours",
+  "zaatarEnabled",
 ];
 
 /**

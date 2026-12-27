@@ -228,6 +228,11 @@ function readDay(row) {
   };
 }
 
+/* Phase 130.2 — the Settings editor describes each row (24 hours, next
+   day, missing time) with the evaluator's OWN reading of it, so the label a
+   manager sees and the verdict Auto mode reaches cannot disagree. */
+export { readDay as readWorkingDay };
+
 /**
  * Evaluate the seven-day Working Hours against the restaurant clock.
  *

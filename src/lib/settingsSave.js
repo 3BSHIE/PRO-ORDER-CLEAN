@@ -41,6 +41,7 @@ import { restoreIfUnchanged, sameValue } from "./checkedStorage.js";
 import { normalizeWorkingHours } from "./acceptingOrders.js";
 import { isValidGoogleReviewUrl } from "./googleReview.js";
 import { isAssetRef } from "./imageAssets.js";
+import { isUsableTimeZone } from "./categoryVisibility.js";
 
 /* ── Sections ─────────────────────────────────────────────────────────── */
 
@@ -63,6 +64,7 @@ const FIELD_SECTION = {
   workingHours: "operations", serviceChargePercent: "operations", timeZone: "operations",
   languages: "experience", languagesEnabled: "experience", defaultLanguage: "experience",
   receiptLanguage: "experience", paymentMethodsEnabled: "experience",
+  zaatarEnabled: "experience",
 };
 
 /** Which section owns a field (or an alert-sound control id). */
@@ -140,7 +142,8 @@ export const FIELD_IDS = {
   logoUrl: "st-logo",
   coverImageUrl: "st-cover",
   googleReviewUrl: "st-google-review-url",
-  languages: "st-default-language",
+  languages: "st-lang-en",
+  timeZone: "st-timezone",
   primaryColor: "st-swatch-primaryColor",
   accentColor: "st-swatch-accentColor",
 };
@@ -183,6 +186,16 @@ export function validateSettingsDraft(draft, baseline, extra = {}) {
 
   const langs = draft?.languagesEnabled || {};
   if (!langs.en && !langs.ar) errors.push(entry("languages", "no_language"));
+
+  /* Phase 130.2 — a time zone the restaurant clock cannot use. Judged with
+     the clock's own acceptance test. Blocks only when THIS session changed
+     the value; an unusable value already stored (the clock falls back to
+     Asia/Amman for it, as before) is flagged but never holds an unrelated
+     save hostage, and is never rewritten unless the owner picks a zone. */
+  if (!isUsableTimeZone(draft?.timeZone)) {
+    const edited = draft?.timeZone !== baseline?.timeZone;
+    (edited ? errors : warnings).push(entry("timeZone", "invalid_timezone"));
+  }
 
   for (const field of ["primaryColor", "accentColor"]) {
     const text = extra.hexText?.[field];

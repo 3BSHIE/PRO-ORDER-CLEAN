@@ -396,7 +396,7 @@ export function MenuTopbar({ onHome, assistance, onOrders, enabledLanguages }) {
  * (the name returns as a constrained fallback), the same search control
  * shorter, and the compact Zaatar entry in the seat opposite.
  */
-export function MenuIdBar({ chrome, logoUrl, restaurantName, query, onQueryChange, onAiOpen }) {
+export function MenuIdBar({ chrome, logoUrl, restaurantName, query, onQueryChange, onAiOpen, zaatarEnabled = true }) {
   const { t } = useLanguage();
   const logoShown = (logoUrl || "").trim() !== "";
   const nameFallback = !logoShown && (restaurantName || "").trim() !== "";
@@ -405,7 +405,7 @@ export function MenuIdBar({ chrome, logoUrl, restaurantName, query, onQueryChang
       ref={chrome.idBarRef}
       className={`menu-idbar ${chrome.headerCompact ? "menu-idbar--shown" : ""}`}
     >
-      <div className={`container menu-idbar__row ${nameFallback ? "menu-idbar__row--nologo" : ""}`}>
+      <div className={`container menu-idbar__row ${nameFallback ? "menu-idbar__row--nologo" : ""} ${zaatarEnabled ? "" : "menu-idbar__row--noai"}`}>
         <RestaurantIdentity
           name={logoShown ? "" : restaurantName}
           logoUrl={logoUrl}
@@ -422,9 +422,13 @@ export function MenuIdBar({ chrome, logoUrl, restaurantName, query, onQueryChang
           iconSize={14}
           clearIconSize={14}
         />
-        <div className="menu-idbar__ai">
-          <ZaatarEntry variant="compact" onOpen={onAiOpen} />
-        </div>
+        {/* Phase 130.2 — absent, not hidden, when the restaurant turns
+            Zaatar off: the search takes the seat (see --noai). */}
+        {zaatarEnabled && (
+          <div className="menu-idbar__ai">
+            <ZaatarEntry variant="compact" onOpen={onAiOpen} />
+          </div>
+        )}
       </div>
     </div>
   );
@@ -447,17 +451,20 @@ export function MenuHeader({
   tableNumber,
   guestName,
   infoPreview = false,
+  zaatarEnabled = true,
 }) {
   const { t } = useLanguage();
   return (
     <header className={`menu-header anim-identity-in${coverVisible ? " menu-header--cover" : ""}`}>
       <MenuCover key={coverKey} value={settings.coverImageUrl} onVisibleChange={onCoverVisibleChange} />
       <h1 className="sr-only">{t("customer.menuWord", "Menu")}</h1>
-      <div className="menu-header__idrow">
+      <div className={`menu-header__idrow${zaatarEnabled ? "" : " menu-header__idrow--noai"}`}>
         <RestaurantIdentity name={restaurantName} logoUrl={settings.logoUrl} variant="hero" />
-        <div className="menu-header__ai">
-          <ZaatarEntry variant="hero" onOpen={onAiOpen} />
-        </div>
+        {zaatarEnabled && (
+          <div className="menu-header__ai">
+            <ZaatarEntry variant="hero" onOpen={onAiOpen} />
+          </div>
+        )}
       </div>
       <div className="menu-header__context">
         <TableBadge variant="mini" number={tableNumber} className="anim-identity-in" />

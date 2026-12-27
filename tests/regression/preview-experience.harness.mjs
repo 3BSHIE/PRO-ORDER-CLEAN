@@ -444,6 +444,36 @@ if (PP && typeof PP.revealDelta === "function") {
   check("revealDelta exported", false);
 }
 
+section("130.2 Zaatar visibility, settings controls and picker reuse");
+{
+  const chrome = src("src/screens/customer/components/MenuChrome.jsx");
+  const guest = src("src/screens/customer/CustomerMenuScreen.jsx");
+  const prev = src("src/screens/admin/settings/GuestMenuPreview.jsx");
+  const pick = src("src/screens/admin/tables/ReservationPickers.jsx");
+  const admin = src("src/screens/admin/AdminSettingsScreen.jsx");
+  const wh = src("src/screens/admin/settings/WeeklyHoursEditor.jsx");
+  const tz = src("src/screens/admin/settings/TimeZoneField.jsx");
+  const exp = src("src/screens/admin/settings/ExperienceControls.jsx");
+  const card = src("src/screens/admin/settings/ZaatarSettingsCard.jsx");
+  const zaatarLines = (s) => s.split("\n").filter((l) => /zaatarEnabled/.test(l));
+  check("both chrome bars take zaatarEnabled, default true", (chrome.match(/zaatarEnabled = true/g) || []).length === 2);
+  check("both Zaatar seats are conditional and reflow classes exist", /zaatarEnabled && \(/.test(chrome) && /menu-idbar__row--noai/.test(chrome) && /menu-header__idrow--noai/.test(chrome));
+  check("the guest menu resolves the setting through the shared resolver", /resolveZaatarEnabled\(settings\.zaatarEnabled\)/.test(guest) && (guest.match(/zaatarEnabled=\{zaatarOn\}/g) || []).length === 2);
+  check("the overlay is never open while hidden, and opening is gated", /open: ai\.isOpen && zaatarOn/.test(guest) && /if \(zaatarOnRef\.current\) aiOpen\(\)/.test(guest));
+  check("hiding closes the panel without reset or send", /aiClose\(\)/.test(guest) && !zaatarLines(guest).some((l) => /reset|send|clear|removeItem/.test(l)));
+  check("focus moves to the Home control when the panel is closed by the setting", /\.menu-home-btn"\)\?\.focus/.test(guest) && /zaatarGateClosedRef/.test(guest));
+  check("the preview uses the same resolver and the same chrome conditional", /resolveZaatarEnabled\(settings\.zaatarEnabled\)/.test(prev) && (prev.match(/zaatarEnabled=\{zaatarOn\}/g) || []).length === 2);
+  check("the preview mounts no AI hook and no overlay", !/useAiChat|AiChatOverlay/.test(prev));
+  check("no AI dev flag or network call implements the setting", ![guest, prev, card, chrome].some((s) => zaatarLines(s).some((l) => /fetch\(|aiDev|dev\//.test(l))));
+  check("the Zaatar card is one draft switch with the honest status", /setField\("zaatarEnabled"/.test(admin) && /admin\.zaatarStatus/.test(card) && /id="st-zaatar-enabled"/.test(card) && /character\.headerImage|headerImage/.test(card));
+  check("ReservationTimeField keeps its defaults (bounds null, not disabled, no placeholder)", /bounds = null, placeholder = "", disabled = false, className = ""/.test(pick) && /export function FieldPopover\(\{ anchorRef, onTabAway, className = "", bounds = null, children \}\)/.test(pick));
+  check("the weekly editor reuses ReservationTimeField, not a native time input", /ReservationTimeField/.test(wh) && !/type="time"/.test(wh) && !/type="time"/.test(admin));
+  check("the time-zone field reuses FieldPopover and validates with the runtime seam", /FieldPopover/.test(tz) && /isUsableTimeZone/.test(tz));
+  check("online payment is a row with no control", /common\.comingSoon/.test(exp) && !/onMethod\("online_payment"/.test(exp));
+  check("the last language cannot be switched off in the UI", /admin\.languagesKeepOne/.test(exp) && /function setGuestLanguage/.test(admin));
+  check("Accepting Orders, speed and Busy Mode stay off Settings", !/BusyMode|busyMode|serviceSpeed|AcceptingOrdersControl/.test(admin));
+}
+
 console.log(`\nPreview experience: ${scenarios.size} scenarios, ${pass} passed, ${fail} failed`);
 if (fail) console.log("FAILED:\n  " + failures.join("\n  "));
 process.exitCode = fail ? 1 : 0;
