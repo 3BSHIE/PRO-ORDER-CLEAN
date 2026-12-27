@@ -26,7 +26,8 @@ import {
   readKitchenAlertsStored,
   KITCHEN_ALERT_CHANGE_EVENT,
 } from "../../lib/kitchenAlertData.js";
-import { findAlertSoundConflict, alertSoundFieldId } from "../../lib/alertPurposes.js";
+import { findAlertSoundConflict, alertSoundFieldId, collectAlertSounds } from "../../lib/alertPurposes.js";
+import { useSoundAudition } from "./settings/useSoundAudition.js";
 import {
   SETTINGS_SECTIONS,
   FIELD_IDS,
@@ -364,9 +365,17 @@ function SettingsEditor({ restaurant, session, onSignOut, onNavigate }) {
      against the control the manager just used (Phase 96.3). */
   const [lastSoundPurpose, setLastSoundPurpose] = useState(null);
 
+  /* Phase 130.3 — the page's ONE sound audition, shared by both alert cards
+     and their choosers, so pressing Play anywhere stops the previous preview.
+     Settings previews only: live alerts never pass through it. */
+  const audition = useSoundAudition();
+  const stopAudition = audition.stop;
+  /* Leaving the Alerts section ends any preview still sounding there. */
+  useEffect(() => { if (activeSection !== "alerts") stopAudition(); }, [activeSection, stopAudition]);
+
   /* Phase 123.0 — assistance services are CRUD and commit immediately, so
      they are read live here rather than copied into this page's draft. */
-  const { services: assistanceServices } = useAssistanceServices(slug);
+  const { services: assistanceServices, refresh: refreshAssistance } = useAssistanceServices(slug);
   const [toastVisible, setToastVisible] = useState(false);
   const [toastMessage, setToastMessage] = useState("");
   const [error, setError] = useState(null);
@@ -491,6 +500,7 @@ function SettingsEditor({ restaurant, session, onSignOut, onNavigate }) {
     { kitchen: alertDraft, staffCall: staffAlertDraft },
     lastSoundPurpose
   );
+  const soundAssignments = collectAlertSounds({ kitchen: alertDraft, staffCall: staffAlertDraft });
 
   const validation = validateSettingsDraft(finalized, committed.settings, {
     /* An unparsed RGB/HSL entry blocks Save through the same invalid_hex
@@ -836,7 +846,12 @@ function SettingsEditor({ restaurant, session, onSignOut, onNavigate }) {
      that render rather than from the click handler. */
   useEffect(() => {
     if (!pendingFocus) return;
-    const el = document.getElementById(pendingFocus.id);
+    let el = document.getElementById(pendingFocus.id);
+    /* Phase 130.3 — a control that is off (an alert sound whose group is
+       muted) cannot take focus. It names the enabled control that explains
+       it — the group's switch, which carries the same error — and the
+       conflict stays on screen rather than being dropped or auto-fixed. */
+    if (el?.disabled && el.dataset.focusFallback) el = document.getElementById(el.dataset.focusFallback) || el;
     if (el && el.getClientRects().length > 0) revealField(el, pendingFocus.section);
     /* Phase 130.1 — an invalid RGB/HSL entry lives inside the colour picker:
        reveal its swatch first (above), then open the picker on that entry. */
@@ -887,6 +902,7 @@ function SettingsEditor({ restaurant, session, onSignOut, onNavigate }) {
     setDraft(fresh.settings);
     setAlertDraft(fresh.kitchen);
     setStaffAlertDraft(fresh.staffCall);
+    stopAudition();
     setHexDraft({ primaryColor: null, accentColor: null });
     setColorEntry({ primaryColor: null, accentColor: null });
     setPickerOpen(null);
@@ -1054,6 +1070,7 @@ function SettingsEditor({ restaurant, session, onSignOut, onNavigate }) {
     }
 
     if (out.status === "saved" || out.status === "unchanged") {
+      stopAudition();
       setLastSoundPurpose(null);
       setSaveOutcome(null);
       setAttempted(false);
@@ -1609,6 +1626,8 @@ function SettingsEditor({ restaurant, session, onSignOut, onNavigate }) {
             <AssistanceServicesCard
               restaurantSlug={restaurant.slug}
               services={assistanceServices}
+              onRefresh={refreshAssistance}
+              bounds={popoverBounds}
               onToast={(message) => {
                 setToastMessage(message);
                 setToastVisible(true);
@@ -1620,7 +1639,7 @@ function SettingsEditor({ restaurant, session, onSignOut, onNavigate }) {
       {/* ── Alerts ───────────────────────────────────────────────────────── */}
       <section {...sectionProps("alerts")}>
         {sectionHead("alerts", "admin.groupAlertsHint", "Sounds that tell your team something needs attention.")}
-          <div className="ad-settings__row ad-settings__row--pair">
+          <div className="ad-settings__row sal-wrap"><div className="sal-layout">
         {/* ── Kitchen Alerts (Phase 27) ────────────────────────────────────
             Writes to its own storage key, but commits through THIS page's
             Save along with everything else (Phase 96.2). The comment that
@@ -1630,6 +1649,9 @@ function SettingsEditor({ restaurant, session, onSignOut, onNavigate }) {
         <KitchenAlertsCard
           value={alertDraft}
           conflict={soundConflict}
+          audition={audition}
+          assignments={soundAssignments}
+          bounds={popoverBounds}
           onChange={(patch, touchedPurposeId) => {
             setAlertDraft((prev) => ({ ...prev, ...patch }));
             if (touchedPurposeId) setLastSoundPurpose(touchedPurposeId);
@@ -1646,12 +1668,15 @@ function SettingsEditor({ restaurant, session, onSignOut, onNavigate }) {
         <StaffCallAlertsCard
           value={staffAlertDraft}
           conflict={soundConflict}
+          audition={audition}
+          assignments={soundAssignments}
+          bounds={popoverBounds}
           onChange={(patch, touchedPurposeId) => {
             setStaffAlertDraft((prev) => ({ ...prev, ...patch }));
             if (touchedPurposeId) setLastSoundPurpose(touchedPurposeId);
           }}
         />
-          </div>
+          </div></div>
       </section>
 
       {/* Phase 107.0 / 130.0 — the compact sticky bar, shared by every

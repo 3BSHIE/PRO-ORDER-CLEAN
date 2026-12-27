@@ -43,6 +43,11 @@
 export const SOUND_TYPES = [
   "bell", "chime", "beep",
   "softBell", "doublePing", "kitchenBell", "digital", "alert",
+  /* Phase 130.3 — twelve original effects, APPENDED so every existing id
+     keeps its place, its name and its sound. See NEW_VOICES below. */
+  "crispTick", "serviceStrike", "mutedKnock", "hollowKnock",
+  "roundPulse", "airyPulse", "twoTone", "tripleTap",
+  "fallingTone", "risingSweep", "softNotice", "rapidTicks",
 ];
 export const DEFAULT_SOUND_TYPE = "bell";
 
@@ -59,6 +64,29 @@ export const SOUND_LABELS = {
   kitchenBell: ["kitchen.soundKitchenBell", "Kitchen Bell"],
   digital:     ["kitchen.soundDigital", "Digital Alert"],
   alert:       ["kitchen.soundAlert", "Clear Alert"],
+  crispTick:     ["kitchen.soundCrispTick", "Crisp Tick"],
+  serviceStrike: ["kitchen.soundServiceStrike", "Service Strike"],
+  mutedKnock:    ["kitchen.soundMutedKnock", "Muted Knock"],
+  hollowKnock:   ["kitchen.soundHollowKnock", "Hollow Knock"],
+  roundPulse:    ["kitchen.soundRoundPulse", "Round Pulse"],
+  airyPulse:     ["kitchen.soundAiryPulse", "Airy Pulse"],
+  twoTone:       ["kitchen.soundTwoTone", "Two-Tone"],
+  tripleTap:     ["kitchen.soundTripleTap", "Triple Tap"],
+  fallingTone:   ["kitchen.soundFallingTone", "Falling Tone"],
+  risingSweep:   ["kitchen.soundRisingSweep", "Rising Sweep"],
+  softNotice:    ["kitchen.soundSoftNotice", "Soft Notice"],
+  rapidTicks:    ["kitchen.soundRapidTicks", "Rapid Ticks"],
+};
+
+/* Phase 130.3 — what kind of signal each voice is. Documentation that the
+   tests read (the set must span several kinds, not twelve pitches of one);
+   never shown, never used to restrict which purpose may use a sound. */
+export const SOUND_FAMILIES = {
+  bell: "struck", chime: "tonal", beep: "pulse", softBell: "struck",
+  doublePing: "tonal", kitchenBell: "struck", digital: "pulse", alert: "pulse",
+  crispTick: "tap", serviceStrike: "struck", mutedKnock: "knock", hollowKnock: "knock",
+  roundPulse: "pulse", airyPulse: "air", twoTone: "tonal", tripleTap: "tap",
+  fallingTone: "sweep", risingSweep: "sweep", softNotice: "tonal", rapidTicks: "tap",
 };
 
 /**
@@ -76,6 +104,13 @@ export function soundLabel(type, t) {
 /* One shared context for the page. Created on first use only — constructing
    an AudioContext before a user gesture is exactly what browsers penalize. */
 let audioCtx = null;
+
+/* Phase 130.3 — where the tones of the voice being built right now go.
+   null (always, for every live alert) means the speakers, exactly as
+   before. A Settings audition sets it, synchronously, for the length of one
+   voice call, so that audition's tones land on its own gain bus and can be
+   silenced without touching anything else that is playing. */
+let sink = null;
 
 function getAudioContext() {
   try {
@@ -122,11 +157,185 @@ function scheduleTone(ctx, startAt, frequency, duration, peakGain, type = "sine"
   gain.gain.exponentialRampToValueAtTime(0.0001, startAt + duration);
 
   osc.connect(gain);
-  gain.connect(ctx.destination);
+  gain.connect(sink ? sink.bus : ctx.destination);
 
   osc.start(startAt);
   osc.stop(startAt + duration + 0.02);
+  if (sink) sink.track(osc, startAt + duration + 0.02);
 }
+
+/* ── Phase 130.3 — building blocks for the new voices ───────────────────
+   The legacy eight are built from scheduleTone alone and are not touched.
+   The twelve new ones also need a pitch glide, a softer attack and a
+   filtered noise burst (the click of a tap, the body of a knock), which a
+   sine-only tone cannot make. Same scheduling model: everything is set on
+   the audio clock in advance, every node is stopped, nothing loops. */
+
+/* One second of white noise per context, from a fixed seed — the same
+   samples every time, so the voices are deterministic and testable. */
+const noiseBuffers = new WeakMap();
+function noiseBuffer(ctx) {
+  let buf = noiseBuffers.get(ctx);
+  if (buf) return buf;
+  const rate = ctx.sampleRate || 44100;
+  buf = ctx.createBuffer(1, Math.ceil(rate * 0.6), rate);
+  const data = buf.getChannelData(0);
+  let seed = 0x2f6b1d3a;
+  for (let i = 0; i < data.length; i += 1) {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let x = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x;
+    data[i] = (((x ^ (x >>> 14)) >>> 0) / 4294967296) * 2 - 1;
+  }
+  noiseBuffers.set(ctx, buf);
+  return buf;
+}
+
+/**
+ * One shaped sound: an oscillator (optionally gliding in pitch) or a burst of
+ * band-limited noise, under an attack / exponential-decay envelope.
+ *
+ * @param {AudioContext} ctx
+ * @param {object} s
+ * @param {number} s.at      start, on the audio clock
+ * @param {number} s.dur     seconds until silence (always < 0.6 for noise)
+ * @param {number} s.peak    gain at the top of the attack (already × volume)
+ * @param {OscillatorType} [s.wave]
+ * @param {number} [s.freq]  Hz (oscillator)
+ * @param {number} [s.to]    Hz to glide to over `glide` seconds
+ * @param {number} [s.glide]
+ * @param {number} [s.attack] seconds, default 5 ms
+ * @param {{type: BiquadFilterType, freq: number, q?: number}} [s.noise]
+ */
+function shaped(ctx, { at, dur, peak, wave = "sine", freq = 440, to = 0, glide = 0, attack = 0.005, noise = null }) {
+  const gain = ctx.createGain();
+  let src;
+  if (noise) {
+    src = ctx.createBufferSource();
+    src.buffer = noiseBuffer(ctx);
+    const filter = ctx.createBiquadFilter();
+    filter.type = noise.type;
+    filter.frequency.setValueAtTime(noise.freq, at);
+    filter.Q.setValueAtTime(noise.q ?? 1, at);
+    src.connect(filter);
+    filter.connect(gain);
+  } else {
+    src = ctx.createOscillator();
+    src.type = wave;
+    src.frequency.setValueAtTime(freq, at);
+    if (to) src.frequency.exponentialRampToValueAtTime(to, at + (glide || dur));
+    src.connect(gain);
+  }
+  gain.gain.setValueAtTime(0.0001, at);
+  gain.gain.linearRampToValueAtTime(Math.max(0.0002, peak), at + attack);
+  gain.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+  gain.connect(sink ? sink.bus : ctx.destination);
+  src.start(at);
+  src.stop(at + dur + 0.02);
+  if (sink) sink.track(src, at + dur + 0.02);
+}
+
+/* ── Phase 130.3 — twelve original operational effects ──────────────────
+   Written for this product from first principles — oscillators, glides and
+   filtered noise under simple envelopes. Nothing here imitates a melody, a
+   device's notification, a siren or any recorded sound.
+
+   The set is built to be told apart, not to fill a number: each differs
+   from its neighbours in its SOURCE (tone, noise or both), its COUNT and
+   SPACING of events, its PITCH MOTION and its LENGTH — never in pitch alone.
+   Every one is shorter than 1.6 s, peaks no higher than the legacy voices,
+   ends on its own and can serve any alert purpose:
+
+     crispTick      two tight noise ticks                ~0.14 s  very light
+     serviceStrike  one metal strike, inharmonic ring    ~1.5 s   carrying
+     mutedKnock     two low thuds, pitch falling         ~0.35 s  dull
+     hollowKnock    one resonant knock and its echo      ~0.26 s  woody
+     roundPulse     one soft-edged rounded tone          ~0.42 s  gentle
+     airyPulse      two breathy pulses                   ~0.66 s  gentlest
+     twoTone        four alternating notes               ~0.54 s  insistent
+     tripleTap      three widely spaced taps             ~0.51 s  clear
+     fallingTone    one quick downward glide             ~0.24 s  "stop"
+     risingSweep    one upward glide                     ~0.42 s  "look"
+     softNotice     two soft rising notes, long tail     ~1.03 s  calm
+     rapidTicks     five rapid ticks                     ~0.32 s  busy  */
+const NEW_VOICES = {
+  crispTick(ctx, t0, vol) {
+    shaped(ctx, { at: t0, dur: 0.05, peak: 1.7 * vol, noise: { type: "bandpass", freq: 4200, q: 5 } });
+    shaped(ctx, { at: t0, dur: 0.03, peak: 0.06 * vol, freq: 3150 });
+    shaped(ctx, { at: t0 + 0.08, dur: 0.05, peak: 1.45 * vol, noise: { type: "bandpass", freq: 4600, q: 5 } });
+    shaped(ctx, { at: t0 + 0.08, dur: 0.03, peak: 0.05 * vol, freq: 3450 });
+  },
+
+  serviceStrike(ctx, t0, vol) {
+    const f = 1046.5;
+    shaped(ctx, { at: t0, dur: 0.03, peak: 0.3 * vol, noise: { type: "highpass", freq: 2600, q: 0.7 } });
+    shaped(ctx, { at: t0, dur: 1.5, peak: 0.28 * vol, freq: f, attack: 0.003 });
+    shaped(ctx, { at: t0, dur: 1.0, peak: 0.12 * vol, freq: f * 2.32, attack: 0.003 });
+    shaped(ctx, { at: t0, dur: 0.55, peak: 0.07 * vol, freq: f * 4.25, attack: 0.003 });
+    shaped(ctx, { at: t0, dur: 0.3, peak: 0.035 * vol, freq: f * 6.8, attack: 0.003 });
+  },
+
+  mutedKnock(ctx, t0, vol) {
+    for (const at of [t0, t0 + 0.17]) {
+      shaped(ctx, { at, dur: 0.16, peak: 0.5 * vol, freq: 190, to: 105, glide: 0.09, attack: 0.003 });
+      shaped(ctx, { at, dur: 0.05, peak: 0.45 * vol, noise: { type: "lowpass", freq: 750, q: 0.8 } });
+    }
+  },
+
+  hollowKnock(ctx, t0, vol) {
+    shaped(ctx, { at: t0, dur: 0.1, peak: 1.9 * vol, noise: { type: "bandpass", freq: 1150, q: 9 } });
+    shaped(ctx, { at: t0, dur: 0.11, peak: 0.3 * vol, wave: "triangle", freq: 760, attack: 0.002 });
+    shaped(ctx, { at: t0 + 0.13, dur: 0.08, peak: 0.7 * vol, noise: { type: "bandpass", freq: 1150, q: 9 } });
+    shaped(ctx, { at: t0 + 0.13, dur: 0.09, peak: 0.1 * vol, wave: "triangle", freq: 760, attack: 0.002 });
+  },
+
+  roundPulse(ctx, t0, vol) {
+    shaped(ctx, { at: t0, dur: 0.42, peak: 0.42 * vol, freq: 620, attack: 0.04 });
+    shaped(ctx, { at: t0, dur: 0.3, peak: 0.06 * vol, freq: 1240, attack: 0.04 });
+  },
+
+  airyPulse(ctx, t0, vol) {
+    for (const at of [t0, t0 + 0.36]) {
+      shaped(ctx, { at, dur: 0.3, peak: 0.6 * vol, attack: 0.07, noise: { type: "bandpass", freq: 1800, q: 1.2 } });
+      shaped(ctx, { at, dur: 0.3, peak: 0.07 * vol, freq: 1040, attack: 0.07 });
+    }
+  },
+
+  twoTone(ctx, t0, vol) {
+    [784, 587.33, 784, 587.33].forEach((freq, i) => {
+      shaped(ctx, { at: t0 + i * 0.14, dur: 0.12, peak: 0.32 * vol, wave: "triangle", freq, attack: 0.008 });
+    });
+  },
+
+  tripleTap(ctx, t0, vol) {
+    for (const at of [t0, t0 + 0.22, t0 + 0.44]) {
+      shaped(ctx, { at, dur: 0.07, peak: 0.34 * vol, freq: 1480, attack: 0.002 });
+      shaped(ctx, { at, dur: 0.015, peak: 0.25 * vol, noise: { type: "highpass", freq: 3000, q: 0.7 } });
+    }
+  },
+
+  fallingTone(ctx, t0, vol) {
+    shaped(ctx, { at: t0, dur: 0.24, peak: 0.36 * vol, wave: "triangle", freq: 1150, to: 480, glide: 0.2, attack: 0.004 });
+    shaped(ctx, { at: t0, dur: 0.2, peak: 0.05 * vol, freq: 2300, to: 960, glide: 0.2, attack: 0.004 });
+  },
+
+  risingSweep(ctx, t0, vol) {
+    shaped(ctx, { at: t0, dur: 0.42, peak: 0.34 * vol, freq: 440, to: 1320, glide: 0.3, attack: 0.03 });
+    shaped(ctx, { at: t0, dur: 0.36, peak: 0.08 * vol, wave: "triangle", freq: 220, to: 660, glide: 0.3, attack: 0.03 });
+  },
+
+  softNotice(ctx, t0, vol) {
+    shaped(ctx, { at: t0, dur: 0.7, peak: 0.3 * vol, wave: "triangle", freq: 698.46, attack: 0.012 });
+    shaped(ctx, { at: t0 + 0.18, dur: 0.85, peak: 0.28 * vol, wave: "triangle", freq: 1046.5, attack: 0.012 });
+    shaped(ctx, { at: t0 + 0.18, dur: 0.4, peak: 0.03 * vol, freq: 2093, attack: 0.012 });
+  },
+
+  rapidTicks(ctx, t0, vol) {
+    for (let i = 0; i < 5; i += 1) {
+      shaped(ctx, { at: t0 + i * 0.07, dur: 0.035, peak: (i === 4 ? 0.32 : 0.26) * vol, wave: "triangle", freq: 1760, attack: 0.002 });
+    }
+  },
+};
 
 /* Each voice is a small recipe of scheduled tones. Kept deliberately short
    and mid-to-high pitched so they cut through a noisy kitchen without being
@@ -204,6 +413,8 @@ const VOICES = {
     scheduleTone(ctx, t0 + 0.16, 659.25, 0.11, 0.34 * vol, "square");
     scheduleTone(ctx, t0 + 0.32, 659.25, 0.15, 0.36 * vol, "square");
   },
+
+  ...NEW_VOICES,
 };
 
 /**
@@ -236,6 +447,121 @@ export function playAlertSound(soundType, volume = 0.8) {
     // Audio is an enhancement — never let it break the board.
     return false;
   }
+}
+
+/**
+ * Phase 130.3 — schedule one voice on a context the CALLER owns, at a time
+ * the caller chooses, straight to that context's destination.
+ *
+ * For measurement only: an OfflineAudioContext render of every voice (peak
+ * level, length) and the deterministic tests. It never touches the shared
+ * live context and never plays anything aloud on its own.
+ *
+ * @returns {boolean} false for an unknown id (no fallback here: a test must
+ *          see that a voice is missing, not hear the default instead)
+ */
+export function scheduleAlertSoundOn(ctx, soundType, volume, when = 0) {
+  const voice = VOICES[soundType];
+  if (!voice || !ctx) return false;
+  voice(ctx, when, clampVolume(volume));
+  return true;
+}
+
+/* ── Phase 130.3 — Settings auditions ─────────────────────────────────────
+   playAlertSound() above is what the Kitchen board and Admin/Cashier call
+   when something real happens, and it is not changed: fire-and-forget, on
+   the shared context, straight to the speakers.
+
+   An audition is the Admin pressing Play on a sound in Settings. It needs
+   one thing a live alert must never have: a way to be stopped. So it gets
+   its OWN gain bus on the shared context — its tones connect to that bus,
+   and stopping fades only that bus out and stops only its nodes. A live
+   alert sounding at the same moment is not on the bus and is untouched;
+   the shared context is never suspended or closed to stop a preview. */
+
+const STOP_FADE = 0.03;
+
+/**
+ * Start one audition. Must be called from a user gesture (it may create the
+ * shared context). Never throws; every refusal is a reason, not an error.
+ *
+ * @param {string} soundType
+ * @param {number} volume — 0..1; 0 schedules nothing at all
+ * @param {{isCurrent?: () => boolean}} [opts] — checked after any await, so a
+ *        newer audition that started meanwhile wins and this one never sounds
+ * @returns {Promise<{ok:true, durationMs:number, stop:()=>void, ended:Promise<void>}
+ *                  | {ok:false, reason:"muted"|"unavailable"|"blocked"|"superseded"|"unknown"}>}
+ */
+export async function auditionAlertSound(soundType, volume, { isCurrent = () => true } = {}) {
+  const voice = VOICES[soundType];
+  if (!voice) return { ok: false, reason: "unknown" };
+  const vol = clampVolume(volume);
+  if (vol <= 0) return { ok: false, reason: "muted" };
+  const ctx = getAudioContext();
+  if (!ctx) return { ok: false, reason: "unavailable" };
+
+  try {
+    if (ctx.state === "suspended" && typeof ctx.resume === "function") {
+      await ctx.resume();
+    }
+  } catch {
+    return { ok: false, reason: "blocked" };
+  }
+  if (!isCurrent()) return { ok: false, reason: "superseded" };
+  if (ctx.state === "suspended") return { ok: false, reason: "blocked" };
+
+  let bus;
+  const nodes = [];
+  let endAt = 0;
+  try {
+    bus = ctx.createGain();
+    bus.gain.setValueAtTime(1, ctx.currentTime);
+    bus.connect(ctx.destination);
+    sink = {
+      bus,
+      track(node, stopAt) {
+        nodes.push(node);
+        if (stopAt > endAt) endAt = stopAt;
+      },
+    };
+    voice(ctx, ctx.currentTime + 0.02, vol);
+  } catch {
+    try { bus?.disconnect(); } catch { /* ignore */ }
+    return { ok: false, reason: "unavailable" };
+  } finally {
+    sink = null;
+  }
+
+  const durationMs = Math.max(0, Math.round((endAt - ctx.currentTime) * 1000));
+  let finished = false;
+  let resolveEnded;
+  const ended = new Promise((r) => { resolveEnded = r; });
+  const release = () => {
+    if (finished) return;
+    finished = true;
+    clearTimeout(timer);
+    setTimeout(() => { try { bus.disconnect(); } catch { /* ignore */ } }, (STOP_FADE + 0.05) * 1000);
+    resolveEnded();
+  };
+  const timer = setTimeout(release, durationMs + 40);
+
+  function stop() {
+    if (finished) return;
+    try {
+      const now = ctx.currentTime;
+      bus.gain.cancelScheduledValues(now);
+      bus.gain.setValueAtTime(bus.gain.value, now);
+      bus.gain.linearRampToValueAtTime(0, now + STOP_FADE);
+      for (const node of nodes) {
+        try { node.stop(now + STOP_FADE + 0.01); } catch { /* already stopped */ }
+      }
+    } catch {
+      /* the context went away; nothing left to silence */
+    }
+    release();
+  }
+
+  return { ok: true, durationMs, stop, ended };
 }
 
 /**

@@ -208,15 +208,32 @@ function normalize(raw, index) {
   return service;
 }
 
-function readRaw(restaurantSlug) {
+/* Phase 130.3 — what is actually in storage, told apart honestly:
+     missing     never configured → the defaults may be seeded
+     ok          a readable list (possibly, and legitimately, empty)
+     corrupt     a value is there but is not a list we can read
+     unavailable storage itself refused the read
+   Only "missing" may be written over without being read. A corrupt or
+   unreadable record is never treated as permission to overwrite it. */
+function readState(restaurantSlug) {
+  let raw;
   try {
-    const raw = localStorage.getItem(servicesKey(restaurantSlug));
-    if (raw === null) return null;
-    const list = JSON.parse(raw);
-    return Array.isArray(list) ? list : null;
+    raw = localStorage.getItem(servicesKey(restaurantSlug));
   } catch {
-    return null;
+    return { state: "unavailable" };
   }
+  if (raw === null) return { state: "missing" };
+  try {
+    const list = JSON.parse(raw);
+    return Array.isArray(list) ? { state: "ok", list, raw } : { state: "corrupt" };
+  } catch {
+    return { state: "corrupt" };
+  }
+}
+
+/** Whether this restaurant's saved services can be read (for Admin's notice). */
+export function assistanceStorageState(restaurantSlug) {
+  return readState(restaurantSlug).state;
 }
 
 function write(restaurantSlug, list) {
@@ -245,11 +262,22 @@ function write(restaurantSlug, list) {
  * Other is NOT included here — this is the list an administrator manages.
  */
 export function getAssistanceServices(restaurantSlug) {
-  const stored = readRaw(restaurantSlug);
-  if (stored === null) {
+  const read = readState(restaurantSlug);
+  if (read.state === "missing") {
     return write(restaurantSlug, DEFAULT_SERVICES);
   }
-  return stored.map(normalize).sort((a, b) => a.order - b.order);
+  /* Phase 130.3 — a stored value that cannot be read used to fall through to
+     the seeding branch above and be silently replaced by the defaults. It is
+     now left exactly as it is: nothing is offered from it (the guest still
+     has Other) and Admin says so instead of overwriting it. Storage that
+     refuses the read shows the defaults without trying to write them. */
+  if (read.state === "corrupt") return [];
+  if (read.state === "unavailable") return DEFAULT_SERVICES.map(normalize);
+  return sortStored(read.list);
+}
+
+function sortStored(list) {
+  return list.map(normalize).sort((a, b) => a.order - b.order);
 }
 
 /**
@@ -285,6 +313,7 @@ export function getCustomerServices(restaurantSlug) {
 
 /** Add one service to the end of the list. */
 export function addAssistanceService(restaurantSlug, data) {
+  if (readState(restaurantSlug).state === "corrupt") return null;
   const list = getAssistanceServices(restaurantSlug);
   const service = normalize({ ...data, id: genId() }, list.length);
   write(restaurantSlug, [...list, service]);
@@ -299,6 +328,7 @@ export function addAssistanceService(restaurantSlug, data) {
  */
 export function updateAssistanceService(restaurantSlug, id, patch) {
   if (id === OTHER_SERVICE_ID) return null;
+  if (readState(restaurantSlug).state === "corrupt") return null;
   const list = getAssistanceServices(restaurantSlug);
   const idx = list.findIndex((s) => s.id === id);
   if (idx === -1) return null;
@@ -310,6 +340,7 @@ export function updateAssistanceService(restaurantSlug, id, patch) {
 /** Remove one service. Other cannot be removed because it is not stored. */
 export function deleteAssistanceService(restaurantSlug, id) {
   if (id === OTHER_SERVICE_ID) return false;
+  if (readState(restaurantSlug).state === "corrupt") return false;
   const list = getAssistanceServices(restaurantSlug);
   if (!list.some((s) => s.id === id)) return false;
   write(restaurantSlug, list.filter((s) => s.id !== id));
@@ -323,6 +354,7 @@ export function deleteAssistanceService(restaurantSlug, id) {
  */
 export function moveAssistanceService(restaurantSlug, id, delta) {
   if (id === OTHER_SERVICE_ID) return false;
+  if (readState(restaurantSlug).state === "corrupt") return false;
   const list = getAssistanceServices(restaurantSlug);
   const from = list.findIndex((s) => s.id === id);
   if (from === -1) return false;
@@ -333,6 +365,110 @@ export function moveAssistanceService(restaurantSlug, id, delta) {
   next.splice(to, 0, moved);
   write(restaurantSlug, next);
   return true;
+}
+
+/* ── Phase 130.3 — checked immediate changes ──────────────────────────────
+   The Admin card used to call the functions above and announce success
+   whatever happened — write() swallows a storage failure. The redesigned
+   card reports "saved" only when it is true, so its immediate actions go
+   through one checked path instead:
+
+     read  the CURRENT stored list (seeding the defaults only when the key
+           has never existed; refusing a corrupt or unreadable record)
+     apply one change to it, by stable id
+     write once, then read back — success means the stored text is exactly
+           what was written; only then is the change event dispatched.
+
+   The older exports keep their behaviour for any other caller. */
+
+function commitChecked(restaurantSlug, mutate) {
+  const read = readState(restaurantSlug);
+  if (read.state === "corrupt" || read.state === "unavailable") {
+    return { ok: false, reason: read.state };
+  }
+  const current = read.state === "missing" ? DEFAULT_SERVICES.map(normalize) : sortStored(read.list);
+  const change = mutate(current);
+  if (!change.ok) return change;
+  if (change.noop) return { ok: true, noop: true, list: current };
+  const clamped = change.list
+    .filter((s) => s.id !== OTHER_SERVICE_ID)
+    .map((s, i) => ({ ...normalize(s, i), order: i }));
+  const text = JSON.stringify(clamped);
+  try {
+    localStorage.setItem(servicesKey(restaurantSlug), text);
+    if (localStorage.getItem(servicesKey(restaurantSlug)) !== text) {
+      return { ok: false, reason: "not_kept" };
+    }
+  } catch {
+    return { ok: false, reason: "write_failed" };
+  }
+  notifyChange(restaurantSlug);
+  return { ok: true, list: clamped, value: change.value };
+}
+
+/** Add (no id) or update (id) one service from the dialog's draft. */
+export function saveAssistanceServiceChecked(restaurantSlug, draft) {
+  const valid = validateAssistanceService(draft);
+  if (!valid.ok) return { ok: false, reason: "invalid", errors: valid.errors };
+  return commitChecked(restaurantSlug, (list) => {
+    if (!draft.id) {
+      const service = normalize({ ...draft, id: genId() }, list.length);
+      return { ok: true, list: [...list, service], value: service };
+    }
+    if (draft.id === OTHER_SERVICE_ID) return { ok: false, reason: "permanent" };
+    const idx = list.findIndex((s) => s.id === draft.id);
+    if (idx === -1) return { ok: false, reason: "missing" };
+    const merged = normalize({ ...list[idx], ...draft, id: list[idx].id }, idx);
+    return { ok: true, list: list.map((s, i) => (i === idx ? merged : s)), value: merged };
+  });
+}
+
+/** Show or hide one service for guests. Setting the state it already has is a no-op. */
+export function setAssistanceEnabledChecked(restaurantSlug, id, enabled) {
+  return commitChecked(restaurantSlug, (list) => {
+    if (id === OTHER_SERVICE_ID) return { ok: false, reason: "permanent" };
+    const idx = list.findIndex((s) => s.id === id);
+    if (idx === -1) return { ok: false, reason: "missing" };
+    if (list[idx].enabled === !!enabled) return { ok: true, noop: true };
+    return { ok: true, list: list.map((s, i) => (i === idx ? { ...s, enabled: !!enabled } : s)) };
+  });
+}
+
+/** Remove one service. History keeps whatever wording was sent. */
+export function deleteAssistanceServiceChecked(restaurantSlug, id) {
+  return commitChecked(restaurantSlug, (list) => {
+    if (id === OTHER_SERVICE_ID) return { ok: false, reason: "permanent" };
+    if (!list.some((s) => s.id === id)) return { ok: false, reason: "missing" };
+    return { ok: true, list: list.filter((s) => s.id !== id) };
+  });
+}
+
+/**
+ * Move one service to a new position in ONE write — a drag across several
+ * places, or one step from the keyboard.
+ *
+ * `expectedIds` is the order the Admin was looking at when the move began.
+ * If storage no longer holds exactly that order (another tab added, removed
+ * or reordered something), the move is refused as stale rather than
+ * applied to a list that would put the wrong service in the wrong place.
+ *
+ * @returns {{ok:true, noop?:true, list}|{ok:false, reason:"stale"|"missing"|"range"|"permanent"|"corrupt"|"unavailable"|"write_failed"|"not_kept"}}
+ */
+export function reorderAssistanceServiceChecked(restaurantSlug, id, toIndex, expectedIds = null) {
+  return commitChecked(restaurantSlug, (list) => {
+    if (id === OTHER_SERVICE_ID) return { ok: false, reason: "permanent" };
+    if (expectedIds && list.map((s) => s.id).join("|") !== expectedIds.join("|")) {
+      return { ok: false, reason: "stale" };
+    }
+    const from = list.findIndex((s) => s.id === id);
+    if (from === -1) return { ok: false, reason: "missing" };
+    if (!Number.isInteger(toIndex) || toIndex < 0 || toIndex >= list.length) return { ok: false, reason: "range" };
+    if (toIndex === from) return { ok: true, noop: true };
+    const next = [...list];
+    const [moved] = next.splice(from, 1);
+    next.splice(toIndex, 0, moved);
+    return { ok: true, list: next };
+  });
 }
 
 /**

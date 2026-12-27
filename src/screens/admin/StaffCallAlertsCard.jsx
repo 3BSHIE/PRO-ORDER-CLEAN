@@ -1,153 +1,110 @@
-import { Volume2, Play } from "lucide-react";
-import Card   from "../../components/ui/Card.jsx";
-import Button from "../../components/ui/Button.jsx";
-/* Phase 116.0 — see KitchenAlertsCard: one catalogue, read by both cards. */
-import { playAlertSound, SOUND_TYPES, soundLabel } from "../../lib/alertSound.js";
+import Card from "../../components/ui/Card.jsx";
 import {
   ALERT_PURPOSE_IDS,
   alertSoundFieldId,
   alertPurposeLabel,
 } from "../../lib/alertPurposes.js";
 import { useLanguage } from "../../i18n/useLanguage.js";
+import { SettingsSwitch } from "./settings/SettingsControls.jsx";
+import { SoundSelectField, VolumeControl } from "./settings/AlertSoundControls.jsx";
 
 /**
  * StaffCallAlertsCard — Phase 59, Admin-only configuration of the sound
- * played when a guest rings for a waiter. Deliberately the twin of
- * KitchenAlertsCard: same controls, same 0–100 slider over a 0..1 stored
- * volume — but a separate storage key, so Kitchen at Chime/30% and Staff
- * Calls at Bell/80% coexist without either touching the other.
+ * played when a guest rings for a waiter. The twin of KitchenAlertsCard:
+ * same controls, same 0–100 slider over a 0..1 stored volume — but a
+ * separate storage key, so Kitchen and Staff Calls are tuned independently.
  *
  * Rendered inside AdminSettingsScreen, which is already permission-guarded to
  * Admin, so a Cashier can never reach these controls — while still hearing
  * whatever the Admin chose.
  *
  * ── Phase 96.2 — FULLY CONTROLLED, NOTHING SAVES ITSELF ───────────────────
- * This card used to write to storage on every control change (Phase 59),
- * matching Kitchen Alerts at the time. Phase 96.1 moved Kitchen Alerts onto
- * the page's explicit Save and left this one behind, so two identical-looking
- * cards side by side committed differently — the worse of the two outcomes.
+ * The parent holds the draft; values reach storage only through the page's
+ * Save. Playing a sound touches no staff call data: it cannot create, resolve
+ * or modify a call, and it persists nothing.
  *
- * It now owns no state: the parent holds the draft, this renders it and
- * reports changes upward, and values reach storage only through the page's
- * Save. Preview is the one thing that still acts immediately, and
- * deliberately: a sound can only be judged by hearing it. It plays the DRAFT
- * value and persists nothing.
+ * ── Phase 130.3 ───────────────────────────────────────────────────────────
+ * Same control language as Kitchen Alerts: master switch on the title line
+ * (audio only — the on-screen staff-call alert still appears), the shared
+ * SoundSelectField, the shared VolumeControl. Selecting a sound now plays it
+ * once, exactly as the kitchen fields do, instead of only this card doing so.
  *
- * Props:
- *   value    — the staff-call alert draft { soundEnabled, soundType, volume }
- *   conflict — {id, conflictsWith} | null, from the page's global alert-sound
- *              validation (Phase 96.3). The clashing purpose may be either of
- *              the Kitchen alerts, which is exactly why the rule is no longer
- *              scoped to one storage key.
- *   onChange — (patch, touchedPurposeId?) => void
+ * Props: value, conflict, onChange(patch, touchedPurposeId?), audition,
+ *        assignments, bounds — see KitchenAlertsCard.
  */
-export default function StaffCallAlertsCard({ value, conflict, onChange }) {
+export default function StaffCallAlertsCard({ value, conflict, onChange, audition, assignments, bounds }) {
   const { t } = useLanguage();
   const purposeId = ALERT_PURPOSE_IDS.STAFF_CALL;
   const fieldId = alertSoundFieldId(purposeId);
-  const errorId = `${fieldId}-error`;
+  const masterId = "alert-master-staffCall";
+  const offHintId = "alert-master-staffCall-hint";
   const hasError = conflict?.id === purposeId;
 
-  /* Plays what is currently selected in the DRAFT, which is what the floor
-     will hear once this is saved — not what is on disk right now. Playing a
-     sound touches no staff call data whatsoever: it cannot create, resolve or
-     modify a call, and it persists nothing. */
-  function handleTest() {
-    playAlertSound(value.soundType, value.volume);
+  let error = null;
+  if (hasError) {
+    error = t(
+      "kitchen.soundAlreadyUsed",
+      "This sound is already used for {purpose}. Choose a different sound."
+    ).replace("{purpose}", alertPurposeLabel(conflict.conflictsWith, t));
+    if (!value.soundEnabled) error = `${error} ${t("kitchen.conflictTurnOn", "Turn this card's sound on to change it.")}`;
   }
 
-  const volumePercent = Math.round(value.volume * 100);
-
   return (
-    <Card className="ad-settings__section">
-      <h3 className="mm-section-title">{t("staff.staffCallAlerts", "Staff Call Alerts")}</h3>
-      <p className="ad-settings__hint" style={{ margin: "-6px 0 4px" }}>
-        {t(
-          "staff.staffCallAlertsHint",
-          "Played for Admin and Cashier when a guest requests assistance. Separate from Kitchen Alerts."
-        )}
-      </p>
-
-      {/* On/off — the master switch. Turning it off silences audio only; the
-          on-screen alert still appears, so nothing is missed. */}
-      <div className="mm-toggles">
-        <label className="mm-toggle-row">
-          <input
-            type="checkbox"
-            checked={value.soundEnabled}
-            onChange={(e) => onChange({ soundEnabled: e.target.checked })}
-          />
-          <span>{t("staff.alertSoundEnabled", "Play a sound for new staff calls")}</span>
-        </label>
-      </div>
-
-      {/* Sound type */}
-      <div className="field mm-field" style={{ marginTop: 12 }}>
-        <label className="field__label" htmlFor={fieldId}>{t("kitchen.sound", "Sound")}</label>
-        <select
-          id={fieldId}
-          className={`mm-select mm-select--full ${hasError ? "input--error" : ""}`}
-          value={value.soundType}
-          disabled={!value.soundEnabled}
-          aria-invalid={hasError ? "true" : undefined}
-          aria-describedby={hasError ? errorId : undefined}
-          onChange={(e) => {
-            onChange({ soundType: e.target.value }, purposeId);
-            /* Play the newly chosen voice straight away — picking a sound
-               without hearing it is guesswork. Preview only; the choice
-               reaches storage through the page's Save. */
-            playAlertSound(e.target.value, value.volume);
-          }}
-        >
-          {SOUND_TYPES.map((type) => (
-            <option key={type} value={type}>
-              {soundLabel(type, t)}
-            </option>
-          ))}
-        </select>
-        {hasError && (
-          <p className="th-color__error" id={errorId} role="alert">
-            {t(
-              "kitchen.soundAlreadyUsed",
-              "This sound is already used for {purpose}. Choose a different sound."
-            ).replace("{purpose}", alertPurposeLabel(conflict.conflictsWith, t))}
-          </p>
-        )}
-      </div>
-
-      {/* Volume — 0 is allowed and is genuinely silent, matching Phase 27.
-          The toggle above is the intended way to turn alerts off; a 0 here
-          simply behaves the way it reads. */}
-      <label className="field mm-field" style={{ marginTop: 12 }}>
-        <span className="field__label">
-          {t("kitchen.volume", "Volume")} <span className="ka-volume__value">{volumePercent}%</span>
-        </span>
-        <div className="ka-volume">
-          <Volume2 size={15} strokeWidth={2} aria-hidden="true" />
-          <input
-            className="ka-volume__slider"
-            type="range"
-            min="0"
-            max="100"
-            step="5"
-            aria-label={t("kitchen.volume", "Volume")}
-            value={volumePercent}
-            disabled={!value.soundEnabled}
-            onChange={(e) => onChange({ volume: Number(e.target.value) / 100 })}
-          />
+    <Card className="ad-settings__section sal">
+      <div className="sal__head">
+        <div className="sal__titles">
+          <h3 className="mm-section-title sal__title" id="alert-title-staffCall">
+            {t("staff.staffCallAlerts", "Staff Call Alerts")}
+          </h3>
+          <p className="sal__dest">{t("staff.alertsDestination", "Admin and Cashier screens")}</p>
         </div>
-      </label>
+        <SettingsSwitch
+          id={masterId}
+          checked={value.soundEnabled}
+          onChange={(on) => {
+            onChange({ soundEnabled: on });
+            if (!on) audition.stop("staffCall:");
+          }}
+          label={t("staff.alertSoundEnabled", "Play a sound for new staff calls")}
+          onText={t("admin.switchOn", "On")}
+          offText={t("admin.switchOff", "Off")}
+          describedBy={[
+            value.soundEnabled ? null : offHintId,
+            !value.soundEnabled && hasError ? `${fieldId}-error` : null,
+          ].filter(Boolean).join(" ") || undefined}
+        />
+      </div>
 
-      <Button
-        variant="outline"
-        size="sm"
-        icon={Play}
-        onClick={handleTest}
+      {!value.soundEnabled && (
+        <p className="sal__off" id={offHintId}>
+          {t("staff.alertsOffHint", "Sound is off. Staff calls still appear on Admin and Cashier screens.")}
+        </p>
+      )}
+
+      <SoundSelectField
+        id={fieldId}
+        group="staffCall"
+        purposeId={purposeId}
+        label={t("staff.staffCallSound", "Staff Call Sound")}
+        value={value.soundType}
+        onSelect={(sound) => onChange({ soundType: sound }, purposeId)}
         disabled={!value.soundEnabled}
-        style={{ marginTop: 14, alignSelf: "flex-start" }}
-      >
-        {t("kitchen.testSound", "Test Sound")}
-      </Button>
+        error={error}
+        volume={value.volume}
+        assignments={assignments}
+        audition={audition}
+        bounds={bounds}
+        fallbackFocusId={masterId}
+      />
+
+      {/* 0 is allowed and is genuinely silent (Phase 27). The switch above is
+          the intended way to turn alerts off; 0 simply behaves as it reads. */}
+      <VolumeControl
+        id="alert-volume-staffCall"
+        value={value.volume}
+        disabled={!value.soundEnabled}
+        onChange={(volume) => onChange({ volume })}
+      />
     </Card>
   );
 }
