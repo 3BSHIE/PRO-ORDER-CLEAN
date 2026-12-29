@@ -1,4 +1,7 @@
 // Phase 130.3a — Smart alert repetition regression checks.
+// Phase 130.3b — delivery accounting (only a started sound spends a repeat),
+// the gap from the REAL end, bounded fairness, no cap on waiting events,
+// the real audio handle on a moving clock, and the segmented Repeat control.
 //
 // Deterministic and browser-free. The scheduler is driven by a fake clock
 // and a fake player, so every timing rule is checked to the millisecond
@@ -95,16 +98,23 @@ function makeClock({ start = 1_000_000, lag = 0 } = {}) {
   };
 }
 
-/* A fake player: records every play and notices any overlap. */
+/* A fake player on the 130.3b contract: it starts at once (onStarted) and
+   reports its real end (onEnded) `dur` ms later on the fake clock. Records
+   every call and notices any overlap of two sounding handles. */
 function makePlayer(clock, { dur = 1000, ok = true } = {}) {
   const calls = [];
   let overlap = 0;
-  const play = (p, cfg) => {
-    const busy = calls.some((c) => c.ok && !c.h.stopped && clock.now() < c.end);
+  const play = (p, cfg, hooks = {}) => {
+    const busy = calls.some((c) => c.ok && !c.done && clock.now() < c.end);
     if (busy) overlap++;
-    const h = { ok, durationMs: dur, stopped: false, stop() { h.stopped = true; } };
-    calls.push({ p, at: clock.now(), sound: cfg.soundType, volume: cfg.volume, h, end: clock.now() + dur, ok });
-    return ok ? h : { ok: false, reason: "blocked" };
+    const c = { p, at: clock.now(), sound: cfg.soundType, volume: cfg.volume, end: clock.now() + dur, ok, done: !ok };
+    const h = { ok, durationMs: dur, stopped: false, stop() { h.stopped = true; c.done = true; clock.clearTimer(c.timer); return 0; } };
+    c.h = h;
+    calls.push(c);
+    if (!ok) return { ok: false, reason: "blocked" };
+    hooks.onStarted?.({ durationMs: dur });
+    c.timer = clock.setTimer(() => { if (h.stopped) return; c.done = true; hooks.onEnded?.({ started: true, reason: "completed" }); }, dur);
+    return h;
   };
   return { play, calls, get overlap() { return overlap; } };
 }
@@ -453,14 +463,19 @@ if (haveR) {
     s.configure(N, on("untilHandled"));
     s.admit(N, ["a"]);
     clock.advance(10000);
-    check("a refused play never spins: still one attempt per gap", player.calls.length <= 4 && player.calls.length >= 3, player.calls.length);
-    check("…and is traced as not played", trace.filter((e) => e.event === "play").every((e) => e.ok === false));
+    check("a refused play never spins: attempts back off (0, 3 s, 9 s)", player.calls.length === 3, player.calls.map((c) => c.at - 1_000_000));
+    /* 130.3b — replaces "…and is traced as not played", which also held when
+       no attempt was traced at all. */
+    const fails = trace.filter((e) => e.event === "fail");
+    check("…each refusal is traced as a failure, and none as a delivery", fails.length === 3 && trace.filter((e) => e.event === "play").length === 0, { fails: fails.length });
   }
   {
-    const { s } = mk({ maxPending: 50 });
+    /* 130.3b — replaces "waiting events are capped per purpose" (≤ 50),
+       which enshrined silently dropping unresolved events. */
+    const { s } = mk();
     s.configure(N, on("three"));
     s.admit(N, Array.from({ length: 80 }, (_, i) => `o${i}`));
-    check("waiting events are capped per purpose", s.inspect().purposes[N].pending.length <= 50);
+    check("every waiting event is kept — 80 admitted, 80 waiting, none retired", s.inspect().purposes[N].pending.length === 80 && s.inspect().purposes[N].retired === 0, s.inspect().purposes[N].pending.length);
   }
 
   section("ledger: reload, lock and restaurant switch");
@@ -559,6 +574,397 @@ if (haveR) {
   }
 }
 
+/* ══ 3b. Phase 130.3b — delivery accounting, real end, fairness, no cap ══
+   Each block below reproduces a gap found in the committed 130.3a scheduler
+   (cb6eed7) and fails there. The player is an honest asynchronous handle:
+   it may start late, end later than its estimate, never start, or report a
+   start after it was given up. */
+function asyncPlayer(clock, opts = {}) {
+  const log = { attempts: 0, starts: [], ends: [], stops: 0, handles: [] };
+  let mode = opts.mode || "ok"; // ok | refuse | asyncFail | silent
+  const play = (p, cfg, hooks = {}) => {
+    log.attempts++;
+    const n = log.attempts;
+    if (mode === "refuse") return { ok: false, reason: "blocked" };
+    let alive = true, st = null, en = null;
+    const h = { ok: true, durationMs: opts.est ?? 1000, n, stop() { if (alive) log.stops++; alive = false; clock.clearTimer(st); clock.clearTimer(en); return opts.tail ?? 0; } };
+    log.handles.push(h);
+    if (mode === "asyncFail") { st = clock.setTimer(() => { if (!alive) return; alive = false; hooks.onEnded?.({ started: false, reason: "blocked" }); }, 320); return h; }
+    if (mode === "silent") { h.hooks = hooks; return h; } // never reports anything
+    const sd = typeof opts.startDelay === "function" ? opts.startDelay(n) : (opts.startDelay ?? 0);
+    const len = opts.len ?? 1000;
+    const begin = () => {
+      if (!alive) return;
+      log.starts.push({ p, t: clock.now(), n });
+      hooks.onStarted?.({ durationMs: len });
+      if (opts.neverEnds) return;
+      en = clock.setTimer(() => { if (!alive) return; alive = false; log.ends.push({ p, t: clock.now(), n }); hooks.onEnded?.({ started: true, reason: "completed" }); }, len);
+    };
+    if (sd) st = clock.setTimer(begin, sd); else begin();
+    return h;
+  };
+  return { play, log, set mode(m) { mode = m; } };
+}
+function mkA(o = {}) {
+  const clock = o.clock || makeClock();
+  const pl = o.player || asyncPlayer(clock, o);
+  const trace = [];
+  const s = R.createRepeatScheduler({
+    purposes: o.purposes || [C, N], play: pl.play, now: clock.now, setTimer: clock.setTimer, clearTimer: clock.clearTimer,
+    settleMs: o.settleMs ?? 0, ledger: o.ledger || null, maxRetired: o.maxRetired, onTrace: (e) => trace.push(e),
+  });
+  const T0 = 1_000_000;
+  const rel = (xs) => xs.map((x) => x.t - T0);
+  const overlaps = () => { let n = 0; const st = pl.log.starts, en = pl.log.ends; for (let i = 1; i < st.length; i++) { const prevEnd = en.find((e) => e.n === st[i - 1].n); if (!prevEnd || st[i].t < prevEnd.t) n++; } return n; };
+  return { s, clock, pl, trace, rel, overlaps, T0 };
+}
+const pend = (s, p) => s.inspect().purposes[p].pending;
+
+if (haveR) {
+  section("130.3b A: only a delivered sound spends a repeat");
+  {
+    const { s, clock, pl } = mkA({ mode: "refuse" });
+    s.configure(N, on("three"));
+    s.admit(N, ["a"]);
+    clock.advance(20000);
+    const e = pend(s, N)[0];
+    check("refused attempts spend nothing: the event still has all 3 deliveries", !!e && e.remaining === 3 && e.plays === 0, pend(s, N));
+    pl.mode = "ok";
+    clock.advance(120000);
+    check("…and once audio is allowed it gets exactly its 3 delivered sounds", pl.log.starts.length === 3, pl.log.starts.length);
+    check("…after which it is done", pend(s, N).length === 0);
+  }
+  {
+    const { s, clock, pl } = mkA({ mode: "asyncFail" });
+    s.configure(N, on("once"));
+    s.admit(N, ["a"]);
+    clock.advance(15000);
+    check("an ok:true handle that later ends NOT started spends nothing", pend(s, N)[0]?.remaining === 1 && pl.log.starts.length === 0, pend(s, N));
+    pl.mode = "ok";
+    clock.advance(70000);
+    check("…and Once is still delivered exactly once when audio returns", pl.log.starts.length === 1);
+  }
+  {
+    const { s, clock, pl, trace } = mkA({ mode: "refuse" });
+    s.configure(N, on("untilHandled"));
+    s.admit(N, ["a"]);
+    clock.advance(10 * 60 * 1000);
+    const at = trace.filter((e) => e.event === "attempt").map((e) => e.t - 1_000_000);
+    check("audio that stays blocked never spins: bounded back-off (≤ 15 attempts in 10 min)", pl.log.attempts <= 15 && pl.log.attempts >= 8, pl.log.attempts);
+    check("…back-off grows 3 s → 6 s → 12 s → 30 s → 60 s", JSON.stringify(at.slice(0, 6)) === JSON.stringify([0, 3000, 9000, 21000, 51000, 111000]), at.slice(0, 6));
+    check("…and leaves no timer pile-up (one wake timer at most)", clock.pending() <= 1, clock.pending());
+  }
+  {
+    const { s, clock, pl } = mkA({ mode: "silent" });
+    s.configure(N, on("three"));
+    s.admit(N, ["a"]);
+    clock.advance((R.START_TIMEOUT_MS ?? 1500) + 10);
+    check("a handle that never reports is given up after START_TIMEOUT_MS and stopped, uncounted", pl.log.stops === 1 && pend(s, N)[0]?.remaining === 3, { stops: pl.log.stops, pend: pend(s, N) });
+    pl.log.handles[0]?.hooks?.onStarted?.({ durationMs: 1000 });
+    check("a start reported after it was given up is silenced and never counted", pl.log.stops >= 1 && pend(s, N)[0]?.remaining === 3 && s.inspect().playing === null, s.inspect().playing);
+  }
+  {
+    const { s, clock, pl } = mkA({ startDelay: 300 });
+    s.configure(N, on("untilHandled"));
+    s.admit(N, ["a", "b"]);
+    clock.advance(100);
+    s.sync(N, ["b"]);         // a handled before the sound actually started
+    s.admit(N, ["c"]);        // c arrived after the attempt was requested
+    clock.advance(250);
+    const p = pend(s, N);
+    check("only cohort ids still waiting at the real start are counted (a handled, c too late)", p.find((e) => e.id === "b")?.plays === 1 && p.find((e) => e.id === "c")?.plays === 0 && !p.find((e) => e.id === "a"), p);
+    void pl;
+  }
+  {
+    const { s, clock, pl, trace } = mkA({ startDelay: 300 });
+    s.configure(N, on("three"));
+    s.admit(N, ["a"]);
+    clock.advance(100);
+    s.sync(N, []);            // handled while the resume is pending
+    clock.advance(10000);
+    check("handled while still pending: stopped, nothing counted, no retry back-off", pl.log.stops === 1 && pl.log.starts.length === 0 && !trace.some((e) => e.event === "fail") && s.inspect().failures === 0);
+    const before = s.inspect().lastEndAt;
+    check("…and no false 'end' moves the gap (nothing sounded)", before === -Infinity, before);
+  }
+  {
+    const { s, clock, pl } = mkA({ startDelay: 300 });
+    s.configure(N, on("three"));
+    s.admit(N, ["a"]);
+    clock.advance(100);
+    s.configure(N, on("three", { enabled: false }));
+    clock.advance(10000);
+    check("master off while pending: stopped, never sounds", pl.log.stops === 1 && pl.log.starts.length === 0);
+  }
+  {
+    const { s, clock, pl } = mkA({ startDelay: 300 });
+    s.configure(N, on("three"));
+    s.admit(N, ["a"]);
+    clock.advance(100);
+    s.dispose();
+    clock.advance(10000);
+    check("dispose while pending: stopped, and the late start can never sound", pl.log.stops === 1 && pl.log.starts.length === 0 && clock.pending() === 0, clock.pending());
+  }
+  {
+    const { s, clock, pl } = mkA({ mode: "refuse" });
+    s.configure(N, on("once"));
+    s.admit(N, ["a"]);
+    clock.advance(500);
+    check("a recovery signal is ignored when nothing has failed… ", mkA().s.audioMayBeReady?.() === false);
+    pl.mode = "ok";
+    const results = Array.from({ length: 10 }, () => s.audioMayBeReady?.());
+    clock.advance(10);
+    check("…and after a failure brings the retry forward at once, rate-limited (1 of 10 accepted)", results.filter(Boolean).length === 1 && pl.log.starts.length === 1 && pl.log.starts[0].t - 1_000_000 === 500, { ok: results.filter(Boolean).length, starts: pl.log.starts.length });
+  }
+  {
+    const ss2 = new MemStorage();
+    const clock = makeClock();
+    const key = "pro_order_alert_repeat:kitchen:qa-3b-pending";
+    const a = mkA({ clock, startDelay: 5000, ledger: R.createSessionLedger(key, ss2, clock.now) });
+    a.s.configure(N, on("three"));
+    a.s.observe(N, []);
+    a.s.observe(N, ["o1"]);
+    clock.advance(1000);       // still waiting for the context
+    a.s.dispose();             // reload / lock before anything sounded
+    const b = mkA({ clock, ledger: R.createSessionLedger(key, ss2, clock.now) });
+    b.s.configure(N, on("three"));
+    b.s.observe(N, ["o1"]);
+    clock.advance(60000);
+    check("reload before the first sound ever started keeps the full 3 deliveries", b.pl.log.starts.length === 3, b.pl.log.starts.length);
+  }
+
+  section("130.3b B: the 3 s gap runs from the actual end");
+  {
+    const { s, clock, pl } = mkA({ startDelay: (n) => (n === 1 ? 250 : 0), len: 1000, est: 1000 });
+    s.configure(N, on("three"));
+    s.admit(N, ["a"]);
+    clock.advance(30000);
+    const gaps = pl.log.starts.slice(1).map((x, i) => x.t - pl.log.ends[i].t);
+    check("estimate 1000 ms, resume +250, real end +1250: next start ≥ real end + 3000", gaps.length === 2 && gaps.every((g) => g >= 3000), gaps);
+  }
+  {
+    const { s, clock, pl } = mkA({ len: 2500, est: 1000 });
+    s.configure(N, on("untilHandled"));
+    s.admit(N, ["a"]);
+    clock.advance(30000);
+    const gaps = pl.log.starts.slice(1).map((x, i) => x.t - pl.log.ends[i].t);
+    check("a sound that runs past its estimate is waited for (gap from its real end)", gaps.length >= 3 && gaps.every((g) => g >= 3000), gaps);
+    check("…never overlapping", pl.log.starts.every((x, i) => i === 0 || x.t >= pl.log.ends[i - 1].t));
+  }
+  {
+    const { s, clock, pl, trace } = mkA({ len: 1000, tail: 40 });
+    s.configure(N, on("untilHandled"));
+    s.admit(N, ["a", "b"]);
+    clock.advance(4500);       // second sound is playing
+    s.sync(N, []);             // both handled mid-sound
+    s.admit(N, ["c"]);
+    clock.advance(10000);
+    const stop = trace.find((e) => e.event === "stop");
+    const next = pl.log.starts.find((x) => x.t > stop.t);
+    check("stopping a sound counts its audible fade: next start ≥ stop + fade + 3000", !!next && next.t - stop.t >= 3040, next && next.t - stop.t);
+  }
+  {
+    const { s, clock, pl, trace } = mkA({ neverEnds: true, len: 1000 });
+    s.configure(N, on("three"));
+    s.admit(N, ["a"]);
+    clock.advance(1000 + (R.END_GRACE_MS ?? 2000) + 1);
+    const end = trace.find((e) => e.event === "end");
+    check("a started sound that never reports its end is silenced after estimate + END_GRACE_MS", !!end && end.reason === "overrun" && pl.log.stops === 1, end);
+    clock.advance(3000);
+    check("…and the next waits the full gap after that", pl.log.starts.length === 2 && pl.log.starts[1].t - end.endAt >= 3000, pl.log.starts.map((x) => x.t - 1_000_000));
+  }
+  {
+    /* An old handle's end arriving while a newer sound plays must not end
+       the newer one early or move the gap. */
+    const clock = makeClock();
+    const handles = [];
+    const play = (p, cfg, hooks) => { const h = { ok: true, durationMs: 1000, hooks, stop() { return 0; } }; handles.push(h); hooks?.onStarted?.({ durationMs: 1000 }); return h; };
+    const s = R.createRepeatScheduler({ purposes: [N], play, now: clock.now, setTimer: clock.setTimer, clearTimer: clock.clearTimer, settleMs: 0 });
+    s.configure(N, on("untilHandled"));
+    s.admit(N, ["a"]);
+    clock.advance(500);
+    handles[0]?.hooks?.onEnded?.({ started: true });
+    clock.advance(3500);       // second sound starts at 3500
+    handles[0]?.hooks?.onEnded?.({ started: true });   // stale, again
+    handles[0]?.hooks?.onStarted?.({ durationMs: 1000 });
+    check("stale callbacks from an earlier sound are ignored", handles.length === 2 && s.inspect().playing?.phase === "sounding", { n: handles.length, playing: s.inspect().playing });
+    s.dispose();
+  }
+
+  section("130.3b C: cancellation first, but no purpose starves");
+  const stress = (headPurpose, headMode, streamPurpose, streamMode, slots = 12) => {
+    const x = mkA();
+    x.s.configure(headPurpose, on(headMode));
+    x.s.configure(streamPurpose, on(streamMode));
+    x.s.admit(headPurpose, ["h1"]);
+    x.clock.advance(100);
+    for (let i = 0; i < slots; i++) { x.clock.advance(3800); x.s.admit(streamPurpose, ["s" + i]); x.clock.advance(200); }
+    x.clock.advance(12000);
+    const seq = x.pl.log.starts.map((st) => (st.p === headPurpose ? "H" : "S")).join("");
+    let worst = 0, run = 0;
+    for (const ch of seq) { if (ch === "S") { run++; worst = Math.max(worst, run); } else run = 0; }
+    return { ...x, seq, worst };
+  };
+  {
+    const x = stress(C, "untilHandled", N, "once");
+    const counts = {};
+    for (const e of x.trace.filter((t) => t.event === "play" && t.purpose === N)) for (const id of e.covered) counts[id] = (counts[id] || 0) + 1;
+    check("Until cancellation vs a fresh order before every slot (12): the cancellation keeps repeating", (x.seq.match(/H/g) || []).length >= 7, x.seq);
+    check("…at most ONE order sound between two cancellation sounds", x.worst <= 1, x.seq);
+    check("…and every order still gets its one sound", Array.from({ length: 12 }, (_, i) => counts["s" + i]).every((n) => n === 1), counts);
+    check("…one sound at a time", x.overlaps() === 0);
+  }
+  {
+    const x = stress(N, "untilHandled", C, "once");
+    let worst = 0, run = 0;
+    for (const ch of x.seq) { if (ch === "S") { run++; worst = Math.max(worst, run); } else run = 0; }
+    check("reverse: an Until order is not starved by a stream of fresh cancellations", (x.seq.match(/H/g) || []).length >= 7 && worst <= 1, x.seq);
+  }
+  {
+    const x = stress(C, "three", N, "three");
+    const cPlays = x.trace.filter((t) => t.event === "play" && t.purpose === C).length;
+    check("3 Times cancellation under sustained orders still gets all 3 sounds", cPlays === 3, { cPlays, seq: x.seq });
+  }
+  {
+    const x = mkA();
+    x.s.configure(C, on("untilHandled"));
+    x.s.configure(N, on("untilHandled"));
+    x.s.admit(C, ["c1"]);
+    x.clock.advance(8000);
+    x.s.sync(C, []);            // acknowledged; nothing left waiting
+    x.clock.advance(10000);     // idle: the busy stretch ends
+    x.s.admit(N, ["n1"]);
+    x.s.admit(C, ["c2"]);
+    x.clock.advance(1);
+    const last = x.pl.log.starts.at(-1);
+    check("after an idle spell, simultaneous arrivals start from priority again (cancellation first)", last?.p === C, x.pl.log.starts.map((st) => st.p));
+  }
+  {
+    const x = stress(C, "untilHandled", N, "once", 6);
+    const y = mkA();
+    y.s.configure(C, on("untilHandled"));
+    y.s.configure(N, on("untilHandled"));
+    y.s.admit(C, ["c1"]);
+    y.clock.advance(4100);
+    y.s.admit(N, ["n1"]);
+    y.clock.advance(4000);
+    y.s.configure(N, on("untilHandled", { volume: 0 }));
+    y.clock.advance(20000);
+    const after = y.pl.log.starts.filter((st) => st.t > y.T0 + 8100).map((st) => st.p);
+    check("muting one purpose mid-stream leaves only the other, at its normal pace", after.length >= 4 && after.every((p) => p === C), after);
+    void x;
+  }
+
+  section("130.3b D: no waiting event is ever dropped");
+  {
+    const x = mkA();
+    x.s.configure(N, on("untilHandled"));
+    const ids = Array.from({ length: 51 }, (_, i) => "o" + String(i).padStart(2, "0"));
+    x.s.admit(N, ids);
+    x.clock.advance(10);
+    const first = x.trace.find((t) => t.event === "play");
+    check("51 Until events: all 51 waiting, none retired", pend(x.s, N).length === 51 && x.s.inspect().purposes[N].retired === 0);
+    check("…and one shared sound covers all 51", first?.covered.length === 51);
+    x.clock.advance(4000);
+    x.s.sync(N, ["o00"]);       // 50 resolved, the OLDEST left
+    const before = x.pl.log.starts.length;
+    x.clock.advance(16000);
+    const later = x.trace.filter((t) => t.event === "play").slice(-3);
+    check("resolving 50 of 51 leaves the oldest repeating", x.pl.log.starts.length - before >= 3 && later.every((t) => JSON.stringify(t.covered) === '["o00"]'), later.map((t) => t.covered));
+  }
+  {
+    const x = mkA();
+    x.s.configure(N, on("three"));
+    const ids = Array.from({ length: 80 }, (_, i) => "t" + i);
+    x.s.admit(N, ids);
+    x.clock.advance(60000);
+    const counts = {};
+    for (const e of x.trace.filter((t) => t.event === "play")) for (const id of e.covered) counts[id] = (counts[id] || 0) + 1;
+    check("80 events on 3 Times: every one gets exactly 3 deliveries", ids.every((id) => counts[id] === 3), Object.values(counts).filter((n) => n !== 3).length);
+    check("…in 3 shared sounds, not 240", x.pl.log.starts.length === 3 && x.overlaps() === 0);
+  }
+  {
+    const x = mkA();
+    x.s.configure(C, on("untilHandled"));
+    x.s.configure(N, on("untilHandled"));
+    const big = Array.from({ length: 600 }, (_, i) => "b" + i);
+    x.s.admit(N, big);
+    x.s.admit(C, big.slice(0, 300).map((id) => "c" + id));
+    x.clock.advance(4000 * 6);
+    x.s.sync(N, big.filter((_, i) => i % 2 === 0));
+    x.clock.advance(4000 * 4);
+    const pn = pend(x.s, N);
+    check("600 + 300 mixed events: nothing dropped, handled ones removed exactly", pn.length === 300 && pend(x.s, C).length === 300 && pn.every((e) => Number(e.id.slice(1)) % 2 === 0));
+    check("…no overlap, and never more than one sound per gap", x.overlaps() === 0 && x.pl.log.starts.length <= 11, x.pl.log.starts.length);
+  }
+  {
+    const ss2 = new MemStorage();
+    const clock = makeClock();
+    const key = "pro_order_alert_repeat:kitchen:qa-3b-big";
+    const ids = Array.from({ length: 60 }, (_, i) => "r" + i);
+    const a = mkA({ clock, ledger: R.createSessionLedger(key, ss2, clock.now) });
+    a.s.configure(N, on("three"));
+    a.s.observe(N, []);
+    a.s.observe(N, ids);
+    clock.advance(2000);          // one delivered sound
+    a.s.dispose();
+    const rows = JSON.parse(ss2.getItem(key)).events[N];
+    check("the ledger keeps all 60 waiting rows (no 50-row truncation)", rows.length === 60 && rows.every((r) => r[1] === 2 && r[2] === 1));
+    const b = mkA({ clock, ledger: R.createSessionLedger(key, ss2, clock.now) });
+    b.s.configure(N, on("three"));
+    b.s.observe(N, ids);
+    clock.advance(60000);
+    const counts = {};
+    for (const e of b.trace.filter((t) => t.event === "play")) for (const id of e.covered) counts[id] = (counts[id] || 0) + 1;
+    check("reload with 60 waiting: each gets its 2 remaining deliveries, not 3", ids.every((id) => counts[id] === 2), Object.values(counts));
+    b.s.dispose();
+  }
+  {
+    const ss2 = new MemStorage();
+    const clock = makeClock();
+    const key = "pro_order_alert_repeat:kitchen:qa-3b-until";
+    const ids = Array.from({ length: 70 }, (_, i) => "u" + i);
+    const a = mkA({ clock, ledger: R.createSessionLedger(key, ss2, clock.now) });
+    a.s.configure(C, on("untilHandled"));
+    a.s.sync(C, ids);
+    a.s.admit(C, ids);
+    clock.advance(5000);
+    a.s.dispose();               // lock with 70 waiting
+    const b = mkA({ clock, ledger: R.createSessionLedger(key, ss2, clock.now) });
+    b.s.configure(C, on("untilHandled"));
+    b.s.sync(C, ids.slice(0, 69)); // one acknowledged while locked
+    clock.advance(1);
+    check("unlock with 70 Until waiting resumes the 69 still eligible", pend(b.s, C).length === 69);
+    b.s.dispose();
+  }
+  {
+    /* Quota: storage that refuses writes after the first. */
+    const quota = new MemStorage();
+    let writes = 0;
+    const realSet = quota.setItem.bind(quota);
+    quota.setItem = (k, v) => { if (++writes > 1) throw new Error("QuotaExceededError"); realSet(k, v); };
+    const clock = makeClock();
+    const key = "pro_order_alert_repeat:kitchen:qa-3b-quota";
+    const a = mkA({ clock, ledger: R.createSessionLedger(key, quota, clock.now) });
+    a.s.configure(N, on("three"));
+    a.s.admit(N, ["q1"]);         // write 1 ok (remaining 3), then the start's write fails
+    clock.advance(2000);
+    check("a refused write is reported (ledgerOk false) and repetition continues in memory", a.s.inspect().ledgerOk === false && a.pl.log.starts.length === 1);
+    check("…and the older, larger copy is removed, so a reload cannot restart the count", quota.getItem(key) === null);
+    a.s.dispose();
+  }
+  {
+    const x = mkA({ maxRetired: 5 });
+    x.s.configure(N, on("once"));
+    const ids = Array.from({ length: 20 }, (_, i) => "k" + i);
+    x.s.sync(N, ids);
+    x.s.admit(N, ids);
+    x.clock.advance(10000);       // all delivered once, all still eligible
+    const again = x.s.admit(N, ids);
+    x.clock.advance(10000);
+    check("the bounded retired list never forgets an id that is still eligible", again.length === 0 && x.pl.log.starts.length === 1, { again: again.length, starts: x.pl.log.starts.length });
+  }
+}
+
 /* ══ 4. Audio ════════════════════════════════════════════════════════════ */
 function ctxClass(opts = {}) {
   const made = [];
@@ -613,23 +1019,25 @@ section("audio: live alerts and auditions");
   check("startAlertSound exists", have);
   if (have) {
     const h = AS.startAlertSound("bell", 0.8);
-    check("a live alert plays and is heard", h.ok && h.heard === true && made.length === 1 && made[0].nodes.some((n) => n.kind === "osc"));
+    check("a live alert plays and is scheduled", h.ok && h.scheduled === true && made.length === 1 && made[0].nodes.some((n) => n.kind === "osc"));
     check("it reports the recipe's real length", h.durationMs === AS.alertSoundDurationMs("bell") && h.durationMs > 500 && h.durationMs < 3000, h.durationMs);
     const busy = await AS.auditionAlertSound("chime", 0.5);
     check("an audition is deferred while a live alert sounds (busy)", busy.ok === false && busy.reason === "busy", busy);
     const bus = made[0].nodes.find((n) => n.kind === "gain");
     h.stop();
     const ended = await h.ended;
-    check("stop fades the live bus to 0 and reports heard", bus.gain.log.some((e) => e[0] === "lin" && e[1] === 0) && ended.heard === true);
+    check("stop fades the live bus to 0 and reports it was scheduled", bus.gain.log.some((e) => e[0] === "lin" && e[1] === 0) && ended.scheduled === true && ended.reason === "stopped");
     const aud = await AS.auditionAlertSound("chime", 0.5);
     check("auditions work again once it ended", aud.ok === true);
     let audEnded = false;
     aud.ended.then(() => { audEnded = true; });
     const h2 = AS.startAlertSound("beep", 0.8);
     await tick(0);
-    check("a real alert ends a running audition, never the other way round", audEnded && h2.heard === true);
+    check("a real alert ends a running audition, never the other way round", audEnded && h2.scheduled === true);
     h2.stop();
-    check("unknown ids fall back to the default voice", AS.startAlertSound("nope", 0.5).durationMs === AS.alertSoundDurationMs("bell"));
+    const fallback = AS.startAlertSound("nope", 0.5);
+    check("unknown ids fall back to the default voice", fallback.durationMs === AS.alertSoundDurationMs("bell"));
+    fallback.stop();
     const all = AS.SOUND_TYPES.map((id) => AS.alertSoundDurationMs(id));
     check("every voice has a finite, bounded length", all.length === 20 && all.every((ms) => Number.isFinite(ms) && ms > 50 && ms < 6000), all);
   }
@@ -644,7 +1052,9 @@ for (const mode of ["never", "stays"]) {
   if (AS.__error || typeof AS.startAlertSound !== "function") { check(`startAlertSound exists (${mode})`, false); continue; }
   const h = AS.startAlertSound("bell", 0.8);
   await tick(380);
-  check(`resume ${mode}: nothing is scheduled and it is not "heard"`, h.heard === false && !made[0].nodes.some((n) => n.kind === "osc"));
+  const end = await Promise.race([h.ended, tick(50).then(() => null)]);
+  check(`resume ${mode}: nothing is scheduled and it is not "scheduled"`, h.scheduled === false && !made[0].nodes.some((n) => n.kind === "osc"));
+  check(`resume ${mode}: it ends as not started (${mode === "never" ? "timeout" : "blocked"})`, end && end.scheduled === false && end.reason === (mode === "never" ? "timeout" : "blocked"), end);
   made[0].state = "running"; // so the audition itself does not wait on resume
   const aud = await AS.auditionAlertSound("chime", 0.5);
   aud.stop?.();
@@ -691,6 +1101,180 @@ section("audio: all 20 voices unchanged at positive volume");
   }
 }
 
+/* ══ 4b. Phase 130.3b — the real audio handle on a clock that moves ══════
+   A mock AudioContext whose currentTime advances with real time only while
+   it is "running" (and freezes while suspended, as a real one does), with
+   a controllable resume. The real startAlertSound and the real scheduler
+   run on it, on the real wall clock. */
+function movingCtxClass(opts = {}) {
+  const made = [];
+  class Ctx {
+    constructor() {
+      made.push(this);
+      this.state = opts.state || "running"; this.base = 0; this.at = performance.now();
+      this.sampleRate = 48000; this.destination = { kind: "dest" }; this.nodes = []; this.resumes = 0; this.listeners = [];
+      this.resumeMode = opts.resume || "ok"; this.resumeDelay = opts.resumeDelay ?? 0;
+    }
+    get currentTime() { return this.state === "running" ? this.base + (performance.now() - this.at) / 1000 : this.base; }
+    setState(s) { this.base = this.currentTime; this.at = performance.now(); this.state = s; for (const l of this.listeners) l(); }
+    addEventListener(type, fn) { if (type === "statechange") this.listeners.push(fn); }
+    _n(kind) {
+      const ctx = this;
+      const param = () => ({ value: 1, log: [], setValueAtTime(v, t) { this.log.push(["set", v, t]); this.value = v; }, linearRampToValueAtTime(v, t) { this.log.push(["lin", v, t]); }, exponentialRampToValueAtTime(v, t) { this.log.push(["exp", v, t]); }, setTargetAtTime() {}, cancelScheduledValues(t) { this.log.push(["cancel", t]); } });
+      const n = { kind, connected: [], disconnected: false, frequency: param(), Q: param(), gain: param(), starts: [], stops: [], type: "", buffer: null,
+        connect(d) { n.connected.push(d); return d; }, disconnect() { n.disconnected = true; },
+        start(t) { n.starts.push(t); }, stop(t) { n.stops.push(t ?? ctx.currentTime); } };
+      this.nodes.push(n);
+      return n;
+    }
+    createOscillator() { return this._n("osc"); }
+    createGain() { return this._n("gain"); }
+    createBiquadFilter() { return this._n("flt"); }
+    createBufferSource() { return this._n("buf"); }
+    createBuffer(ch, len, sr) { const d = Array.from({ length: ch }, () => new Float32Array(len)); return { numberOfChannels: ch, length: len, sampleRate: sr, getChannelData: (i) => d[i] }; }
+    resume() {
+      this.resumes++;
+      if (this.resumeMode === "never") return new Promise(() => {});
+      if (this.resumeMode === "refuse") return Promise.reject(new Error("NotAllowedError"));
+      return new Promise((r) => setTimeout(() => { this.setState("running"); r(); }, this.resumeDelay));
+    }
+    suspend() { this.setState("suspended"); return Promise.resolve(); }
+    close() { this.state = "closed"; return Promise.resolve(); }
+  }
+  return { Ctx, made };
+}
+const waitFor = async (cond, ms = 8000) => { const t0 = Date.now(); while (!cond() && Date.now() - t0 < ms) await tick(10); return cond(); };
+
+section("130.3b: real audio handle — start, end and interruption");
+{
+  const { Ctx, made } = movingCtxClass({ state: "suspended", resumeDelay: 120 });
+  window.AudioContext = Ctx;
+  const AS = await load("src/lib/alertSound.js", true);
+  if (AS.__error || typeof AS.startAlertSound !== "function") check("alertSound.js loads", false, String(AS.__error));
+  else {
+    const ev = [];
+    const t0 = Date.now();
+    const h = AS.startAlertSound("crispTick", 0.8, { onStarted: (i) => ev.push(["start", Date.now() - t0, i]), onEnded: (i) => ev.push(["end", Date.now() - t0, i]) });
+    check("while the context resumes, nothing is scheduled and nothing is reported started", h.ok && h.scheduled === false && ev.length === 0 && !made[0]?.nodes?.some((n) => n.kind === "osc"));
+    await waitFor(() => ev.some((e) => e[0] === "end"));
+    const st = ev.find((e) => e[0] === "start"), en = ev.find((e) => e[0] === "end");
+    check("onStarted fires only after the (late) resume, with tones on a running context", !!st && st[1] >= 110 && made[0]?.nodes?.some((n) => n.kind === "osc"), st);
+    check("onEnded reports 'completed' once the audio clock reaches the last node's end", !!en && en[2].reason === "completed" && en[2].started === true, en);
+    const endAt = Math.max(...(made[0]?.nodes || []).flatMap((n) => n.stops));
+    check("…not before it (measured on the context's own clock)", made[0]?.currentTime >= endAt - 0.006, { now: made[0]?.currentTime, endAt });
+    check("…which is later than a nominal length counted from the call", !!en && en[1] >= AS.alertSoundDurationMs("crispTick") + 100, { endMs: en?.[1], nominal: AS.alertSoundDurationMs("crispTick") });
+  }
+  delete window.AudioContext;
+}
+{
+  const { Ctx, made } = movingCtxClass();
+  window.AudioContext = Ctx;
+  const AS = await load("src/lib/alertSound.js", true);
+  const ev = [];
+  const h = AS.startAlertSound("bell", 0.8, { onEnded: (i) => ev.push(i) });
+  await tick(150);
+  made[0]?.setState("suspended");            // the tab / OS suspends audio mid-sound
+  await waitFor(() => ev.length > 0, 4000);
+  const bus = made[0]?.nodes?.find((n) => n.kind === "gain");
+  check("suspended mid-sound: the handle ends 'interrupted' instead of waiting on a frozen clock", ev[0]?.reason === "interrupted" && ev[0].started === true, ev[0]);
+  check("…and its tones are removed outright (bus disconnected, every node stopped)", bus?.disconnected === true && (made[0]?.nodes || []).filter((n) => n.kind === "osc").every((n) => n.stops.length >= 2));
+  made[0]?.setState("running");
+  check("…so a later resume cannot release stale tones over a new sound", bus?.disconnected === true);
+  void h;
+  delete window.AudioContext;
+}
+{
+  const { Ctx, made } = movingCtxClass();
+  window.AudioContext = Ctx;
+  const AS = await load("src/lib/alertSound.js", true);
+  const ev = [];
+  const h = AS.startAlertSound("bell", 0.8, { onEnded: (i) => ev.push(i) });
+  await tick(100);
+  const tail = h.stop();
+  check("stop() returns the audible fade still to come and reports 'stopped' with it", tail > 0 && tail <= 60 && ev[0]?.reason === "stopped" && ev[0].tailMs === tail, { tail, ev });
+  check("a stopped handle never reports again", (h.stop(), ev.length === 1));
+  void made;
+  delete window.AudioContext;
+}
+{
+  const { Ctx } = movingCtxClass({ state: "suspended", resume: "refuse" });
+  window.AudioContext = Ctx;
+  const AS = await load("src/lib/alertSound.js", true);
+  const ev = [];
+  AS.startAlertSound("bell", 0.8, { onStarted: () => ev.push("start"), onEnded: (i) => ev.push(i.reason) });
+  await tick(30);
+  check("a refused resume ends 'blocked' and is never reported started", JSON.stringify(ev) === '["blocked"]', ev);
+  delete window.AudioContext;
+}
+
+section("130.3b: scheduler + real handle, real time");
+{
+  /* The first resume lands late (200 ms). The repeat must start ≥ 3 000 ms
+     after the first sound's REAL end — measured from the handle's own
+     report, not from an estimate. */
+  const { Ctx, made } = movingCtxClass({ state: "suspended", resumeDelay: 200 });
+  window.AudioContext = Ctx;
+  const AS = await load("src/lib/alertSound.js", true);
+  const starts = [], ends = [];
+  const s = R.createRepeatScheduler({
+    purposes: [N], settleMs: 0,
+    play: (p, cfg, hooks) => AS.startAlertSound(cfg.soundType, cfg.volume, {
+      onStarted: (i) => { starts.push(Date.now()); hooks.onStarted(i); },
+      onEnded: (i) => { if (i.started) ends.push(Date.now()); hooks.onEnded(i); },
+    }),
+  });
+  s.configure(N, on("untilHandled", { soundType: "crispTick" }));
+  s.admit(N, ["live-1"]);
+  await waitFor(() => starts.length >= 2, 6000);
+  s.sync(N, []);
+  await tick(50);
+  const gap = starts[1] - ends[0];
+  check("first sound starts only after the late resume (≥ 190 ms)", starts.length >= 1 && made[0]?.resumes === 1, made[0]?.resumes);
+  check("the repeat starts ≥ 3 000 ms after the first sound's real end", starts.length >= 2 && gap >= 3000 && gap < 3400, { gap });
+  check("Resolve stops it; nothing more is scheduled", (await tick(400), starts.length === 2));
+  s.dispose();
+  delete window.AudioContext;
+}
+{
+  /* Blocked audio, then a recovery signal: nothing is spent while blocked,
+     one resume is in flight at a time, and the Once delivery happens once
+     the context runs. */
+  const { Ctx, made } = movingCtxClass({ state: "suspended", resume: "refuse" });
+  window.AudioContext = Ctx;
+  const AS = await load("src/lib/alertSound.js", true);
+  const starts = [];
+  const s = R.createRepeatScheduler({
+    purposes: [C, N], settleMs: 0,
+    play: (p, cfg, hooks) => AS.startAlertSound(cfg.soundType, cfg.volume, { onStarted: (i) => { starts.push(p); hooks.onStarted(i); }, onEnded: hooks.onEnded }),
+  });
+  s.configure(N, on("once", { soundType: "crispTick" }));
+  s.admit(N, ["b-1"]);
+  await tick(40);
+  s.admit(N, ["b-2"]);
+  s.admit(N, ["b-3"]);
+  await tick(40);
+  check("blocked: one resume attempt, none spent, all three still owed their sound", made[0]?.resumes === 1 && starts.length === 0 && pend(s, N).every((e) => e.remaining === 1) && pend(s, N).length === 3, { resumes: made[0]?.resumes, pend: pend(s, N) });
+  if (made[0]) made[0].resumeMode = "ok";
+  check("a recovery signal (gesture / context running) is accepted", s.audioMayBeReady?.() === true);
+  await waitFor(() => starts.length >= 1, 1000);
+  await tick(400);
+  check("…one shared sound then covers all three, exactly once", starts.length === 1 && pend(s, N).length === 0, { starts: starts.length, pend: pend(s, N) });
+  s.dispose();
+  delete window.AudioContext;
+}
+{
+  /* A live attempt stuck waiting on a resume must not wedge a Settings audition as "busy". */
+  const { Ctx, made } = movingCtxClass({ state: "suspended", resume: "never" });
+  window.AudioContext = Ctx;
+  const AS = await load("src/lib/alertSound.js", true);
+  AS.startAlertSound("bell", 0.8);
+  if (made[0]) made[0].state = "running";
+  const aud = await AS.auditionAlertSound("chime", 0.5);
+  check("a pending (unscheduled) live attempt never blocks an audition", aud.ok === true, aud);
+  aud.stop?.();
+  delete window.AudioContext;
+}
+
 /* ══ 5. Runtime registry ═════════════════════════════════════════════════ */
 section("runtime registry");
 {
@@ -729,6 +1313,14 @@ section("runtime registry");
     await tick(5);
     check("the live runtime keeps its ledger per surface and restaurant", sessionStorage.getItem("pro_order_alert_repeat:kitchen:qa-live") !== null);
     check("…and never touches business storage", localStorage.length === 0);
+    const added = [], removed = [];
+    const addL = window.addEventListener.bind(window), remL = window.removeEventListener.bind(window);
+    window.addEventListener = (t, f, o) => { added.push(t); addL(t, f, o); };
+    window.removeEventListener = (t, f, o) => { removed.push(t); remL(t, f, o); };
+    const rt2 = U.createLiveAlertRuntime("kitchen", "qa-live-2", [C, N]);
+    rt2.dispose();
+    window.addEventListener = addL; window.removeEventListener = remL;
+    check("130.3b: the recovery listeners (pointer, key) are removed on dispose", added.length === 2 && JSON.stringify(added.sort()) === JSON.stringify(removed.sort()), { added, removed });
     rt.dispose();
     delete window.AudioContext;
     sessionStorage.clear();
@@ -761,12 +1353,18 @@ section("source checks");
   const ctl = read("src/screens/admin/settings/AlertSoundControls.jsx");
   const fn = (name) => { const i = ctl.indexOf(`export function ${name}(`); if (i === -1) return ""; const j = ctl.indexOf("\nexport function ", i + 10); const k = ctl.indexOf("\nfunction ", i + 10); const end = Math.min(j === -1 ? Infinity : j, k === -1 ? Infinity : k); return ctl.slice(i, end); };
   const ssf = fn("SoundSelectField");
-  const rsf = fn("RepeatSelectField");
+  const rsf = fn("RepeatChoice");
   check("selector: prev / name / next inside one group, no caret", /className=\{`ssf__box/.test(ssf) && /role="group"/.test(ssf) && /ssf__arrow--prev/.test(ssf) && /ssf__arrow--next/.test(ssf) && !/ChevronDown/.test(ssf));
   check("selector: the field id stays on the name button", /ref=\{triggerRef\}\s*\n\s*id=\{id\}\s*\n\s*type="button"\s*\n\s*className="ssf__pick"/.test(ssf));
   check("selector: Play / Stop is a separate button", /className=\{`ssf__play/.test(ssf));
-  check("Repeat: a themed menu of exactly three radio items, no native select", /role="menu"/.test(rsf) && /menuitemradio/.test(ctl) && !/<select/.test(ctl) && /REPEAT_MODES\.map/.test(ctl));
+  /* 130.3b — replaces "a themed menu of exactly three radio items": the
+     owner chose the Receipt Language segmented control instead. */
+  check("Repeat: the Receipt Language SegmentedChoice with all three modes, no menu, no select", /<SegmentedChoice/.test(rsf) && /REPEAT_MODES\.map/.test(rsf) && !/AnchoredPopover|role="menu"|menuitemradio|<select|ChevronDown/.test(rsf) && !/RepeatSelectField|RepeatMenu|srep__trigger/.test(ctl));
+  check("Repeat: master off disables the group but keeps the stored choice", /disabled=\{!!disabled\}/.test(rsf) && /value=\{current\}/.test(rsf));
   check("Repeat: changing it plays nothing", rsf && !/audition|play\(/.test(rsf));
+  const sc = read("src/screens/admin/settings/SettingsControls.jsx");
+  check("SegmentedChoice: group disabled is opt-in (default off) and keeps radio semantics", /disabled = false,/.test(sc) && /role="radiogroup"/.test(sc) && /role="radio"/.test(sc) && /if \(disabled\) return;/.test(sc));
+  check("Receipt Language still uses the same SegmentedChoice, unchanged call", /<SegmentedChoice\s+id="st-receipt-language"\s+labelledBy="st-lang-receipt"\s+describedBy="st-lang-receipt-hint"/.test(read("src/screens/admin/settings/ExperienceControls.jsx")));
   check("audition 'busy' is surfaced to the owner", /"busy"/.test(read("src/screens/admin/settings/useSoundAudition.js")) && /auditionBusy/.test(ssf));
 
   const T = await load("src/i18n/translations.js");
@@ -782,7 +1380,12 @@ section("source checks");
   }
   const css = read("src/theme/global.css");
   check("the Alerts card lays out by container width, not the window", /container:sal2\/inline-size/.test(css) && /@container sal2 \(min-width:860px\)/.test(css));
-  check("touch: the selector, play and Repeat reach 44px", /@media \(pointer:coarse\)\{[\s\S]{0,400}\.ssf__box\{height:44px/.test(css) && /\.srep__trigger\{height:44px\}/.test(css));
+  check("touch: the selector, play and Repeat reach 44px", /@media \(pointer:coarse\)\{[\s\S]{0,400}\.ssf__box\{height:44px/.test(css) && /\.sal2 \.srep-seg\{min-height:44px\}/.test(css));
+  check("the shared segmented styles are not edited for Repeat (scoped under .sal2 .srep-seg)", /\.st-seg\{\s*display:grid;grid-template-columns:repeat\(var\(--st-seg-n,2\),minmax\(0,1fr\)\);gap:3px;/.test(css) && !/\.srep__trigger|\.srep-opt|\.srep-pop/.test(css));
+  check("Repeat: the shared focus ring and selected pill are untouched for Receipt Language", /\n\.st-seg__opt\.is-on\{background:var\(--gold\);border-color:var\(--gold\);color:var\(--on-primary\)\}/.test(css) && /\n\.st-seg__opt:focus-visible\{outline:2px solid var\(--gold\);outline-offset:1px\}/.test(css));
+  check("Repeat: focus and selection draw in the contrast-solved --gold-ring, scoped to Repeat", /\.sal2 \.srep-seg \.st-seg__opt\.is-on\{border-color:var\(--gold-ring\)\}/.test(css) && /\.sal2 \.srep-seg \.st-seg__opt:focus-visible\{outline-color:var\(--gold-ring\)\}/.test(css));
+  check("Repeat: whole words at every column width — only the long third label may wrap, never truncate", /\.sal2 \.srep\{container:srep\/inline-size\}/.test(css) && /\.sal2 \.srep-seg \.st-seg__opt:not\(:last-child\)\{white-space:nowrap\}/.test(css) && /@container srep \(max-width:289\.98px\)\{\s*\.sal2 \.srep-seg\{width:100%;max-width:none\}/.test(css) && !/\.srep-seg[^{]*\{[^}]*text-overflow:ellipsis/.test(css));
+  check("Repeat touch: the end segments' hit areas reach the track's ends", /\.sal2 \.srep-seg \.st-seg__opt:first-child::after\{inset-inline-start:-5px\}/.test(css) && /\.sal2 \.srep-seg \.st-seg__opt:last-child::after\{inset-inline-end:-5px\}/.test(css));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

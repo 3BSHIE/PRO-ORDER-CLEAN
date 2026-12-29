@@ -6,7 +6,7 @@ import {
 } from "../../lib/alertPurposes.js";
 import { useLanguage } from "../../i18n/useLanguage.js";
 import { SettingsSwitch } from "./settings/SettingsControls.jsx";
-import { SoundSelectField, RepeatSelectField, VolumeControl } from "./settings/AlertSoundControls.jsx";
+import { SoundSelectField, RepeatChoice, VolumeControl } from "./settings/AlertSoundControls.jsx";
 
 /**
  * KitchenAlertsCard — Admin-only configuration of the Kitchen alert sounds.
@@ -129,7 +129,7 @@ export default function KitchenAlertsCard({ value, conflict, onChange, audition,
               bounds={bounds}
               fallbackFocusId={masterId}
             />
-            <RepeatSelectField
+            <RepeatChoice
               id={`alert-repeat-${purposeId}`}
               className={`sal2__repeat ${col}`}
               purposeId={purposeId}
@@ -137,7 +137,6 @@ export default function KitchenAlertsCard({ value, conflict, onChange, audition,
               value={value[repeatField]}
               onChange={(mode) => onChange({ [repeatField]: mode })}
               disabled={!value.soundEnabled}
-              bounds={bounds}
             />
           </div>
         );

@@ -5,7 +5,7 @@ import {
 } from "../../lib/alertPurposes.js";
 import { useLanguage } from "../../i18n/useLanguage.js";
 import { SettingsSwitch } from "./settings/SettingsControls.jsx";
-import { SoundSelectField, RepeatSelectField, VolumeControl } from "./settings/AlertSoundControls.jsx";
+import { SoundSelectField, RepeatChoice, VolumeControl } from "./settings/AlertSoundControls.jsx";
 
 /**
  * StaffCallAlertsCard — Phase 59, Admin-only configuration of the sound
@@ -98,7 +98,7 @@ export default function StaffCallAlertsCard({ value, conflict, onChange, auditio
           bounds={bounds}
           fallbackFocusId={masterId}
         />
-        <RepeatSelectField
+        <RepeatChoice
           id={`alert-repeat-${purposeId}`}
           className="sal2__repeat sal2__c1"
           purposeId={purposeId}
@@ -106,7 +106,6 @@ export default function StaffCallAlertsCard({ value, conflict, onChange, auditio
           value={value.repeatMode}
           onChange={(mode) => onChange({ repeatMode: mode })}
           disabled={!value.soundEnabled}
-          bounds={bounds}
         />
       </div>
 

@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  ChevronLeft, ChevronRight, ChevronDown, Play, Square, Check, Search,
-  Volume1, Volume2, VolumeX, Repeat, Repeat1, ArrowRight,
+  ChevronLeft, ChevronRight, Play, Square, Check, Search,
+  Volume1, Volume2, VolumeX,
 } from "lucide-react";
 import { useLanguage } from "../../../i18n/useLanguage.js";
 import { SOUND_TYPES, soundLabel } from "../../../lib/alertSound.js";
 import { ALERT_PURPOSE_IDS } from "../../../lib/alertPurposes.js";
 import { REPEAT_MODES, normalizeRepeatMode, repeatModeLabel } from "../../../lib/alertRepeat.js";
 import AnchoredPopover from "./AnchoredPopover.jsx";
+import { SegmentedChoice } from "./SettingsControls.jsx";
 
 /* ═══════════════════════════════════════════════════════════════════════════
    AlertSoundControls — Phase 130.3. The controls both alert cards share.
@@ -220,126 +221,40 @@ export function SoundSelectField({
 }
 
 /**
- * Phase 130.3a — the Repeat field under each sound. A compact value button
- * in the same rectangle language, opening a themed menu of exactly three
- * choices (menuitemradio: arrows move, Enter / Space / click choose and
- * close, Escape closes and returns focus). Choosing changes the draft only
- * — it plays nothing and saves nothing.
+ * Phase 130.3b — the Repeat choice under each sound: the Receipt Language
+ * segmented control (SegmentedChoice — one rounded track, the chosen value
+ * filled with the restaurant's Primary Color), with the three modes always
+ * visible. A radio group: one choice, arrows move it (mirrored in RTL),
+ * Tab leaves. A click or tap on another choice changes this purpose's draft
+ * only — no menu, no sound, no save. When the group's master switch is off
+ * the stored choice stays visible but cannot be changed.
  *
  * @param {object} p
  * @param {string} p.id
  * @param {string} p.purposeId
- * @param {string} p.purposeLabel  short purpose name for the accessible name
+ * @param {string} p.purposeLabel  short purpose name for the group's name
  * @param {string} p.value         stored mode
  * @param {(mode:string)=>void} p.onChange
  * @param {boolean} p.disabled
- * @param {() => object|null} [p.bounds]
  * @param {string} [p.className]
  */
-export function RepeatSelectField({ id, purposeId, purposeLabel, value, onChange, disabled, bounds, className = "" }) {
+export function RepeatChoice({ id, purposeId, purposeLabel, value, onChange, disabled, className = "" }) {
   const { t } = useLanguage();
-  const triggerRef = useRef(null);
-  const [open, setOpen] = useState(false);
   const current = normalizeRepeatMode(value);
-  const label = t("kitchen.repeat", "Repeat");
-
-  useEffect(() => { if (disabled && open) setOpen(false); }, [disabled, open]);
-
   return (
     <div className={`field mm-field srep ${className}`.trim()}>
-      <span className="field__label" id={`${id}-label`}>{label}</span>
-      <button
-        ref={triggerRef}
+      <span className="field__label" id={`${id}-label`}>
+        {t("kitchen.repeat", "Repeat")}<span className="sr-only">, {purposeLabel}</span>
+      </span>
+      <SegmentedChoice
         id={id}
-        type="button"
-        className={`srep__trigger ${open ? "is-open" : ""}`.trim()}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-labelledby={`${id}-label ${id}-purpose ${id}-value`}
-        disabled={disabled}
-        onClick={() => setOpen((o) => !o)}
-      >
-        <RepeatIcon mode={current} />
-        <span id={`${id}-value`} className="srep__value">{repeatModeLabel(current, purposeId, t)}</span>
-        <span id={`${id}-purpose`} className="sr-only">{purposeLabel}</span>
-        <ChevronDown className="srep__caret" size={15} strokeWidth={2.2} aria-hidden="true" />
-      </button>
-      {open && (
-        <AnchoredPopover
-          anchorRef={triggerRef}
-          bounds={bounds}
-          role="menu"
-          label={`${label}: ${purposeLabel}`}
-          className="srep-pop"
-          onClose={() => setOpen(false)}
-        >
-          <RepeatMenu
-            purposeId={purposeId}
-            value={current}
-            onChoose={(mode) => {
-              setOpen(false);
-              if (mode !== current) onChange(mode);
-              triggerRef.current?.focus({ preventScroll: true });
-            }}
-          />
-        </AnchoredPopover>
-      )}
-    </div>
-  );
-}
-
-function RepeatIcon({ mode }) {
-  const Icon = mode === "once" ? ArrowRight : mode === "three" ? Repeat1 : Repeat;
-  return <Icon className={`srep__icon srep__icon--${mode}`} size={15} strokeWidth={2.2} aria-hidden="true" />;
-}
-
-function RepeatMenu({ purposeId, value, onChoose }) {
-  const { t } = useLanguage();
-  const ref = useRef(null);
-  const focusAt = (i) => ref.current?.querySelectorAll('[role="menuitemradio"]')[i]?.focus({ preventScroll: true });
-
-  useEffect(() => {
-    const frame = requestAnimationFrame(() => focusAt(Math.max(0, REPEAT_MODES.indexOf(value))));
-    const timer = setTimeout(() => {
-      if (!ref.current?.contains(document.activeElement)) focusAt(Math.max(0, REPEAT_MODES.indexOf(value)));
-    }, 0);
-    return () => { cancelAnimationFrame(frame); clearTimeout(timer); };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-
-  function onKeyDown(e) {
-    const items = [...(ref.current?.querySelectorAll('[role="menuitemradio"]') || [])];
-    const at = items.indexOf(document.activeElement);
-    let next = null;
-    if (e.key === "ArrowDown") next = (at + 1) % items.length;
-    else if (e.key === "ArrowUp") next = (at - 1 + items.length) % items.length;
-    else if (e.key === "Home") next = 0;
-    else if (e.key === "End") next = items.length - 1;
-    else if (e.key === "Tab") { e.preventDefault(); return; }
-    if (next === null) return;
-    e.preventDefault();
-    focusAt(next);
-  }
-
-  return (
-    <div ref={ref} className="srep-menu" onKeyDown={onKeyDown}>
-      {REPEAT_MODES.map((mode) => {
-        const on = mode === value;
-        return (
-          <button
-            key={mode}
-            type="button"
-            role="menuitemradio"
-            aria-checked={on}
-            tabIndex={on ? 0 : -1}
-            className={`srep-opt ${on ? "is-selected" : ""}`.trim()}
-            onClick={() => onChoose(mode)}
-          >
-            <span className="srep-opt__check" aria-hidden="true">{on && <Check size={14} strokeWidth={2.6} />}</span>
-            <RepeatIcon mode={mode} />
-            <span className="srep-opt__name">{repeatModeLabel(mode, purposeId, t)}</span>
-          </button>
-        );
-      })}
+        labelledBy={`${id}-label`}
+        className="srep-seg"
+        value={current}
+        disabled={!!disabled}
+        onChange={(mode) => { if (mode !== current) onChange(mode); }}
+        options={REPEAT_MODES.map((mode) => ({ value: mode, label: repeatModeLabel(mode, purposeId, t) }))}
+      />
     </div>
   );
 }

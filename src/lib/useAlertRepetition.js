@@ -4,7 +4,7 @@ import {
   createSessionLedger,
   ALERT_REPEAT_LEDGER_PREFIX,
 } from "./alertRepeat.js";
-import { startAlertSound } from "./alertSound.js";
+import { startAlertSound, subscribeAlertAudioState } from "./alertSound.js";
 
 /**
  * useAlertRuntime — Phase 130.3a. The live repeat scheduler for one
@@ -26,6 +26,13 @@ import { startAlertSound } from "./alertSound.js";
  * The runtime plays only through startAlertSound (stoppable, own bus) and
  * only ever receives SAVED settings. Settings auditions and the Preview
  * Experience never reach it.
+ *
+ * Phase 130.3b — the player reports a real start and a real end to the
+ * scheduler (startAlertSound's hooks), so only a delivered sound spends a
+ * repeat and the 3 s gap runs from the actual end. After a blocked attempt
+ * (the browser kept audio suspended), a pointer or key press in this tab, or
+ * the context running again, lets the scheduler try once more straight away
+ * instead of waiting out its back-off. That changes no order or call.
  *
  * @param {"kitchen"|"staff"} surface
  * @param {string} restaurantSlug
@@ -63,11 +70,26 @@ export function releaseAlertRuntime(key) {
 }
 
 export function createLiveAlertRuntime(surface, restaurantSlug, purposes) {
-  return createRepeatScheduler({
+  const runtime = createRepeatScheduler({
     purposes,
-    play: (_purposeId, cfg) => startAlertSound(cfg.soundType, cfg.volume),
+    play: (_purposeId, cfg, hooks) => startAlertSound(cfg.soundType, cfg.volume, hooks),
     ledger: createSessionLedger(`${ALERT_REPEAT_LEDGER_PREFIX}:${surface}:${restaurantSlug}`),
   });
+
+  const poke = () => { runtime.audioMayBeReady(); };
+  const target = typeof window !== "undefined" && typeof window.addEventListener === "function" ? window : null;
+  target?.addEventListener("pointerdown", poke, true);
+  target?.addEventListener("keydown", poke, true);
+  const unsubscribe = subscribeAlertAudioState((state) => { if (state === "running") poke(); });
+
+  const dispose = runtime.dispose;
+  runtime.dispose = () => {
+    target?.removeEventListener("pointerdown", poke, true);
+    target?.removeEventListener("keydown", poke, true);
+    unsubscribe();
+    dispose();
+  };
+  return runtime;
 }
 
 export function useAlertRuntime(surface, restaurantSlug, purposes) {

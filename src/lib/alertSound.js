@@ -105,6 +105,24 @@ export function soundLabel(type, t) {
    an AudioContext before a user gesture is exactly what browsers penalize. */
 let audioCtx = null;
 
+/* Phase 130.3b — who wants to know when the shared context changes state
+   (the live alert runtime uses "running again" as a recovery signal after a
+   blocked attempt). Attached once, when the context is first created. */
+const audioStateListeners = new Set();
+function watchState(ctx) {
+  try {
+    ctx.addEventListener?.("statechange", () => {
+      for (const cb of [...audioStateListeners]) { try { cb(ctx.state); } catch { /* a listener never breaks audio */ } }
+    });
+  } catch { /* no state events on this platform */ }
+}
+
+/** Subscribe to the shared context's state changes. Returns unsubscribe. */
+export function subscribeAlertAudioState(cb) {
+  audioStateListeners.add(cb);
+  return () => audioStateListeners.delete(cb);
+}
+
 /* Phase 130.3 — where the tones of the voice being built right now go.
    null (always, for every live alert) means the speakers, exactly as
    before. A Settings audition sets it, synchronously, for the length of one
@@ -117,7 +135,7 @@ function getAudioContext() {
     if (typeof window === "undefined") return null;
     const Ctor = window.AudioContext || window.webkitAudioContext;
     if (!Ctor) return null;
-    if (!audioCtx) audioCtx = new Ctor();
+    if (!audioCtx) { audioCtx = new Ctor(); watchState(audioCtx); }
     return audioCtx;
   } catch {
     return null;
@@ -490,13 +508,16 @@ export function scheduleAlertSoundOn(ctx, soundType, volume, when = 0) {
 const STOP_FADE = 0.03;
 const LEAD = 0.02;
 
-/** Live alert handles that are scheduled and not yet finished. */
+/** Live alert handles that are not yet finished (pending or sounding). */
 const liveHandles = new Set();
 /** Audition handles that are sounding. */
 const auditionHandles = new Set();
 
+/* Only a live alert whose tones are actually scheduled defers an audition.
+   One still waiting for (or refused) a resume never does — so a blocked
+   live attempt can never leave Settings' Play stuck on "busy". */
 function liveAlertSounding() {
-  for (const h of liveHandles) if (h.heard) return true;
+  for (const h of liveHandles) if (h.scheduled) return true;
   return false;
 }
 
@@ -504,6 +525,7 @@ function liveAlertSounding() {
 function buildOnBus(ctx, voice, vol) {
   const nodes = [];
   let endAt = 0;
+  let last = null;
   const bus = ctx.createGain();
   try {
     bus.gain.setValueAtTime(1, ctx.currentTime);
@@ -512,7 +534,7 @@ function buildOnBus(ctx, voice, vol) {
       bus,
       track(node, stopAt) {
         nodes.push(node);
-        if (stopAt > endAt) endAt = stopAt;
+        if (stopAt >= endAt) { endAt = stopAt; last = node; }
       },
     };
     voice(ctx, ctx.currentTime + LEAD, vol);
@@ -522,7 +544,7 @@ function buildOnBus(ctx, voice, vol) {
   } finally {
     sink = null;
   }
-  return { bus, nodes, endAt };
+  return { bus, nodes, endAt, last };
 }
 
 /* Fade one bus out and stop its nodes — and nothing else. */
@@ -641,10 +663,15 @@ export function alertSoundDurationMs(soundType) {
   return ms;
 }
 
-/* How long a suspended context may take to resume before the sound is
-   dropped. A resume that lands later than this is not "now" any more, and
+/* How long a suspended context may take to resume before the attempt is
+   given up. A resume that lands later than this is not "now" any more, and
    playing then would be a stale alert. */
 const RESUME_WINDOW_MS = 300;
+/* The audible tail of a stop: the bus fade plus the node stop margin. */
+const STOP_TAIL_MS = Math.ceil((STOP_FADE + 0.01) * 1000);
+/* A started sound whose audio clock has not reached its end this long after
+   its expected length is silenced rather than waited on for ever. */
+const END_SLACK_MS = 1500;
 
 /**
  * Play one live alert and get a handle that can stop it. Used by the repeat
@@ -655,12 +682,31 @@ const RESUME_WINDOW_MS = 300;
  * resume and the sound is built only once it is running — so a context
  * that resumes much later can never release a backlog of queued tones.
  *
+ * Phase 130.3b — the handle reports what really happened, through the
+ * optional hooks and its `ended` promise:
+ *
+ *   hooks.onStarted({durationMs})  the tones are now scheduled on a RUNNING
+ *        context (may be called before this function returns).
+ *   hooks.onEnded({started, reason, tailMs})  it is over. reason:
+ *        "completed"   the last node reached its end on the audio clock
+ *        "stopped"     stop() was called; tailMs is the fade still sounding
+ *        "interrupted" the context stopped running mid-sound; its remaining
+ *                      tones were removed outright so they can never play
+ *                      late over a newer sound
+ *        "overrun"     the audio clock never reached the end; silenced
+ *        "blocked" | "timeout" | "failed"   nothing was ever scheduled
+ *
+ *   `scheduled` (formerly `heard`) is true once tones were scheduled on a
+ *   running context. It is NOT proof anyone heard them: Web Audio cannot see
+ *   the speaker, the device volume or the room.
+ *
  * @returns {{ok:false, reason:"muted"|"unavailable"}
- *         | {ok:true, durationMs:number, heard:boolean, stop:()=>void, ended:Promise<{heard:boolean}>}}
- *          `heard` becomes true only once the tones are actually scheduled
- *          on a running context; `ended` says whether they were.
+ *         | {ok:true, durationMs:number, scheduled:boolean, stop:()=>number,
+ *            ended:Promise<{scheduled:boolean, reason:string}>}}
+ *          `durationMs` is the recipe's expected length, for information
+ *          only; the real end is what onEnded reports.
  */
-export function startAlertSound(soundType, volume) {
+export function startAlertSound(soundType, volume, hooks = {}) {
   const id = VOICES[soundType] ? soundType : DEFAULT_SOUND_TYPE;
   const vol = clampVolume(volume);
   if (!(vol > 0)) return { ok: false, reason: "muted" };
@@ -670,65 +716,98 @@ export function startAlertSound(soundType, volume) {
   const durationMs = alertSoundDurationMs(id);
   let state = "pending";
   let built = null;
-  let finishTimer = 0;
+  let timerId = 0;
+  let startedWall = 0;
   let resolveEnded;
   const ended = new Promise((r) => { resolveEnded = r; });
+  const call = (fn, arg) => { try { fn?.(arg); } catch { /* a caller's hook never breaks audio */ } };
 
   const handle = {
     ok: true,
     durationMs,
-    heard: false,
+    scheduled: false,
     ended,
+    /** Silence this sound only. Returns the ms its fade still sounds. */
     stop() {
-      if (state === "done") return;
+      if (state === "done") return 0;
+      const tail = state === "playing" ? STOP_TAIL_MS : 0;
       if (built) silenceBus(ctx, built);
-      finish();
+      finish("stopped", tail);
+      return tail;
     },
   };
 
-  function finish() {
+  function finish(reason, tailMs = 0) {
     if (state === "done") return;
     state = "done";
-    clearTimeout(finishTimer);
+    clearTimeout(timerId);
     liveHandles.delete(handle);
     if (built) releaseBusLater(built);
-    resolveEnded({ heard: handle.heard });
+    resolveEnded({ scheduled: handle.scheduled, reason });
+    call(hooks.onEnded, { started: handle.scheduled, reason, tailMs });
+  }
+
+  /* The context stopped advancing mid-sound: drop this sound's tones now,
+     so a later resume cannot release them over a newer alert. */
+  function cut() {
+    try { built.bus.disconnect(); } catch { /* already gone */ }
+    for (const node of built.nodes) { try { node.stop(); } catch { /* already stopped */ } }
+  }
+
+  /* The end is read from the audio clock, not from a wall-clock guess. */
+  function checkEnd() {
+    if (state !== "playing") return;
+    const left = built.endAt - Number(ctx.currentTime || 0);
+    if (left <= 0.005) { finish("completed"); return; }
+    if (ctx.state !== "running") { cut(); finish("interrupted"); return; }
+    if (Date.now() - startedWall > durationMs + END_SLACK_MS) {
+      silenceBus(ctx, built);
+      finish("overrun", STOP_TAIL_MS);
+      return;
+    }
+    clearTimeout(timerId);
+    timerId = setTimeout(checkEnd, Math.min(250, Math.max(10, left * 1000 + 10)));
   }
 
   function begin() {
     if (state !== "pending") return;
+    if (ctx.state !== "running") { finish("blocked"); return; }
     try {
       built = buildOnBus(ctx, VOICES[id], vol);
     } catch {
-      finish();
+      finish("failed");
       return;
     }
     state = "playing";
-    handle.heard = true;
+    startedWall = Date.now();
+    handle.scheduled = true;
     for (const a of [...auditionHandles]) a.stop();
-    clearTimeout(finishTimer);
-    finishTimer = setTimeout(finish, durationMs + 40);
+    try { if (built.last) built.last.onended = () => checkEnd(); } catch { /* no end events here */ }
+    clearTimeout(timerId);
+    const leftMs = Math.max(0, (built.endAt - Number(ctx.currentTime || 0)) * 1000);
+    timerId = setTimeout(checkEnd, Math.max(10, leftMs + 10));
+    call(hooks.onStarted, { durationMs: Math.round(leftMs) });
   }
 
   liveHandles.add(handle);
   try {
     if (ctx.state === "suspended" && typeof ctx.resume === "function") {
       const asked = Date.now();
-      /* A resume that never settles must not leave this handle pending —
-         that would read as "a live alert is sounding" for ever. */
-      finishTimer = setTimeout(() => { if (state === "pending") finish(); }, RESUME_WINDOW_MS + 20);
+      /* A resume that never settles must not leave this handle pending. */
+      timerId = setTimeout(() => { if (state === "pending") finish("timeout"); }, RESUME_WINDOW_MS + 20);
       Promise.resolve(ctx.resume()).then(
         () => {
-          if (ctx.state === "running" && Date.now() - asked <= RESUME_WINDOW_MS) begin();
-          else finish();
+          if (state !== "pending") return;
+          if (Date.now() - asked > RESUME_WINDOW_MS) finish("timeout");
+          else begin();
         },
-        () => finish()
+        () => finish("blocked")
       );
     } else {
       begin();
     }
   } catch {
-    finish();
+    finish("failed");
   }
   return handle;
 }

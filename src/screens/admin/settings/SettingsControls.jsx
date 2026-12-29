@@ -41,8 +41,12 @@ export function SettingsSwitch({
 }
 
 export function SegmentedChoice({
-  id, labelledBy, describedBy, options, value, onChange, className = "",
+  id, labelledBy, describedBy, options, value, onChange, className = "", disabled = false,
 }) {
+  /* Phase 130.3b — `disabled` turns the whole group off at once (an alert
+     group whose master switch is off) while still SHOWING the stored
+     choice. Off by default: every existing caller renders exactly as
+     before. Per-option `disabled` is unchanged. */
   const groupRef = useRef(null);
   const enabled = options.filter((o) => !o.disabled);
   const current = enabled.some((o) => o.value === value) ? value : null;
@@ -50,6 +54,7 @@ export function SegmentedChoice({
   const tabValue = current ?? enabled[0]?.value;
 
   function move(e) {
+    if (disabled) return;
     const keys = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"];
     if (!keys.includes(e.key) || !enabled.length) return;
     e.preventDefault();
@@ -74,7 +79,8 @@ export function SegmentedChoice({
       role="radiogroup"
       aria-labelledby={labelledBy}
       aria-describedby={describedBy}
-      className={`st-seg ${className}`.trim()}
+      aria-disabled={disabled || undefined}
+      className={`st-seg ${disabled ? "is-disabled" : ""} ${className}`.trim().replace(/\s+/g, " ")}
       style={{ "--st-seg-n": options.length }}
       onKeyDown={move}
     >
@@ -89,9 +95,10 @@ export function SegmentedChoice({
             aria-checked={on}
             aria-disabled={o.disabled || undefined}
             aria-describedby={o.describedBy}
-            tabIndex={o.value === tabValue && !o.disabled ? 0 : -1}
+            tabIndex={o.value === tabValue && !o.disabled && !disabled ? 0 : -1}
+            disabled={disabled || undefined}
             className={`st-seg__opt ${on ? "is-on" : ""} ${o.disabled ? "is-disabled" : ""}`.trim()}
-            onClick={() => { if (!o.disabled && !on) onChange(o.value); }}
+            onClick={() => { if (!disabled && !o.disabled && !on) onChange(o.value); }}
             lang={o.lang}
           >
             {o.label}

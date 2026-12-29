@@ -18267,34 +18267,47 @@ html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !importan
 .ssf__error{margin:0}
 .ssf__note{margin:0;font-size:12px;color:var(--text-3)}
 
-/* ── RepeatSelectField ────────────────────────────────────────────────── */
-.srep__trigger{
-  display:flex;align-items:center;gap:8px;min-width:0;height:38px;
-  width:calc(100% - var(--ssf-play) - 6px);max-width:340px;padding:0 10px;
-  border:1px solid var(--border-strong);border-radius:var(--r-sm);
-  background:var(--surface-2);color:var(--text-1);cursor:pointer;
-  font:600 13.5px/1.2 var(--font-body);text-align:start;
-  transition:border-color .15s var(--ease)}
-.srep__trigger:hover:not(:disabled){border-color:var(--gold-line)}
-.srep__trigger.is-open{border-color:var(--gold-ring)}
-.srep__trigger:focus-visible{outline:2px solid var(--gold-ring);outline-offset:2px}
-.srep__trigger:disabled{cursor:not-allowed;opacity:.5}
-.srep__icon{flex:none;color:var(--gold-ink)}
-.srep__value{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.srep__caret{flex:none;color:var(--text-3)}
-.srep-pop{width:240px}
-.stp-pop--sheet.srep-pop{width:auto}
-.srep-menu{display:flex;flex-direction:column;gap:2px;padding:6px}
-.srep-opt{
-  display:flex;align-items:center;gap:8px;min-height:40px;padding:0 10px;
-  border:1px solid transparent;border-radius:8px;background:transparent;
-  color:var(--text-1);font:500 13.5px/1.2 var(--font-body);text-align:start;cursor:pointer}
-.srep-opt:hover{background:var(--surface-2)}
-.srep-opt:focus-visible{outline:2px solid var(--gold-ring);outline-offset:-2px}
-.srep-opt.is-selected{background:var(--gold-soft);border-color:var(--gold-ring);color:var(--gold-ink);font-weight:700}
-.srep-opt .srep__icon{color:inherit}
-.srep-opt__check{flex:none;width:16px;display:grid;place-items:center}
-.srep-opt__name{min-width:0}
+/* ── Repeat — Phase 130.3b ───────────────────────────────────────────────
+   The Receipt Language control itself (.st-seg / .st-seg__opt: the rounded
+   track, its padding, the pill that fills with the Primary Color, the
+   theme's text colours, the focus ring), with four local adjustments so it
+   sits under its sound like a sibling:
+     · as wide as the sound rectangle above it (its row minus Play);
+     · the rectangle's height — 38px, 44px wherever the pointer is coarse;
+     · segments sized by their words, not equal thirds, so the long third
+       choice ("Until Acknowledged", "حتى تأكيد الإلغاء") takes the room it
+       needs. "Once" and "3 Times" never break; when a column is too narrow
+       for one line, only the long third label wraps onto a second line
+       inside the same height — never cut off, never scrolled.
+   The field is its own container, so the fit follows the column's real
+   width at every card layout: below 330px the segments' side padding
+   tightens to 8px (Receipt Language does the same, to 6px, on very narrow
+   blocks), and below 290px — phone columns, where the Play circle is 44px —
+   the track takes the full row, ending at the Play circle's outer edge, so
+   all three choices keep whole words.
+     · focus and selection draw in --gold-ring, the theme's contrast-solved
+       ring colour every other Alerts control uses (the sound arrows, Play,
+       the 130.3a Repeat trigger): the pill keeps its Primary fill, and its
+       edge and the focus outline keep a 3:1 boundary against the track for
+       any Primary — a pale one on paper, a dark one on charcoal — where the
+       raw Primary alone can fall to ~1:1. Receipt Language is unchanged. */
+.sal2 .srep{container:srep/inline-size}
+.sal2 .srep-seg{
+  display:flex;width:calc(100% - var(--ssf-play) - 6px);max-width:340px;min-height:38px}
+.sal2 .srep-seg .st-seg__opt{
+  flex:1 1 auto;min-height:30px;line-height:1.1;
+  white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:normal}
+.sal2 .srep-seg .st-seg__opt:not(:last-child){white-space:nowrap}
+@container srep (max-width:329.98px){.sal2 .srep-seg .st-seg__opt{padding:0 8px}}
+@container srep (max-width:289.98px){
+  .sal2 .srep-seg{width:100%;max-width:none}
+  .sal2 .srep-seg .st-seg__opt{padding:0 6px}
+}
+.sal2 .srep-seg .st-seg__opt.is-on{border-color:var(--gold-ring)}
+.sal2 .srep-seg .st-seg__opt:focus-visible{outline-color:var(--gold-ring)}
+.sal2 .srep-seg.is-disabled{opacity:.5}
+.sal2 .srep-seg .st-seg__opt:disabled{cursor:not-allowed}
+.sal2 .srep-seg .st-seg__opt:disabled:not(.is-on){background:none;color:var(--text-2)}
 
 @media (pointer:coarse){
   .sal2{--ssf-play:44px}
@@ -18304,8 +18317,14 @@ html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !importan
   .ssf__arrow::after,.ssf__pick::after{content:"";position:absolute;inset:-1px 0}
   .ssf__pick{position:relative}
   .ssf__play::after{inset:0}
-  .srep__trigger{height:44px}
-  .srep-opt{min-height:46px}
+  /* 36px pills in a 44px track; each pill's hit area reaches over its own
+     1px border, the track's padding and border, and halfway into the gaps
+     (the outer two to the track's ends), to a full 44. */
+  .sal2 .srep-seg{min-height:44px}
+  .sal2 .srep-seg .st-seg__opt{min-height:36px;position:relative}
+  .sal2 .srep-seg .st-seg__opt::after{content:"";position:absolute;inset:-5px -2.5px}
+  .sal2 .srep-seg .st-seg__opt:first-child::after{inset-inline-start:-5px}
+  .sal2 .srep-seg .st-seg__opt:last-child::after{inset-inline-end:-5px}
 }
 
 /* ── The chooser ──────────────────────────────────────────────────────── */
