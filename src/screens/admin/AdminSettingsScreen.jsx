@@ -1639,7 +1639,14 @@ function SettingsEditor({ restaurant, session, onSignOut, onNavigate }) {
       {/* ── Alerts ───────────────────────────────────────────────────────── */}
       <section {...sectionProps("alerts")}>
         {sectionHead("alerts", "admin.groupAlertsHint", "Sounds that tell your team something needs attention.")}
-          <div className="ad-settings__row sal-wrap"><div className="sal-layout">
+        {/* Phase 130.3a — ONE Alerts card. Kitchen takes two of its three
+            columns (New Order, Canceled Order), Staff Call the third; the
+            header, sound, repeat and volume rows are shared so the groups
+            line up instead of standing as two cards of different heights.
+            The groups stack when the card is too narrow for three columns
+            (a container query on the card, not the window). */}
+        <Card className="ad-settings__section sal2">
+          <div className="sal2__grid">
         {/* ── Kitchen Alerts (Phase 27) ────────────────────────────────────
             Writes to its own storage key, but commits through THIS page's
             Save along with everything else (Phase 96.2). The comment that
@@ -1676,7 +1683,11 @@ function SettingsEditor({ restaurant, session, onSignOut, onNavigate }) {
             if (touchedPurposeId) setLastSoundPurpose(touchedPurposeId);
           }}
         />
-          </div></div>
+          </div>
+          <p className="sal2__note">
+            {t("kitchen.repeatNote", "Repeats wait 3 seconds after each sound ends, and stop once the order or call is handled.")}
+          </p>
+        </Card>
       </section>
 
       {/* Phase 107.0 / 130.0 — the compact sticky bar, shared by every

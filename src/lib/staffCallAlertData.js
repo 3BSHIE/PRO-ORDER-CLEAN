@@ -16,6 +16,8 @@
  *   soundEnabled — master on/off for new staff calls   (default true)
  *   soundType    — "bell" | "chime" | "beep"           (default "bell")
  *   volume       — 0..1                                (default 0.7)
+ *   repeatMode   — "once" | "three" | "untilHandled"   (default "once",
+ *                  Phase 130.3a; a record without it reads as "once")
  *
  * Why Bell at 0.7 by default:
  *   Bell is the phrase a dining room already understands — it is literally
@@ -32,6 +34,7 @@
 
 import { SOUND_TYPES } from "./alertSound.js";
 import { readStoredRecord, writeVerified, sameValue } from "./checkedStorage.js";
+import { DEFAULT_REPEAT_MODE, normalizeRepeatMode } from "./alertRepeat.js";
 
 /* Phase 98.0 — the Staff Call alert's own default.
 
@@ -71,6 +74,7 @@ function defaultAlertSettings(restaurantSlug) {
     soundEnabled: true,
     soundType: DEFAULT_STAFF_CALL_SOUND_TYPE,
     volume: 0.7,
+    repeatMode: DEFAULT_REPEAT_MODE,
     updatedAt: null,
   };
 }
@@ -127,6 +131,7 @@ function normalizeStaffCallAlerts(defaults, stored) {
     soundEnabled: stored.soundEnabled !== false,
     soundType: coerceSoundType(stored.soundType, defaults.soundType),
     volume: coerceVolume(stored.volume, defaults.volume),
+    repeatMode: normalizeRepeatMode(stored.repeatMode),
   };
 }
 
@@ -139,7 +144,7 @@ export function readStaffCallAlertsStored(restaurantSlug) {
   return { ...read, settings: normalizeStaffCallAlerts(defaults, read.stored) };
 }
 
-const STAFF_PATCHABLE = ["soundEnabled", "soundType", "volume"];
+const STAFF_PATCHABLE = ["soundEnabled", "soundType", "volume", "repeatMode"];
 
 /** Phase 130.0 — checked patch write; same contract as saveKitchenAlertPatch. */
 export function saveStaffCallAlertPatch(restaurantSlug, patch, { baseline } = {}) {
@@ -157,6 +162,7 @@ export function saveStaffCallAlertPatch(restaurantSlug, patch, { baseline } = {}
   for (const k of effective) {
     if (k === "soundEnabled") next.soundEnabled = !!patch.soundEnabled;
     else if (k === "volume") next.volume = coerceVolume(patch.volume, current.volume);
+    else if (k === "repeatMode") next.repeatMode = normalizeRepeatMode(patch.repeatMode);
     else next.soundType = coerceSoundType(patch.soundType, current.soundType);
   }
   next.updatedAt = new Date().toISOString();
@@ -197,6 +203,7 @@ export function updateStaffCallAlertSettings(restaurantSlug, patch) {
         : current.soundType,
     volume:
       patch.volume !== undefined ? coerceVolume(patch.volume, current.volume) : current.volume,
+    repeatMode: normalizeRepeatMode(patch.repeatMode !== undefined ? patch.repeatMode : current.repeatMode),
     updatedAt: new Date().toISOString(),
   };
 

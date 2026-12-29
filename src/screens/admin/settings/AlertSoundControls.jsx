@@ -1,19 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronLeft, ChevronRight, ChevronDown, Play, Square, Check, Search,
-  Volume1, Volume2, VolumeX,
+  Volume1, Volume2, VolumeX, Repeat, Repeat1, ArrowRight,
 } from "lucide-react";
 import { useLanguage } from "../../../i18n/useLanguage.js";
 import { SOUND_TYPES, soundLabel } from "../../../lib/alertSound.js";
 import { ALERT_PURPOSE_IDS } from "../../../lib/alertPurposes.js";
+import { REPEAT_MODES, normalizeRepeatMode, repeatModeLabel } from "../../../lib/alertRepeat.js";
 import AnchoredPopover from "./AnchoredPopover.jsx";
 
 /* ═══════════════════════════════════════════════════════════════════════════
    AlertSoundControls — Phase 130.3. The controls both alert cards share.
 
    SoundSelectField — ONE component for all three alert purposes (New Order,
-   Canceled Order, Staff Call): previous · current sound (opens the chooser)
-   · next · play. Presentation only — the card reports a deliberate choice
+   Canceled Order, Staff Call): [‹ current sound ›] · play. Phase 130.3a
+   folded previous / next into one date-stepper-style rectangle with the
+   name as its centre button (no caret); play sits beside it. Presentation only — the card reports a deliberate choice
    upward through its existing onChange(patch, purposeId) and the screen's
    one draft holds it until Save.
 
@@ -39,7 +41,7 @@ const PURPOSE_TAG = {
 
 /**
  * @param {object} p
- * @param {string} p.id          alertSoundFieldId(purposeId) — lands on the main button
+ * @param {string} p.id          alertSoundFieldId(purposeId) — lands on the name button
  * @param {string} p.group       "kitchen" | "staffCall" — audition ownership
  * @param {string} p.purposeId
  * @param {string} p.label
@@ -52,10 +54,11 @@ const PURPOSE_TAG = {
  * @param {ReturnType<import("./useSoundAudition.js").useSoundAudition>} p.audition
  * @param {() => object|null} [p.bounds]
  * @param {string} [p.fallbackFocusId] where a blocked Save lands while this field is off
+ * @param {string} [p.className]  layout placement from the card
  */
 export function SoundSelectField({
   id, group, purposeId, label, value, onSelect, disabled, error, volume,
-  assignments, audition, bounds, fallbackFocusId,
+  assignments, audition, bounds, fallbackFocusId, className = "",
 }) {
   const { t } = useLanguage();
   const triggerRef = useRef(null);
@@ -105,70 +108,83 @@ export function SoundSelectField({
   const playLabel = (playing ? t("kitchen.stopSound", "Stop {sound}") : t("kitchen.playSound", "Play {sound}"))
     .replace("{sound}", name);
 
+  /* Phase 130.3a — one rectangle in the language of the approved date
+     stepper (.ad-period): previous and next sit INSIDE it at its logical
+     edges, the current sound is the centred button that opens the chooser,
+     and there is no caret. Three real sibling buttons in one group — never
+     nested. Play / Stop is a separate, quieter button beside it and does
+     only that: it never steps and never opens anything. */
   return (
-    <div className={`field mm-field ssf ${error ? "ssf--error" : ""}`}>
+    <div className={`field mm-field ssf ${error ? "ssf--error" : ""} ${className}`.trim()}>
       <span className="field__label" id={`${id}-label`}>{label}</span>
       <div className="ssf__row">
-        <button
-          type="button"
-          className="ssf__btn ssf__step ssf__step--prev"
-          onClick={() => step(-1)}
-          disabled={disabled}
-          aria-label={prevLabel}
-          title={prevLabel}
+        <div
+          className={`ssf__box ${open ? "is-open" : ""} ${disabled ? "is-disabled" : ""}`.trim()}
+          role="group"
+          aria-labelledby={`${id}-label`}
         >
-          <ChevronLeft size={17} strokeWidth={2.2} aria-hidden="true" />
-        </button>
+          <button
+            type="button"
+            className="ssf__arrow ssf__arrow--prev"
+            onClick={() => step(-1)}
+            disabled={disabled}
+            aria-label={prevLabel}
+            title={prevLabel}
+          >
+            <ChevronLeft size={16} strokeWidth={2.4} aria-hidden="true" />
+          </button>
+          <button
+            ref={triggerRef}
+            id={id}
+            type="button"
+            className="ssf__pick"
+            aria-haspopup="dialog"
+            aria-expanded={open}
+            aria-labelledby={`${id}-label ${id}-value`}
+            aria-invalid={error ? "true" : undefined}
+            aria-describedby={error ? errorId : undefined}
+            data-focus-fallback={fallbackFocusId}
+            disabled={disabled}
+            title={name}
+            onClick={() => setOpen((o) => !o)}
+          >
+            <span id={`${id}-value`} className="ssf__name">{name}</span>
+          </button>
+          <button
+            type="button"
+            className="ssf__arrow ssf__arrow--next"
+            onClick={() => step(1)}
+            disabled={disabled}
+            aria-label={nextLabel}
+            title={nextLabel}
+          >
+            <ChevronRight size={16} strokeWidth={2.4} aria-hidden="true" />
+          </button>
+        </div>
         <button
-          ref={triggerRef}
-          id={id}
           type="button"
-          className={`ssf__trigger ${error ? "input--error" : ""}`}
-          aria-haspopup="dialog"
-          aria-expanded={open}
-          aria-labelledby={`${id}-label ${id}-value`}
-          aria-invalid={error ? "true" : undefined}
-          aria-describedby={error ? errorId : undefined}
-          data-focus-fallback={fallbackFocusId}
-          disabled={disabled}
-          title={name}
-          onClick={() => setOpen((o) => !o)}
-        >
-          <span id={`${id}-value`} className="ssf__name">{name}</span>
-          <ChevronDown size={15} strokeWidth={2.2} aria-hidden="true" />
-        </button>
-        <button
-          type="button"
-          className="ssf__btn ssf__step ssf__step--next"
-          onClick={() => step(1)}
-          disabled={disabled}
-          aria-label={nextLabel}
-          title={nextLabel}
-        >
-          <ChevronRight size={17} strokeWidth={2.2} aria-hidden="true" />
-        </button>
-        <button
-          type="button"
-          className={`ssf__btn ssf__play ${playing ? "is-playing" : ""}`}
+          className={`ssf__play ${playing ? "is-playing" : ""}`}
           onClick={() => (playing ? stop(fieldOwner) : audition.play(valueRef.current, volume, fieldOwner))}
           disabled={disabled}
           aria-label={playLabel}
           title={playLabel}
         >
           {playing
-            ? <Square size={13} strokeWidth={2.4} fill="currentColor" aria-hidden="true" />
-            : <Play size={15} strokeWidth={2.4} aria-hidden="true" />}
+            ? <Square size={11} strokeWidth={2.4} fill="currentColor" aria-hidden="true" />
+            : <Play size={14} strokeWidth={2.4} aria-hidden="true" />}
         </button>
       </div>
 
       {error && (
         <p className="th-color__error ssf__error" id={errorId} role="alert">{error}</p>
       )}
-      {(note === "muted" || note === "unavailable") && (
+      {(note === "muted" || note === "unavailable" || note === "busy") && (
         <p className="ssf__note" role="status">
           {note === "muted"
             ? t("kitchen.auditionMuted", "Volume is at 0% — nothing plays.")
-            : t("kitchen.auditionUnavailable", "This browser can't play the sound right now.")}
+            : note === "busy"
+              ? t("kitchen.auditionBusy", "A live alert is playing — try again in a moment.")
+              : t("kitchen.auditionUnavailable", "This browser can't play the sound right now.")}
         </p>
       )}
 
@@ -199,6 +215,131 @@ export function SoundSelectField({
           />
         </AnchoredPopover>
       )}
+    </div>
+  );
+}
+
+/**
+ * Phase 130.3a — the Repeat field under each sound. A compact value button
+ * in the same rectangle language, opening a themed menu of exactly three
+ * choices (menuitemradio: arrows move, Enter / Space / click choose and
+ * close, Escape closes and returns focus). Choosing changes the draft only
+ * — it plays nothing and saves nothing.
+ *
+ * @param {object} p
+ * @param {string} p.id
+ * @param {string} p.purposeId
+ * @param {string} p.purposeLabel  short purpose name for the accessible name
+ * @param {string} p.value         stored mode
+ * @param {(mode:string)=>void} p.onChange
+ * @param {boolean} p.disabled
+ * @param {() => object|null} [p.bounds]
+ * @param {string} [p.className]
+ */
+export function RepeatSelectField({ id, purposeId, purposeLabel, value, onChange, disabled, bounds, className = "" }) {
+  const { t } = useLanguage();
+  const triggerRef = useRef(null);
+  const [open, setOpen] = useState(false);
+  const current = normalizeRepeatMode(value);
+  const label = t("kitchen.repeat", "Repeat");
+
+  useEffect(() => { if (disabled && open) setOpen(false); }, [disabled, open]);
+
+  return (
+    <div className={`field mm-field srep ${className}`.trim()}>
+      <span className="field__label" id={`${id}-label`}>{label}</span>
+      <button
+        ref={triggerRef}
+        id={id}
+        type="button"
+        className={`srep__trigger ${open ? "is-open" : ""}`.trim()}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-labelledby={`${id}-label ${id}-purpose ${id}-value`}
+        disabled={disabled}
+        onClick={() => setOpen((o) => !o)}
+      >
+        <RepeatIcon mode={current} />
+        <span id={`${id}-value`} className="srep__value">{repeatModeLabel(current, purposeId, t)}</span>
+        <span id={`${id}-purpose`} className="sr-only">{purposeLabel}</span>
+        <ChevronDown className="srep__caret" size={15} strokeWidth={2.2} aria-hidden="true" />
+      </button>
+      {open && (
+        <AnchoredPopover
+          anchorRef={triggerRef}
+          bounds={bounds}
+          role="menu"
+          label={`${label}: ${purposeLabel}`}
+          className="srep-pop"
+          onClose={() => setOpen(false)}
+        >
+          <RepeatMenu
+            purposeId={purposeId}
+            value={current}
+            onChoose={(mode) => {
+              setOpen(false);
+              if (mode !== current) onChange(mode);
+              triggerRef.current?.focus({ preventScroll: true });
+            }}
+          />
+        </AnchoredPopover>
+      )}
+    </div>
+  );
+}
+
+function RepeatIcon({ mode }) {
+  const Icon = mode === "once" ? ArrowRight : mode === "three" ? Repeat1 : Repeat;
+  return <Icon className={`srep__icon srep__icon--${mode}`} size={15} strokeWidth={2.2} aria-hidden="true" />;
+}
+
+function RepeatMenu({ purposeId, value, onChoose }) {
+  const { t } = useLanguage();
+  const ref = useRef(null);
+  const focusAt = (i) => ref.current?.querySelectorAll('[role="menuitemradio"]')[i]?.focus({ preventScroll: true });
+
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => focusAt(Math.max(0, REPEAT_MODES.indexOf(value))));
+    const timer = setTimeout(() => {
+      if (!ref.current?.contains(document.activeElement)) focusAt(Math.max(0, REPEAT_MODES.indexOf(value)));
+    }, 0);
+    return () => { cancelAnimationFrame(frame); clearTimeout(timer); };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  function onKeyDown(e) {
+    const items = [...(ref.current?.querySelectorAll('[role="menuitemradio"]') || [])];
+    const at = items.indexOf(document.activeElement);
+    let next = null;
+    if (e.key === "ArrowDown") next = (at + 1) % items.length;
+    else if (e.key === "ArrowUp") next = (at - 1 + items.length) % items.length;
+    else if (e.key === "Home") next = 0;
+    else if (e.key === "End") next = items.length - 1;
+    else if (e.key === "Tab") { e.preventDefault(); return; }
+    if (next === null) return;
+    e.preventDefault();
+    focusAt(next);
+  }
+
+  return (
+    <div ref={ref} className="srep-menu" onKeyDown={onKeyDown}>
+      {REPEAT_MODES.map((mode) => {
+        const on = mode === value;
+        return (
+          <button
+            key={mode}
+            type="button"
+            role="menuitemradio"
+            aria-checked={on}
+            tabIndex={on ? 0 : -1}
+            className={`srep-opt ${on ? "is-selected" : ""}`.trim()}
+            onClick={() => onChoose(mode)}
+          >
+            <span className="srep-opt__check" aria-hidden="true">{on && <Check size={14} strokeWidth={2.6} />}</span>
+            <RepeatIcon mode={mode} />
+            <span className="srep-opt__name">{repeatModeLabel(mode, purposeId, t)}</span>
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -342,12 +483,12 @@ function SoundList({ id, purposeId, value, volume, assignments, audition, rowOwn
 /**
  * The group volume: 0–100 % over the stored 0..1, step 5, as before.
  */
-export function VolumeControl({ id, value, onChange, disabled }) {
+export function VolumeControl({ id, value, onChange, disabled, className = "" }) {
   const { t } = useLanguage();
   const pct = Math.round(value * 100);
   const Icon = pct === 0 ? VolumeX : pct < 50 ? Volume1 : Volume2;
   return (
-    <div className={`field mm-field svol ${disabled ? "is-disabled" : ""}`}>
+    <div className={`field mm-field svol ${disabled ? "is-disabled" : ""} ${className}`.trim()}>
       <div className="svol__head">
         <label className="field__label" htmlFor={id}>{t("kitchen.volume", "Volume")}</label>
         <output className="svol__value" htmlFor={id}>

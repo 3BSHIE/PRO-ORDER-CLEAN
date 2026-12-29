@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect } from "react";
 import {
   LogOut, LayoutDashboard, ClipboardList, UtensilsCrossed, Tags, QrCode, Settings, BellRing,
   MessageSquareHeart,
@@ -21,7 +21,8 @@ import { canViewPage, can, PERMISSIONS } from "../../lib/permissions.js";
 import { useSettingsData } from "../../lib/useSettingsData.js";
 import { useStaffCalls } from "../../lib/useStaffCalls.js";
 import { useStaffCallAlertSettings } from "../../lib/useStaffCallAlertSettings.js";
-import { playAlertSound } from "../../lib/alertSound.js";
+import { useAlertRuntime } from "../../lib/useAlertRepetition.js";
+import { ALERT_PURPOSE_IDS } from "../../lib/alertPurposes.js";
 import StaffCallAlert from "./StaffCallAlert.jsx";
 import StaffOrderingNav from "./StaffOrderingNav.jsx";
 import ErrorBoundary from "../../components/system/ErrorBoundary.jsx";
@@ -229,13 +230,23 @@ export default function AdminLayout({
 
      Settings are read through a ref so that changing the volume does not
      re-run detection and re-evaluate arrivals. */
-  const seenCallIdsRef = useRef(new Set());
-  const hasSeededRef = useRef(false);
-  const alertSettingsRef = useRef(staffAlertSettings);
-
+  /* Phase 130.3a — the seen set, the silent first pass and the sound itself
+     now live in this restaurant's staff-call runtime (useAlertRuntime),
+     which outlives this layout: every Admin/Cashier page mounts its own
+     AdminLayout, and a repeating call must not be forgotten or restarted
+     because someone opened another page. The runtime plays once, three
+     times or until the call is resolved, per the SAVED Staff Call setting,
+     and stops as soon as the call leaves the open list. */
+  const alertRuntime = useAlertRuntime("staff", restaurant.slug, [ALERT_PURPOSE_IDS.STAFF_CALL]);
   useEffect(() => {
-    alertSettingsRef.current = staffAlertSettings;
-  }, [staffAlertSettings]);
+    alertRuntime.current?.configure(ALERT_PURPOSE_IDS.STAFF_CALL, {
+      enabled: staffAlertSettings.soundEnabled,
+      volume: staffAlertSettings.volume,
+      soundType: staffAlertSettings.soundType,
+      mode: staffAlertSettings.repeatMode,
+    });
+  }, [alertRuntime, restaurant.slug, staffAlertSettings.soundEnabled, staffAlertSettings.volume,
+      staffAlertSettings.soundType, staffAlertSettings.repeatMode]);
 
   /* openCalls is rebuilt on every render by useStaffCalls, so depending on
      the array itself would re-run this effect constantly. The id list is the
@@ -246,17 +257,10 @@ export default function AdminLayout({
   useEffect(() => {
     const openIds = openCallIdsKey ? openCallIdsKey.split(",") : [];
 
-    if (!hasSeededRef.current) {
-      openIds.forEach((id) => seenCallIdsRef.current.add(id));
-      hasSeededRef.current = true;
-      return;
-    }
-
-    const arrivedIds = openIds.filter((id) => !seenCallIdsRef.current.has(id));
+    /* First pass silent, later passes admit ids never seen; every pass also
+       ends the repeats of any call that is no longer open (Resolve). */
+    const arrivedIds = alertRuntime.current?.observe(ALERT_PURPOSE_IDS.STAFF_CALL, openIds) || [];
     if (arrivedIds.length === 0) return;
-
-    // Mark as seen BEFORE anything else, so a throw could never cause a replay.
-    arrivedIds.forEach((id) => seenCallIdsRef.current.add(id));
 
     /* Newest first out of useStaffCalls, so the head of the list is the call
        worth naming. Storing the id (not the object) keeps the banner honest:
@@ -264,16 +268,9 @@ export default function AdminLayout({
        elsewhere updates it rather than leaving a stale table on screen. */
     setAlertCallId(arrivedIds[arrivedIds.length - 1]);
 
-    const { soundEnabled, soundType, volume } = alertSettingsRef.current;
-    if (!soundEnabled) return;
-
-    /* One sound per detection cycle rather than one per call. Two guests
-       ringing inside the same 4s poll window would otherwise produce
-       overlapping tones that just smear into noise; the banner still counts
-       both, and separate arrivals in separate cycles each get their own
-       short sound. Never loops, never repeats while a call stays open. */
-    playAlertSound(soundType, volume);
-  }, [openCallIdsKey]);
+    /* Calls arriving in one detection cycle share one sound, and the
+       runtime never overlaps two operational sounds. */
+  }, [openCallIdsKey, alertRuntime, restaurant.slug]);
 
   /* Re-resolved from live data every render, which is what synchronises the
      banner with a resolve (§13): the moment the call leaves openCalls this

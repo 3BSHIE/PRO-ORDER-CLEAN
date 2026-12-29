@@ -16,6 +16,13 @@
  *   soundType         — NEW ORDER sound                   (default "bell")
  *   canceledSoundType — CANCELED ORDER sound (Phase 96)   (default "beep")
  *   volume            — 0..1                              (default 0.8)
+ *   repeatMode        — NEW ORDER repeat (Phase 130.3a)   (default "once")
+ *   canceledRepeatMode — CANCELED ORDER repeat            (default "once")
+ *
+ * Phase 130.3a — the two repeat modes ("once" | "three" | "untilHandled",
+ * see alertRepeat.js). A record written before they existed has neither and
+ * reads as "once", so no restaurant starts repeating until its owner chooses
+ * to and presses Save.
  *
  * Two alert PURPOSES share this record, and the same sound may not serve both
  * at once: a cook must be able to tell "an order arrived" from "stop cooking
@@ -33,6 +40,7 @@
 
 import { SOUND_TYPES, DEFAULT_SOUND_TYPE } from "./alertSound.js";
 import { readStoredRecord, writeVerified, sameValue } from "./checkedStorage.js";
+import { DEFAULT_REPEAT_MODE, normalizeRepeatMode } from "./alertRepeat.js";
 
 /* The cancellation alert's default. Any value other than DEFAULT_SOUND_TYPE
    satisfies §39 out of the box; "beep" is the sharpest of the three, which
@@ -64,6 +72,8 @@ function defaultAlertSettings(restaurantSlug) {
        a conflict the Admin never created. */
     canceledSoundType: DEFAULT_CANCELED_SOUND_TYPE,
     volume: 0.8,
+    repeatMode: DEFAULT_REPEAT_MODE,
+    canceledRepeatMode: DEFAULT_REPEAT_MODE,
     updatedAt: null,
   };
 }
@@ -120,6 +130,8 @@ function normalizeKitchenAlerts(defaults, stored) {
     soundType: coerceSoundType(stored.soundType, defaults.soundType),
     canceledSoundType: coerceSoundType(stored.canceledSoundType, defaults.canceledSoundType),
     volume: coerceVolume(stored.volume, defaults.volume),
+    repeatMode: normalizeRepeatMode(stored.repeatMode),
+    canceledRepeatMode: normalizeRepeatMode(stored.canceledRepeatMode),
   };
 }
 
@@ -136,7 +148,8 @@ export function readKitchenAlertsStored(restaurantSlug) {
   return { ...read, settings: normalizeKitchenAlerts(defaults, read.stored) };
 }
 
-const KITCHEN_PATCHABLE = ["soundEnabled", "soundType", "canceledSoundType", "volume"];
+const KITCHEN_PATCHABLE = ["soundEnabled", "soundType", "canceledSoundType", "volume", "repeatMode", "canceledRepeatMode"];
+const REPEAT_FIELDS = ["repeatMode", "canceledRepeatMode"];
 
 /**
  * Phase 130.0 — write only the edited fields over the latest readable record
@@ -162,6 +175,7 @@ export function saveKitchenAlertPatch(restaurantSlug, patch, { baseline } = {}) 
   for (const k of effective) {
     if (k === "soundEnabled") next.soundEnabled = !!patch.soundEnabled;
     else if (k === "volume") next.volume = coerceVolume(patch.volume, current.volume);
+    else if (REPEAT_FIELDS.includes(k)) next[k] = normalizeRepeatMode(patch[k]);
     else next[k] = coerceSoundType(patch[k], current[k]);
   }
   next.updatedAt = new Date().toISOString();
@@ -256,6 +270,10 @@ export function updateKitchenAlertSettings(restaurantSlug, patch) {
         : current.canceledSoundType,
     volume:
       patch.volume !== undefined ? coerceVolume(patch.volume, current.volume) : current.volume,
+    repeatMode: normalizeRepeatMode(patch.repeatMode !== undefined ? patch.repeatMode : current.repeatMode),
+    canceledRepeatMode: normalizeRepeatMode(
+      patch.canceledRepeatMode !== undefined ? patch.canceledRepeatMode : current.canceledRepeatMode
+    ),
     updatedAt: new Date().toISOString(),
   };
 

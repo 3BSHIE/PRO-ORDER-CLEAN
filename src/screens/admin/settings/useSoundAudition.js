@@ -18,7 +18,7 @@ import { auditionAlertSound } from "../../../lib/alertSound.js";
  * before it makes a sound. Live Kitchen and Admin/Cashier alerts never pass
  * through here and nothing here can stop them (see alertSound.js).
  *
- * status: "idle" | "starting" | "playing" | "muted" | "unavailable"
+ * status: "idle" | "starting" | "playing" | "muted" | "unavailable" | "busy"
  */
 export function useSoundAudition() {
   const [state, setStateRaw] = useState({ owner: null, sound: null, status: "idle" });
@@ -62,7 +62,9 @@ export function useSoundAudition() {
       return;
     }
     if (!result.ok) {
-      note(result.reason === "superseded" ? "idle" : "unavailable");
+      /* Phase 130.3a — "busy": a live alert is sounding in this tab, and a
+         test never talks over a real one. */
+      note(result.reason === "superseded" ? "idle" : result.reason === "busy" ? "busy" : "unavailable");
       return;
     }
     handle.current = result;

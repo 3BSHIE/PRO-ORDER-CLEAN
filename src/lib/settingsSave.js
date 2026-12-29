@@ -87,8 +87,12 @@ export function settingsPatch(draft, baseline) {
   return patch;
 }
 
-export const KITCHEN_ALERT_FIELDS = ["soundEnabled", "soundType", "canceledSoundType", "volume"];
-export const STAFF_ALERT_FIELDS = ["soundEnabled", "soundType", "volume"];
+/* Phase 130.3a — the repeat modes travel with the rest of each alert draft:
+   dirty state, Discard, the conflict check against changes made elsewhere,
+   the checked patch write and the rollback all treat them like any other
+   alert field. They take no part in the distinct-sound rule. */
+export const KITCHEN_ALERT_FIELDS = ["soundEnabled", "soundType", "canceledSoundType", "volume", "repeatMode", "canceledRepeatMode"];
+export const STAFF_ALERT_FIELDS = ["soundEnabled", "soundType", "volume", "repeatMode"];
 
 /** The edited fields of one alert draft. */
 export function alertPatch(draft, baseline, fields) {

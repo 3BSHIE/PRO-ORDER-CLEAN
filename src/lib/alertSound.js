@@ -428,6 +428,11 @@ const VOICES = {
  */
 export function playAlertSound(soundType, volume = 0.8) {
   try {
+    /* Phase 130.3a — 0 is silence, not a whisper. The recipes floor their
+       envelopes at 0.0002 so the exponential ramps stay valid, which meant
+       volume 0 still scheduled (inaudible) oscillators. Now nothing is
+       created, resumed or scheduled at all. */
+    if (!(clampVolume(volume) > 0)) return false;
     const ctx = getAudioContext();
     if (!ctx) return false;
 
@@ -468,18 +473,76 @@ export function scheduleAlertSoundOn(ctx, soundType, volume, when = 0) {
 }
 
 /* ── Phase 130.3 — Settings auditions ─────────────────────────────────────
-   playAlertSound() above is what the Kitchen board and Admin/Cashier call
-   when something real happens, and it is not changed: fire-and-forget, on
-   the shared context, straight to the speakers.
-
    An audition is the Admin pressing Play on a sound in Settings. It needs
-   one thing a live alert must never have: a way to be stopped. So it gets
-   its OWN gain bus on the shared context — its tones connect to that bus,
-   and stopping fades only that bus out and stops only its nodes. A live
-   alert sounding at the same moment is not on the bus and is untouched;
-   the shared context is never suspended or closed to stop a preview. */
+   one thing playAlertSound() never had: a way to be stopped. So it gets its
+   OWN gain bus on the shared context — its tones connect to that bus, and
+   stopping fades only that bus out and stops only its nodes. The shared
+   context is never suspended or closed to stop a sound.
+
+   Phase 130.3a — live alerts use the same mechanism (startAlertSound
+   below), because a repeating alert must be stoppable the moment its order
+   or call is handled, or its group is muted. Each sound owns its bus, so
+   stopping one never touches another. When a live alert starts it stops a
+   Settings audition that happens to be playing in the same tab, and an
+   audition is refused ("busy") while a live alert is sounding: testing a
+   sound never suppresses a real one. */
 
 const STOP_FADE = 0.03;
+const LEAD = 0.02;
+
+/** Live alert handles that are scheduled and not yet finished. */
+const liveHandles = new Set();
+/** Audition handles that are sounding. */
+const auditionHandles = new Set();
+
+function liveAlertSounding() {
+  for (const h of liveHandles) if (h.heard) return true;
+  return false;
+}
+
+/* Build one voice on its own bus, starting LEAD seconds from now. */
+function buildOnBus(ctx, voice, vol) {
+  const nodes = [];
+  let endAt = 0;
+  const bus = ctx.createGain();
+  try {
+    bus.gain.setValueAtTime(1, ctx.currentTime);
+    bus.connect(ctx.destination);
+    sink = {
+      bus,
+      track(node, stopAt) {
+        nodes.push(node);
+        if (stopAt > endAt) endAt = stopAt;
+      },
+    };
+    voice(ctx, ctx.currentTime + LEAD, vol);
+  } catch (err) {
+    try { bus.disconnect(); } catch { /* ignore */ }
+    throw err;
+  } finally {
+    sink = null;
+  }
+  return { bus, nodes, endAt };
+}
+
+/* Fade one bus out and stop its nodes — and nothing else. */
+function silenceBus(ctx, built) {
+  try {
+    const now = ctx.currentTime;
+    built.bus.gain.cancelScheduledValues(now);
+    built.bus.gain.setValueAtTime(built.bus.gain.value, now);
+    built.bus.gain.linearRampToValueAtTime(0, now + STOP_FADE);
+    for (const node of built.nodes) {
+      try { node.stop(now + STOP_FADE + 0.01); } catch { /* already stopped */ }
+    }
+  } catch {
+    /* the context went away; nothing left to silence */
+  }
+}
+
+function releaseBusLater(built) {
+  setTimeout(() => { try { built.bus.disconnect(); } catch { /* ignore */ } }, (STOP_FADE + 0.05) * 1000);
+}
 
 /**
  * Start one audition. Must be called from a user gesture (it may create the
@@ -490,7 +553,7 @@ const STOP_FADE = 0.03;
  * @param {{isCurrent?: () => boolean}} [opts] — checked after any await, so a
  *        newer audition that started meanwhile wins and this one never sounds
  * @returns {Promise<{ok:true, durationMs:number, stop:()=>void, ended:Promise<void>}
- *                  | {ok:false, reason:"muted"|"unavailable"|"blocked"|"superseded"|"unknown"}>}
+ *                  | {ok:false, reason:"muted"|"unavailable"|"blocked"|"superseded"|"unknown"|"busy"}>}
  */
 export async function auditionAlertSound(soundType, volume, { isCurrent = () => true } = {}) {
   const voice = VOICES[soundType];
@@ -509,59 +572,165 @@ export async function auditionAlertSound(soundType, volume, { isCurrent = () => 
   }
   if (!isCurrent()) return { ok: false, reason: "superseded" };
   if (ctx.state === "suspended") return { ok: false, reason: "blocked" };
+  if (liveAlertSounding()) return { ok: false, reason: "busy" };
 
-  let bus;
-  const nodes = [];
-  let endAt = 0;
+  let built;
   try {
-    bus = ctx.createGain();
-    bus.gain.setValueAtTime(1, ctx.currentTime);
-    bus.connect(ctx.destination);
-    sink = {
-      bus,
-      track(node, stopAt) {
-        nodes.push(node);
-        if (stopAt > endAt) endAt = stopAt;
-      },
-    };
-    voice(ctx, ctx.currentTime + 0.02, vol);
+    built = buildOnBus(ctx, voice, vol);
   } catch {
-    try { bus?.disconnect(); } catch { /* ignore */ }
     return { ok: false, reason: "unavailable" };
-  } finally {
-    sink = null;
   }
 
-  const durationMs = Math.max(0, Math.round((endAt - ctx.currentTime) * 1000));
+  const durationMs = Math.max(0, Math.round((built.endAt - ctx.currentTime) * 1000));
   let finished = false;
   let resolveEnded;
   const ended = new Promise((r) => { resolveEnded = r; });
+  const handle = { stop };
   const release = () => {
     if (finished) return;
     finished = true;
     clearTimeout(timer);
-    setTimeout(() => { try { bus.disconnect(); } catch { /* ignore */ } }, (STOP_FADE + 0.05) * 1000);
+    auditionHandles.delete(handle);
+    releaseBusLater(built);
     resolveEnded();
   };
   const timer = setTimeout(release, durationMs + 40);
+  auditionHandles.add(handle);
 
   function stop() {
     if (finished) return;
-    try {
-      const now = ctx.currentTime;
-      bus.gain.cancelScheduledValues(now);
-      bus.gain.setValueAtTime(bus.gain.value, now);
-      bus.gain.linearRampToValueAtTime(0, now + STOP_FADE);
-      for (const node of nodes) {
-        try { node.stop(now + STOP_FADE + 0.01); } catch { /* already stopped */ }
-      }
-    } catch {
-      /* the context went away; nothing left to silence */
-    }
+    silenceBus(ctx, built);
     release();
   }
 
   return { ok: true, durationMs, stop, ended };
+}
+
+/* ── Phase 130.3a — live alerts that can be stopped ───────────────────── */
+
+const durations = new Map();
+
+/**
+ * The real length of a voice, in ms from the moment it is scheduled to the
+ * moment its last node stops — read from the recipe itself by building it
+ * once on a silent recording context, never guessed. Cached per voice.
+ */
+export function alertSoundDurationMs(soundType) {
+  const id = VOICES[soundType] ? soundType : DEFAULT_SOUND_TYPE;
+  if (durations.has(id)) return durations.get(id);
+  let end = 0;
+  const param = () => ({
+    value: 0,
+    setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {},
+    setTargetAtTime() {}, cancelScheduledValues() {},
+  });
+  const node = () => ({
+    connect() {}, disconnect() {}, frequency: param(), Q: param(), gain: param(),
+    start() {}, stop(t) { if (t > end) end = t; },
+  });
+  const recorder = {
+    currentTime: 0, sampleRate: 8000, destination: {},
+    createOscillator: node, createBufferSource: node, createBiquadFilter: node, createGain: node,
+    createBuffer: (c, l) => { const d = new Float32Array(l); return { getChannelData: () => d }; },
+  };
+  const saved = sink;
+  sink = null;
+  try { VOICES[id](recorder, 0, 1); } catch { end = 2; } finally { sink = saved; }
+  const ms = Math.ceil((LEAD + end) * 1000);
+  durations.set(id, ms);
+  return ms;
+}
+
+/* How long a suspended context may take to resume before the sound is
+   dropped. A resume that lands later than this is not "now" any more, and
+   playing then would be a stale alert. */
+const RESUME_WINDOW_MS = 300;
+
+/**
+ * Play one live alert and get a handle that can stop it. Used by the repeat
+ * scheduler (alertRepeat.js) for the Kitchen board and Admin/Cashier.
+ *
+ * Unknown ids fall back to the default voice, exactly like playAlertSound.
+ * Volume 0 creates and schedules nothing. A suspended context is asked to
+ * resume and the sound is built only once it is running — so a context
+ * that resumes much later can never release a backlog of queued tones.
+ *
+ * @returns {{ok:false, reason:"muted"|"unavailable"}
+ *         | {ok:true, durationMs:number, heard:boolean, stop:()=>void, ended:Promise<{heard:boolean}>}}
+ *          `heard` becomes true only once the tones are actually scheduled
+ *          on a running context; `ended` says whether they were.
+ */
+export function startAlertSound(soundType, volume) {
+  const id = VOICES[soundType] ? soundType : DEFAULT_SOUND_TYPE;
+  const vol = clampVolume(volume);
+  if (!(vol > 0)) return { ok: false, reason: "muted" };
+  const ctx = getAudioContext();
+  if (!ctx || ctx.state === "closed") return { ok: false, reason: "unavailable" };
+
+  const durationMs = alertSoundDurationMs(id);
+  let state = "pending";
+  let built = null;
+  let finishTimer = 0;
+  let resolveEnded;
+  const ended = new Promise((r) => { resolveEnded = r; });
+
+  const handle = {
+    ok: true,
+    durationMs,
+    heard: false,
+    ended,
+    stop() {
+      if (state === "done") return;
+      if (built) silenceBus(ctx, built);
+      finish();
+    },
+  };
+
+  function finish() {
+    if (state === "done") return;
+    state = "done";
+    clearTimeout(finishTimer);
+    liveHandles.delete(handle);
+    if (built) releaseBusLater(built);
+    resolveEnded({ heard: handle.heard });
+  }
+
+  function begin() {
+    if (state !== "pending") return;
+    try {
+      built = buildOnBus(ctx, VOICES[id], vol);
+    } catch {
+      finish();
+      return;
+    }
+    state = "playing";
+    handle.heard = true;
+    for (const a of [...auditionHandles]) a.stop();
+    clearTimeout(finishTimer);
+    finishTimer = setTimeout(finish, durationMs + 40);
+  }
+
+  liveHandles.add(handle);
+  try {
+    if (ctx.state === "suspended" && typeof ctx.resume === "function") {
+      const asked = Date.now();
+      /* A resume that never settles must not leave this handle pending —
+         that would read as "a live alert is sounding" for ever. */
+      finishTimer = setTimeout(() => { if (state === "pending") finish(); }, RESUME_WINDOW_MS + 20);
+      Promise.resolve(ctx.resume()).then(
+        () => {
+          if (ctx.state === "running" && Date.now() - asked <= RESUME_WINDOW_MS) begin();
+          else finish();
+        },
+        () => finish()
+      );
+    } else {
+      begin();
+    }
+  } catch {
+    finish();
+  }
+  return handle;
 }
 
 /**

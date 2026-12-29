@@ -12,7 +12,8 @@ import { getCustomerOrders, updateCustomerOrderStatus } from "../../lib/customer
 import { useLanguage } from "../../i18n/useLanguage.js";
 import { useKitchenAlertSettings } from "../../lib/useKitchenAlertSettings.js";
 import { useSettingsData } from "../../lib/useSettingsData.js";
-import { playAlertSound } from "../../lib/alertSound.js";
+import { useAlertRuntime } from "../../lib/useAlertRepetition.js";
+import { ALERT_PURPOSE_IDS } from "../../lib/alertPurposes.js";
 import { getRestaurantClockParts } from "../../lib/categoryVisibility.js";
 import {
   getKitchenCancellations,
@@ -246,18 +247,32 @@ export default function KitchenBoardScreen({ restaurant, session, onSignOut }) {
   );
 
   /* ── Audio ─────────────────────────────────────────────────────────────
-     Settings are read through a ref so changing the volume cannot re-run
-     detection and re-evaluate arrivals. */
-  const alertSettingsRef = useRef(alertSettings);
-  useEffect(() => {
-    alertSettingsRef.current = alertSettings;
-  }, [alertSettings]);
+     Phase 130.3a — the board no longer plays sounds itself. It keeps
+     deciding WHICH events are new and which still need attention, exactly
+     as before, and hands that to the one repeat scheduler for this
+     restaurant's kitchen (src/lib/alertRepeat.js), which decides WHEN to
+     play: once, three times, or until handled, one sound at a time, with a
+     3-second gap after each, cancellations first when both are new.
 
-  function playPurpose(soundKey) {
-    const s = alertSettingsRef.current;
-    if (!s.soundEnabled) return;
-    playAlertSound(s[soundKey], s.volume);
-  }
+     It receives the SAVED settings only (useKitchenAlertSettings reads
+     storage, never the Settings draft). A change of setting never plays a
+     sound by itself; master off or volume 0 stops any repeat at once. */
+  const alertRuntime = useAlertRuntime("kitchen", restaurant.slug, [
+    ALERT_PURPOSE_IDS.CANCELED_ORDER,
+    ALERT_PURPOSE_IDS.NEW_ORDER,
+  ]);
+  useEffect(() => {
+    const rt = alertRuntime.current;
+    if (!rt) return;
+    const s = alertSettings;
+    rt.configure(ALERT_PURPOSE_IDS.NEW_ORDER, {
+      enabled: s.soundEnabled, volume: s.volume, soundType: s.soundType, mode: s.repeatMode,
+    });
+    rt.configure(ALERT_PURPOSE_IDS.CANCELED_ORDER, {
+      enabled: s.soundEnabled, volume: s.volume, soundType: s.canceledSoundType, mode: s.canceledRepeatMode,
+    });
+  }, [alertRuntime, restaurant.slug, alertSettings.soundEnabled, alertSettings.volume, alertSettings.soundType,
+      alertSettings.canceledSoundType, alertSettings.repeatMode, alertSettings.canceledRepeatMode]);
 
   /* ── New-order alert (§13) ─────────────────────────────────────────────
      "Alert once, only for an order that genuinely arrived while this board
@@ -273,31 +288,19 @@ export default function KitchenBoardScreen({ restaurant, session, onSignOut }) {
        status filter    only "received" is considered, so preparing→ready and
                         any admin-side transition is structurally incapable
                         of making a sound. */
-  const seenReceivedRef = useRef(new Set());
-  const hasSeededRef = useRef(false);
-
+  /* Phase 130.3a — the same rule, now kept by the runtime so it survives a
+     remount: the first pass seeds what is already waiting silently (only a
+     cycle this tab already admitted, and that is still Received, resumes);
+     later passes admit ids never seen before. Every pass also tells the
+     scheduler which orders are still Received — Start Preparing, a cancel
+     or any other exit ends that order's repeats immediately. Arrivals in
+     one detection cycle share one sound. */
   useEffect(() => {
     const receivedIds = restaurantOrders
       .filter((o) => o.status === "received")
       .map((o) => o.orderId);
-
-    if (!hasSeededRef.current) {
-      receivedIds.forEach((id) => seenReceivedRef.current.add(id));
-      hasSeededRef.current = true;
-      return;
-    }
-
-    const arrived = receivedIds.filter((id) => !seenReceivedRef.current.has(id));
-    if (arrived.length === 0) return;
-
-    // Mark as seen BEFORE playing, so a throw could never cause a replay.
-    arrived.forEach((id) => seenReceivedRef.current.add(id));
-
-    /* One alert per detection cycle, not one per order: two tickets landing
-       in the same 4s window would smear into noise. The board still shows
-       both immediately. */
-    playPurpose("soundType");
-  }, [restaurantOrders]);
+    alertRuntime.current?.observe(ALERT_PURPOSE_IDS.NEW_ORDER, receivedIds);
+  }, [restaurantOrders, alertRuntime, restaurant.slug]);
 
   /* ── External cancellation detection (§15/§16/§44) ─────────────────────
      Derived from each order's OWN history rather than from transitions this
@@ -346,7 +349,18 @@ export default function KitchenBoardScreen({ restaurant, session, onSignOut }) {
      Several unheard cancellations produce ONE notification, not a queue of
      chimes — the panel above already carries the count, and an alarm that
      fires five times is an alarm people learn to ignore. */
+  /* Phase 130.3a — the scheduler is told which cancellations are still
+     unacknowledged on every change, so Acknowledge ends that one's repeats
+     at once and never anyone else's. A cancellation is ADMITTED only at its
+     first notification (soundNotifiedAt still empty) — an already-notified
+     record is never re-admitted because a setting changed; it continues
+     only if this tab's ledger says its cycle was still running. */
   useEffect(() => {
+    const rt = alertRuntime.current;
+    rt?.sync(
+      ALERT_PURPOSE_IDS.CANCELED_ORDER,
+      cancellations.filter((c) => !c.acknowledgedAt).map((c) => c.orderId)
+    );
     const unheard = cancellations.filter((c) => !c.acknowledgedAt && !c.soundNotifiedAt);
     if (unheard.length === 0) return;
 
@@ -357,8 +371,8 @@ export default function KitchenBoardScreen({ restaurant, session, onSignOut }) {
       unheard.map((c) => c.orderId)
     );
     reloadCancellations();
-    playPurpose("canceledSoundType");
-  }, [cancellations, restaurant.slug, reloadCancellations]);
+    rt?.admit(ALERT_PURPOSE_IDS.CANCELED_ORDER, unheard.map((c) => c.orderId));
+  }, [cancellations, restaurant.slug, reloadCancellations, alertRuntime]);
 
   /* ── One-shot entrance bookkeeping (§13/§43) ───────────────────────────
      Mirrors the audio seeding rule and for the same reason: a board that

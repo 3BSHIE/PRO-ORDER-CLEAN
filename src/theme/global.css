@@ -18147,67 +18147,166 @@ html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !importan
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   PHASE 130.3 — ALERTS: two compact cards, one sound control
+   PHASE 130.3 / 130.3a — ALERTS: one card, three purpose columns
    ═══════════════════════════════════════════════════════════════════════════
-   The two cards sit side by side once the SECTION is wide enough (a
-   container query, so the sidebar and padding are already accounted for)
-   and keep their natural heights — the shorter card does not stretch to
-   match. Every colour is a restaurant theme token: primary fill with its
-   solved foreground, --gold-ring for focus, --gold-ink for themed text.
+   Phase 130.3a replaced the two side-by-side cards (Kitchen 324px tall,
+   Staff Call 245px — the shorter one ended early) with ONE card whose
+   layout follows its content: Kitchen takes two of three columns (New
+   Order, Canceled Order), Staff Call the third. On wide cards the two
+   groups are subgrids of one 4-row grid — header, sound, repeat, volume —
+   so the same rows line up across groups by construction, never by a fixed
+   height. A conflict message or the off note grows its row for both.
+
+   Container queries on the CARD (the sidebar and padding are already
+   accounted for):
+     ≥ 860px  three columns, groups side by side, a thin divider between
+     ≥ 500px  groups stacked; Kitchen's two purposes side by side, Staff
+              Call's sound and repeat side by side
+     < 500px  one column in reading order
+   Every colour is a restaurant theme token.
    ------------------------------------------------------------------------- */
-.sal-wrap{container:salw/inline-size}
-.sal-layout{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start}
-@container salw (min-width:700px){
-  .sal-layout{grid-template-columns:repeat(2,minmax(0,1fr))}
-}
-.sal{gap:12px}
-.sal__head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px 14px;flex-wrap:wrap}
-.sal__titles{min-width:0;display:flex;flex-direction:column;gap:2px}
-.ad-settings__section .sal__title{margin:0}
-.sal__dest{margin:0;font-size:12.5px;color:var(--text-3)}
-.sal__off{
+.sal2{container:sal2/inline-size;gap:0;--ssf-play:34px}
+.sal2__grid{
+  display:grid;grid-template-columns:minmax(0,1fr);
+  row-gap:20px;column-gap:28px;align-items:start}
+.sal2__group{
+  display:grid;grid-template-columns:minmax(0,1fr);
+  row-gap:14px;column-gap:20px;align-content:start;min-width:0}
+.sal2__purpose{display:contents}
+/* The settings-wide heading rule runs under the title AND its switch, so
+   the switch never cuts it short. */
+.sal2__head{display:flex;flex-direction:column;gap:10px;min-width:0}
+.sal2__headrow{
+  display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;
+  gap:8px 14px;min-width:0;padding-bottom:10px;border-bottom:1px solid var(--border)}
+.sal2__titles{min-width:0;flex:1 1 auto;display:flex;flex-direction:column;gap:2px}
+.ad-settings__section .sal2__title{margin:0;padding:0;border:0}
+.sal2__dest{margin:0;font-size:12.5px;color:var(--text-3)}
+.sal2__off{
   margin:0;padding:8px 10px;border-radius:var(--r-sm);
   background:var(--surface-2);border:1px solid var(--border);
   font-size:12.5px;line-height:1.45;color:var(--text-2)}
+.sal2__group--staff{position:relative;padding-top:20px;border-top:1px solid var(--border)}
+.sal2__note{
+  margin:18px 0 0;padding-top:12px;border-top:1px solid var(--border);
+  font-size:12.5px;line-height:1.45;color:var(--text-3)}
 
-/* ── SoundSelectField ─────────────────────────────────────────────────── */
-.ssf{container:ssf/inline-size;gap:6px;margin:0}
-.ssf__row{
-  display:grid;grid-template-columns:44px minmax(0,1fr) 44px 44px;
-  grid-template-areas:"prev trig next play";gap:6px;align-items:stretch}
-.ssf__step--prev{grid-area:prev}
-.ssf__trigger{grid-area:trig}
-.ssf__step--next{grid-area:next}
-.ssf__play{grid-area:play}
-/* Narrow cards: the name gets the whole first line, the three buttons the
-   second — deterministic, never a clipped name squeezed between arrows. */
-@container ssf (max-width:300px){
-  .ssf__row{grid-template-columns:repeat(3,minmax(44px,1fr));grid-template-areas:"trig trig trig" "prev next play"}
+@container sal2 (min-width:500px){
+  .sal2__group{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .sal2__head{grid-row:1;grid-column:1 / -1}
+  .sal2__volume{grid-column:1 / -1}
+  .sal2__c1{grid-column:1}
+  .sal2__c2{grid-column:2}
+  .sal2__group--kitchen .sal2__sound{grid-row:2}
+  .sal2__group--kitchen .sal2__repeat{grid-row:3}
+  .sal2__group--kitchen .sal2__volume{grid-row:4}
+  .sal2__group--staff .sal2__sound{grid-row:2;grid-column:1}
+  .sal2__group--staff .sal2__repeat{grid-row:2;grid-column:2}
+  .sal2__group--staff .sal2__volume{grid-row:3}
 }
-.ssf__btn,.ssf__trigger{
-  min-height:44px;border-radius:10px;border:1px solid var(--border);
-  background:var(--surface-2);color:var(--text-1);cursor:pointer;
-  transition:border-color .15s var(--ease),background .15s var(--ease),color .15s var(--ease)}
-.ssf__btn{display:grid;place-items:center;padding:0;color:var(--text-2)}
-.ssf__btn:hover:not(:disabled),.ssf__trigger:hover:not(:disabled){border-color:var(--gold-line);color:var(--text-1)}
-.ssf__btn:focus-visible,.ssf__trigger:focus-visible{outline:2px solid var(--gold-ring);outline-offset:2px}
-.ssf__btn:disabled,.ssf__trigger:disabled{cursor:not-allowed;opacity:.5}
-/* Previous / next mean catalogue order, so in right-to-left layouts the
-   arrows point the way that order reads. */
-[dir="rtl"] .ssf__step svg{transform:scaleX(-1)}
-.ssf__trigger{
-  display:flex;align-items:center;justify-content:space-between;gap:8px;
-  min-width:0;padding:0 12px;font:600 14px/1.2 var(--font-body);text-align:start}
-.ssf__trigger[aria-expanded="true"]{border-color:var(--gold)}
-.ssf__trigger svg{flex:none;color:var(--text-3)}
+@container sal2 (min-width:860px){
+  .sal2__grid{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(4,auto);row-gap:14px}
+  /* normal = the parent's gap, so all three columns stay the same width */
+  .sal2__group{grid-row:1 / span 4;grid-template-rows:subgrid;column-gap:normal;row-gap:normal}
+  .sal2__group--kitchen{grid-column:1 / span 2;grid-template-columns:subgrid}
+  .sal2__group--staff{grid-column:3;grid-template-columns:subgrid;padding-top:0;border-top:0}
+  .sal2__group--staff::before{
+    content:"";position:absolute;inset-block:0;inset-inline-start:-14px;
+    border-inline-start:1px solid var(--border)}
+  .sal2__group--staff .sal2__sound{grid-row:2;grid-column:1}
+  .sal2__group--staff .sal2__repeat{grid-row:3;grid-column:1}
+  .sal2__group--staff .sal2__volume{grid-row:4}
+}
+
+/* ── SoundSelectField — the date-stepper rectangle ───────────────────────
+   Same family as .ad-period (the approved date / period stepper): one
+   softly rounded surface, borderless arrows inside it, a centred semibold
+   value. Shorter than the 130.3 control on desktop (38px vs 44px) and back
+   to 44px wherever the pointer is coarse. The arrows have no box of their
+   own; hover and focus draw inside the rectangle. */
+.ssf,.srep{gap:6px;margin:0;min-width:0}
+.ssf__row{display:flex;align-items:center;gap:6px;min-width:0}
+.ssf__box{
+  flex:1 1 auto;min-width:0;max-width:340px;height:38px;
+  display:flex;align-items:stretch;padding:2px;
+  border:1px solid var(--border-strong);border-radius:var(--r-sm);
+  background:var(--surface-2);unicode-bidi:isolate;
+  transition:border-color .15s var(--ease)}
+.ssf__box:hover:not(.is-disabled){border-color:var(--gold-line)}
+.ssf__box.is-open{border-color:var(--gold-ring)}
+.ssf--error .ssf__box{border-color:var(--canceled)}
+.ssf__box.is-disabled{opacity:.5}
+.ssf__arrow,.ssf__pick{
+  border:0;background:none;padding:0;cursor:pointer;
+  border-radius:calc(var(--r-sm) - 3px);
+  transition:color .15s var(--ease),background .15s var(--ease)}
+.ssf__arrow{flex:none;width:32px;display:grid;place-items:center;color:var(--text-2)}
+.ssf__pick{
+  flex:1 1 auto;min-width:0;display:flex;align-items:center;justify-content:center;
+  padding:0 6px;color:var(--text-1);font:600 13.5px/1.2 var(--font-body)}
+.ssf__arrow:hover:not(:disabled),.ssf__pick:hover:not(:disabled){color:var(--gold-ink);background:var(--surface-3)}
+.ssf__arrow:focus-visible,.ssf__pick:focus-visible{outline:2px solid var(--gold-ring);outline-offset:-1px}
+.ssf__arrow:disabled,.ssf__pick:disabled{cursor:not-allowed}
+/* In right-to-left layouts previous sits on the right and both chevrons
+   mirror through the global [dir="rtl"] .lucide-chevron-* rule. */
 .ssf__name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ssf__trigger.input--error{border-color:var(--canceled)}
-.ssf__play{color:var(--gold-ink);border-color:var(--gold-line)}
+.ssf__play{
+  position:relative;flex:none;width:var(--ssf-play);height:var(--ssf-play);
+  display:grid;place-items:center;padding:0;border-radius:50%;
+  border:1px solid var(--gold-ring);background:transparent;color:var(--gold-ink);cursor:pointer;
+  transition:background .15s var(--ease),border-color .15s var(--ease)}
+/* 44px of touch around a 34px circle. Its ring is --gold-ring, the theme's
+   3:1 boundary token, so the button stays findable on light themes too. */
+.ssf__play::after{content:"";position:absolute;inset:-5px;border-radius:50%}
+.ssf__play:hover:not(:disabled){background:var(--gold-soft)}
+.ssf__play:focus-visible{outline:2px solid var(--gold-ring);outline-offset:2px}
+.ssf__play:disabled{cursor:not-allowed;opacity:.5}
 .ssf__play.is-playing,.ssf-opt__play.is-playing{
   background:linear-gradient(180deg,var(--btn-primary-from),var(--btn-primary-to));
   color:var(--on-primary);border-color:transparent}
 .ssf__error{margin:0}
 .ssf__note{margin:0;font-size:12px;color:var(--text-3)}
+
+/* ── RepeatSelectField ────────────────────────────────────────────────── */
+.srep__trigger{
+  display:flex;align-items:center;gap:8px;min-width:0;height:38px;
+  width:calc(100% - var(--ssf-play) - 6px);max-width:340px;padding:0 10px;
+  border:1px solid var(--border-strong);border-radius:var(--r-sm);
+  background:var(--surface-2);color:var(--text-1);cursor:pointer;
+  font:600 13.5px/1.2 var(--font-body);text-align:start;
+  transition:border-color .15s var(--ease)}
+.srep__trigger:hover:not(:disabled){border-color:var(--gold-line)}
+.srep__trigger.is-open{border-color:var(--gold-ring)}
+.srep__trigger:focus-visible{outline:2px solid var(--gold-ring);outline-offset:2px}
+.srep__trigger:disabled{cursor:not-allowed;opacity:.5}
+.srep__icon{flex:none;color:var(--gold-ink)}
+.srep__value{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.srep__caret{flex:none;color:var(--text-3)}
+.srep-pop{width:240px}
+.stp-pop--sheet.srep-pop{width:auto}
+.srep-menu{display:flex;flex-direction:column;gap:2px;padding:6px}
+.srep-opt{
+  display:flex;align-items:center;gap:8px;min-height:40px;padding:0 10px;
+  border:1px solid transparent;border-radius:8px;background:transparent;
+  color:var(--text-1);font:500 13.5px/1.2 var(--font-body);text-align:start;cursor:pointer}
+.srep-opt:hover{background:var(--surface-2)}
+.srep-opt:focus-visible{outline:2px solid var(--gold-ring);outline-offset:-2px}
+.srep-opt.is-selected{background:var(--gold-soft);border-color:var(--gold-ring);color:var(--gold-ink);font-weight:700}
+.srep-opt .srep__icon{color:inherit}
+.srep-opt__check{flex:none;width:16px;display:grid;place-items:center}
+.srep-opt__name{min-width:0}
+
+@media (pointer:coarse){
+  .sal2{--ssf-play:44px}
+  .ssf__box{height:44px;padding:0}
+  .ssf__arrow{width:44px;position:relative}
+  /* the 1px border would leave 42px; reach over it to a full 44 */
+  .ssf__arrow::after,.ssf__pick::after{content:"";position:absolute;inset:-1px 0}
+  .ssf__pick{position:relative}
+  .ssf__play::after{inset:0}
+  .srep__trigger{height:44px}
+  .srep-opt{min-height:46px}
+}
 
 /* ── The chooser ──────────────────────────────────────────────────────── */
 .ssf-pop{width:300px}
