@@ -205,6 +205,34 @@ const TODAY_STATUSES = [
  * @param {Date}   [options.now]
  * @returns {{orders:Array<object>, meta:object}}
  */
+/* Phase 131 — a kitchen timeline, so Service Performance has real shape
+   under the fixture. It draws from its OWN stream, seeded per order, so the
+   revenue stream above — and with it every figure the earlier phases were
+   reviewed against — is unchanged.
+
+   Preparing follows placement by 2–6 minutes; Ready follows placement by
+   8–34 minutes, so against the fixed 20-minute estimate some orders are on
+   time and some are late. Roughly one finished order in nine carries no
+   Ready entry, the shape of a legacy record, which Service Performance must
+   report as outside its sample rather than guess. */
+const QA_TIMELINE_SEED = 0x51ed2700;
+function qaTimeline(seq, status, createdAt) {
+  const history = [{ status: "received", at: createdAt, label: "Order received" }];
+  if (status === "received" || status === "canceled") return history;
+  const r = mulberry32(QA_TIMELINE_SEED + seq);
+  const start = Date.parse(createdAt);
+  const prepAt = start + (2 + Math.floor(r() * 5)) * 60000;
+  history.push({ status: "preparing", at: new Date(prepAt).toISOString(), label: "Kitchen started preparing" });
+  if (status === "preparing") return history;
+  const legacy = status === "delivered" && r() < 0.11;
+  const readyMs = (8 + Math.floor(r() * 27)) * 60000 + Math.floor(r() * 60) * 1000;
+  if (!legacy) history.push({ status: "ready", at: new Date(start + readyMs).toISOString(), label: "Order marked ready" });
+  if (status === "delivered") {
+    history.push({ status: "delivered", at: new Date(start + readyMs + 4 * 60000).toISOString(), label: "Delivered" });
+  }
+  return history;
+}
+
 export function buildQaRevenueOrders({
   restaurantSlug,
   restaurantName,
@@ -295,7 +323,7 @@ export function buildQaRevenueOrders({
         customerName: `QA Guest ${seq}`,
         customerIdentityKey: `qaguest${seq}`,
         status,
-        statusHistory: [{ status: "received", at: createdAt, label: "Order received" }],
+        statusHistory: qaTimeline(seq, status, createdAt),
         items,
         subtotal,
         serviceChargePercent,

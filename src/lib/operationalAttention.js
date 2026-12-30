@@ -98,6 +98,19 @@ export function isOrderDelayed(order, mins) {
 }
 
 /**
+ * Money still owed on an order — Phase 131.
+ *
+ * Moved here verbatim from Live Orders' Unpaid filter so the Overview's live
+ * Pending Payments count and the list it opens are one rule: every order not
+ * yet paid and not canceled, whatever its age or status. Canceled orders are
+ * excluded because nobody will collect on them. (Needs Attention's narrower
+ * "delivered and unpaid" condition is a different question and stays below.)
+ */
+export function isOutstandingUnpaid(order) {
+  return order?.paymentStatus !== "paid" && order?.status !== "canceled";
+}
+
+/**
  * When an order first reached a status, from its own history.
  *
  * §12 asks for the Ready timestamp rather than a guess, and statusHistory

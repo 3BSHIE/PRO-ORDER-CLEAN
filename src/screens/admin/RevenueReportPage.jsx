@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ArrowUp, ArrowDown, Minus } from "lucide-react";
 import { translate } from "../../i18n/translate.js";
 import { fmtPrice } from "../../lib/format.js";
+import { formatShare, formatMinutes, formatRate } from "../../lib/overviewMetrics.js";
 import { formatPeriodLabel, formatDayKeyLabel, keyParts } from "../../lib/revenuePeriods.js";
 import { formatHourRange } from "../../i18n/dateFormat.js";
 import { isSafeImageSrc } from "../../lib/safeImage.js";
@@ -362,6 +363,12 @@ export default function RevenueReportPage({
           <span className="rep-figure__value">{model.countedOrders}</span>
           {delta("countedOrders", "count")}
         </div>
+        {/* Phase 131 — the settled subset, beside the cohort it belongs to. */}
+        <div className="rep-figure">
+          <span className="rep-figure__label">{T("admin.paidOrdersCount", "Paid orders")}</span>
+          <span className="rep-figure__value">{model.revenue.paidCount}</span>
+          {delta("paidCount", "count")}
+        </div>
       </div>
 
       {/* What every delta above is measured against, said once. The period
@@ -380,6 +387,13 @@ export default function RevenueReportPage({
         {comparison?.coverage === "partial" && (
           <span className="rep-vs__note">
             {T("admin.comparisonPartial", "Records begin inside the previous period, so that comparison is based on partial history.")}
+          </span>
+        )}
+        {/* Phase 131 — an open period is compared so far against a whole
+            one; the figures stand, the reader is told. */}
+        {model.inProgress && comparison?.coverage !== "none" && (
+          <span className="rep-vs__note">
+            {T("overview.openPeriodCaveat", "This period is still in progress, so changes compare it so far with the previous period in full.")}
           </span>
         )}
       </p>
@@ -449,33 +463,86 @@ export default function RevenueReportPage({
         </section>
       </div>
 
-      {/* ── E. Sales performance ─────────────────────────────────────── */}
-      <h2 className="rep-h2">
-        {model.chartKind === "hour"
-          ? T("admin.revenueByHour", "Revenue by hour")
-          : T("admin.revenueByDay", "Revenue by day")}
-      </h2>
-      {model.revenue.total > 0 ? (
-        <>
-          <ReportChart model={model} currency={currency} language={language} />
-          <p className="rep-chart__caption">
-            {T("admin.peakHour", "Peak")}
-            {": "}
+      {/* ── E. Sales performance, G. Service performance ─────────────
+          Phase 131 — service sits beside the chart rather than in a band of
+          its own: as a full-width row each sheet ran 1096 px against the
+          1032 px an A4 page prints, and spilled onto a second sheet. */}
+      <div className="rep-cols rep-cols--chart">
+        <section className="rep-block">
+          <h2 className="rep-h2">
             {model.chartKind === "hour"
-              ? (model.chart.peakHour === null ? "—" : formatHourRange(model.chart.peakHour, language))
-              : (model.chart.peakKey ? formatDayKeyLabel(model.chart.peakKey, model.range.type, language) : "—")}
-            {" · "}
-            {money(model.chart.peak)}
-          </p>
-        </>
-      ) : (
-        <p className="rep-empty">{T("admin.noRevenueInPeriod", "No revenue recorded in this period yet.")}</p>
-      )}
+              ? T("admin.revenueByHour", "Revenue by hour")
+              : T("admin.revenueByDay", "Revenue by day")}
+          </h2>
+          {model.revenue.total > 0 ? (
+            <>
+              <ReportChart model={model} currency={currency} language={language} />
+              <p className="rep-chart__caption">
+                {T("admin.peakHour", "Peak")}
+                {": "}
+                {model.chartKind === "hour"
+                  ? (model.chart.peakHour === null ? "—" : formatHourRange(model.chart.peakHour, language))
+                  : (model.chart.peakKey ? formatDayKeyLabel(model.chart.peakKey, model.range.type, language) : "—")}
+                {" · "}
+                {money(model.chart.peak)}
+                {/* Phase 131 — the busiest hour or day by ORDERS, which can
+                    differ from the peak by revenue. */}
+                {model.ordersPeak?.peakId !== null && model.ordersPeak?.peakId !== undefined && (
+                  <>
+                    {"  ·  "}
+                    {model.chartKind === "hour"
+                      ? T("overview.busiestHour", "Busiest hour")
+                      : T("overview.busiestDay", "Busiest day")}
+                    {": "}
+                    {model.chartKind === "hour"
+                      ? formatHourRange(model.ordersPeak.peakId, language)
+                      : formatDayKeyLabel(model.ordersPeak.peakId, model.range.type, language)}
+                    {" · "}
+                    {T("overview.ordersN", "{n} orders").replace("{n}", model.ordersPeak.peak)}
+                  </>
+                )}
+              </p>
+            </>
+          ) : (
+            <p className="rep-empty">{T("admin.noRevenueInPeriod", "No revenue recorded in this period yet.")}</p>
+          )}
+        </section>
+
+        <section className="rep-block">
+          <h2 className="rep-h2">{T("overview.servicePerformance", "Service Performance")}</h2>
+          {/* No header row: each row names its measure, and the basis
+              ("7 / 8" = measured / eligible) is defined in the footer. */}
+          <table className="rep-table rep-table--svc">
+            <tbody>
+              <tr>
+                <th scope="row">{T("overview.avgPrepTime", "Average preparation time")}</th>
+                <td className="rep-num">
+                  {model.service.prep.averageMinutes === null ? "—" : T("overview.minutesShort", "{n} min").replace("{n}", formatMinutes(model.service.prep.averageMinutes))}
+                </td>
+                <td className="rep-num rep-basis">{`${model.service.prep.samples} / ${model.service.prep.candidates}`}</td>
+              </tr>
+              <tr>
+                <th scope="row">{T("overview.onTimeOrders", "On-time orders")}</th>
+                <td className="rep-num">{formatRate(model.service.onTime.percent) ?? "—"}</td>
+                <td className="rep-num rep-basis">{`${model.service.onTime.onTime} / ${model.service.onTime.eligible}`}</td>
+              </tr>
+              <tr>
+                <th scope="row">{T("overview.cancellationRate", "Cancellation rate")}</th>
+                <td className="rep-num">{formatRate(model.service.cancellation.percent) ?? "—"}</td>
+                <td className="rep-num rep-basis">{`${model.service.cancellation.canceled} / ${model.service.cancellation.recognized}`}</td>
+              </tr>
+            </tbody>
+          </table>
+        </section>
+      </div>
 
       <div className="rep-cols">
         <section className="rep-block">
-          <h2 className="rep-h2">{T("admin.topSellingItems", "Top Selling Items")}</h2>
-          {model.topItems.length === 0 ? (
+          <h2 className="rep-h2">
+            {T("admin.topSellingItems", "Top Selling Items")}
+            <span className="rep-h2__note">{T("overview.rankedByQuantity", "Ranked by quantity")}</span>
+          </h2>
+          {model.products.rows.length === 0 ? (
             <p className="rep-empty">{T("admin.noSalesInPeriod", "No sales in this period yet.")}</p>
           ) : (
             <table className="rep-table">
@@ -484,14 +551,18 @@ export default function RevenueReportPage({
                   <th scope="col">{T("admin.colItem", "Item")}</th>
                   <th scope="col" className="rep-num">{T("admin.colQty", "Qty")}</th>
                   <th scope="col" className="rep-num">{T("admin.colRevenue", "Revenue")}</th>
+                  <th scope="col" className="rep-num">{T("admin.colShare", "Share")}</th>
                 </tr>
               </thead>
               <tbody>
-                {model.topItems.map((row) => (
+                {model.products.rows.map((row) => (
                   <tr key={row.itemId}>
-                    <th scope="row" className="rep-name">{row.name}</th>
+                    <th scope="row" className="rep-name" dir="auto">
+                      {model.productNames[row.itemId]?.[language] || row.name || T("overview.unnamedItem", "Unavailable item")}
+                    </th>
                     <td className="rep-num">{row.qty}</td>
                     <td className="rep-num">{money(row.revenue)}</td>
+                    <td className="rep-num">{formatShare(row.share) ?? "—"}</td>
                   </tr>
                 ))}
               </tbody>
@@ -531,6 +602,8 @@ export default function RevenueReportPage({
             service charge, so the two are not meant to match. */}
         <span className="rep-foot__note">
           {T("admin.reportItemNote", "Item revenue is line revenue and excludes order-level service charge.")}
+          {" "}
+          {T("overview.reportServiceNote", "Service: preparation is placed to first Ready; on time is within the estimate shown to the guest; n / m is measured / eligible.")}
         </span>
         <ReportBrandLockup accent={accent} T={T} />
       </footer>

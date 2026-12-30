@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { ClipboardList, Wallet, ArrowUp, ArrowDown, Minus } from "lucide-react";
 import Modal from "../../components/ui/Modal.jsx";
 import { useLanguage } from "../../i18n/useLanguage.js";
@@ -6,6 +7,8 @@ import { averageOrderValue, revenueDistribution } from "../../lib/dashboardStats
 import { describeMetric } from "../../lib/revenueComparison.js";
 import { TopItemsPanel, PeakTimesPanel } from "./RevenueMiniTables.jsx";
 import { QaPreviewBadge } from "../../dev/QaPreviewBadge.jsx";
+import { productLabel } from "./OverviewPerformance.jsx";
+import { formatMinutes, formatRate } from "../../lib/overviewMetrics.js";
 
 /* Payment method labels resolve from the same stable ids the rest of the app
    uses, so a method reads identically here, on the kitchen board, and on the
@@ -111,7 +114,10 @@ function DeltaRow({ metric, kind, t }) {
  * Props:
  *   detailKey   — "revenueToday" | null (null = closed)
  *   revenue     — summarizeRevenue() over the selected period
- *   topItems    — summarizeTopItems() over the same list
+ *   products    — summarizeProductPerformance() over the same list,
+ *                 ranked by quantity (Phase 131: with share of item revenue)
+ *   catalog     — the current menu items, read-only, for product names
+ *   service     — summarizeServicePerformance() over the same list (131)
  *   peakTimes   — summarizePeakTimes() over the same list
  *   statusRows  — summarizeStatusRevenue() over the same list
  *   periodLabel — the formatted period, as the section prints it
@@ -121,10 +127,11 @@ function DeltaRow({ metric, kind, t }) {
  *   onNavigate  — (adminPage, options?) => void
  */
 export default function DashboardDrillDown({
-  detailKey, revenue, topItems, peakTimes, statusRows, periodLabel, comparison,
-  qaPreview, onClose, onNavigate,
+  detailKey, revenue, products, catalog, service, peakTimes, statusRows, periodLabel, comparison,
+  inProgress = false, qaPreview, onClose, onNavigate,
 }) {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
+  const catalogById = useMemo(() => new Map((catalog || []).map((item) => [item.id, item])), [catalog]);
   if (detailKey !== "revenueToday") return null;
 
   const aov = averageOrderValue(revenue);
@@ -161,6 +168,9 @@ export default function DashboardDrillDown({
     { key: "total", metric: "total", kind: "money", label: t("admin.totalRevenue", "Total Revenue"), value: fmtPrice(revenue.total), strong: true },
     { key: "collected", metric: "collected", kind: "money", label: t("admin.collected", "Collected"), value: fmtPrice(revenue.collected) },
     { key: "pending", metric: "pending", kind: "money", label: t("payment.pendingAtTable", "Pending at table"), value: fmtPrice(revenue.pending) },
+    /* Phase 131 — Counted orders joins the summary, so the overlay states
+       the cohort every figure is built from, beside the paid subset. */
+    { key: "counted", metric: "countedOrders", kind: "count", label: t("admin.countedOrders", "Counted orders"), value: String(revenue.countedOrders) },
     { key: "paid", metric: "paidCount", kind: "count", label: t("admin.paidOrdersCount", "Paid orders"), value: String(revenue.paidCount) },
     { key: "aov", metric: "aov", kind: "money", label: t("admin.averageOrderValue", "Average order value"), value: aov === null ? "—" : fmtPrice(aov) },
   ];
@@ -201,6 +211,13 @@ export default function DashboardDrillDown({
             {comparison.coverage === "partial" && (
               <span className="dd2-vs__note">
                 {t("admin.comparisonPartial", "Records begin inside the previous period, so that comparison is based on partial history.")}
+              </span>
+            )}
+            {/* Phase 131 — the Overview withholds deltas for an open period;
+                here the full comparison stays, and is labelled as such. */}
+            {inProgress && comparison.coverage !== "none" && (
+              <span className="dd2-vs__note">
+                {t("overview.openPeriodCaveat", "This period is still in progress, so changes compare it so far with the previous period in full.")}
               </span>
             )}
           </p>
@@ -314,9 +331,56 @@ export default function DashboardDrillDown({
         {/* The same two panels the section shows, for the same period — here
             they explain what the money above was made of. */}
         <div className="dd2-minis">
-          <TopItemsPanel rows={topItems} />
+          <TopItemsPanel
+            rows={products?.rows || []}
+            labelOf={(row) => productLabel(row, catalogById, language, t)}
+            showShare
+            note={t("overview.rankedByQuantity", "Ranked by quantity")}
+          />
           <PeakTimesPanel rows={peakTimes} />
         </div>
+
+        {/* ── Service performance (Phase 131) ─────────────────────────
+            The same three figures as the Overview card, with their samples,
+            for the same period. */}
+        {service && (
+          <section className="dd2-block">
+            <h4 className="dd2-block__title">
+              {t("overview.servicePerformance", "Service Performance")}
+            </h4>
+            <table className="dd2-table">
+              <thead>
+                <tr>
+                  <th scope="col">{t("overview.colMeasure", "Measure")}</th>
+                  <th scope="col" className="dd2-num">{t("overview.colValue", "Value")}</th>
+                  <th scope="col" className="dd2-num">{t("overview.colBasis", "Based on")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th scope="row" className="dd2-label">{t("overview.avgPrepTime", "Average preparation time")}</th>
+                  <td className="dd2-num">
+                    {service.prep.averageMinutes === null ? "—" : t("overview.minutesShort", "{n} min").replace("{n}", formatMinutes(service.prep.averageMinutes))}
+                  </td>
+                  <td className="dd2-num">{`${service.prep.samples} / ${service.prep.candidates}`}</td>
+                </tr>
+                <tr>
+                  <th scope="row" className="dd2-label">{t("overview.onTimeOrders", "On-time orders")}</th>
+                  <td className="dd2-num">{formatRate(service.onTime.percent) ?? "—"}</td>
+                  <td className="dd2-num">{`${service.onTime.onTime} / ${service.onTime.eligible}`}</td>
+                </tr>
+                <tr>
+                  <th scope="row" className="dd2-label">{t("overview.cancellationRate", "Cancellation rate")}</th>
+                  <td className="dd2-num">{formatRate(service.cancellation.percent) ?? "—"}</td>
+                  <td className="dd2-num">{`${service.cancellation.canceled} / ${service.cancellation.recognized}`}</td>
+                </tr>
+              </tbody>
+            </table>
+            <p className="dd-note">
+              {t("overview.serviceFoot", "Preparation runs from placing the order to its first Ready. On time means ready within the estimate the guest was shown.")}
+            </p>
+          </section>
+        )}
 
         {/* ── Secondary actions (§32) ──────────────────────────────────
             Both destinations the old layout offered, kept as ordinary

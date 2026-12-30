@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { ClipboardList, Timer, Wallet, BellRing, LogOut, Lock, LineChart } from "lucide-react";
+import { LogOut, Lock } from "lucide-react";
 import Topbar from "../../../../components/layout/Topbar.jsx";
 import Button from "../../../../components/ui/Button.jsx";
 import BrandMarkStatic from "../../../../components/brand/BrandMarkStatic.jsx";
@@ -7,11 +7,9 @@ import LanguageSwitcher from "../../../../components/i18n/LanguageSwitcher.jsx";
 import RestaurantIdentity from "../../../customer/components/RestaurantIdentity.jsx";
 import { ADMIN_NAV_ITEMS, ROLE_LABEL, AdminSidebar, AdminTopbarIdentity } from "../../AdminLayout.jsx";
 import { StaffOrderingNavView } from "../../StaffOrderingNav.jsx";
-import { KpiCardView, StatCardView, RecentOrderCard } from "../../AdminDashboardScreen.jsx";
 import RevenueAnalytics from "../../RevenueAnalytics.jsx";
-import { AcceptingOrdersCardView } from "../../AcceptingOrdersCard.jsx";
-import { BusyModeCardView } from "../../BusyModeCard.jsx";
-import NeedsAttentionSection from "../../NeedsAttentionSection.jsx";
+import { QuickControlPreview } from "../../OverviewQuickControl.jsx";
+import { ProductPerformance, ServicePerformance, LiveActivityStrip } from "../../OverviewPerformance.jsx";
 import {
   LiveOrderCard,
   CombineHintRow,
@@ -25,15 +23,15 @@ import { BoardColumn, BOARD_COLUMNS } from "../../../kitchen/KitchenBoardScreen.
 import { useLanguage } from "../../../../i18n/useLanguage.js";
 import { buildRestaurantThemeVars } from "../../../../lib/theme.js";
 import { canViewPage, can, PERMISSIONS } from "../../../../lib/permissions.js";
-import { buildAttentionItems } from "../../../../lib/operationalAttention.js";
-import { getAcceptingOrdersState } from "../../../../lib/acceptingOrders.js";
+import { summarizeLiveActivity, summarizeServicePerformance } from "../../../../lib/overviewMetrics.js";
 import {
-  filterToday,
-  summarizeRevenue,
-  summarizeOrderStatuses,
-  summarizeTopItems,
-  summarizePeakTimes,
-} from "../../../../lib/dashboardStats.js";
+  buildComparison,
+  previousRange as previousRangeOf,
+  historyStartKey,
+  rangeCoverage,
+} from "../../../../lib/revenueComparison.js";
+import { getAcceptingOrdersState } from "../../../../lib/acceptingOrders.js";
+import { summarizeRevenue } from "../../../../lib/dashboardStats.js";
 import {
   currentAnchor,
   normalizeAnchor,
@@ -58,10 +56,10 @@ import {
  * the fictional, deterministic data in lib/previewExperiences.js.
  *
  * Phase 130.1b — the Admin preview is the whole Overview, in the live
- * screen's order: the KPI row, Revenue Analytics, Operations (Accepting
- * Orders and Busy Mode), Needs Attention, Order status and Recent orders —
+ * screen's order. Phase 131: the heading with its Operations quick control,
+ * Revenue Analytics, Product and Service Performance and Live activity —
  * every figure computed by the same dashboardStats / revenuePeriods /
- * operationalAttention functions the live screen uses, over the demo orders.
+ * overviewMetrics functions the live screen uses, over the demo orders.
  * The Cashier preview counts its tabs and offers to combine bills exactly as
  * Live Orders does. Controls answer like the real ones — the revenue lens
  * steps, the tabs filter, Busy Mode toggles, tickets advance — but every
@@ -78,24 +76,6 @@ import {
  * The guest-only heading/body fonts are never applied here.
  */
 const noop = () => {};
-const RECENT_ORDERS_LIMIT = 8;
-
-/* The live dashboard's label keys, per card. */
-const STAT_LABEL = {
-  ordersToday: ["admin.ordersToday", "Orders Today"],
-  activeOrders: ["admin.activeOrders", "Active Orders"],
-  pendingPayments: ["admin.pendingPayments", "Pending Payments"],
-  staffCalls: ["staff.staffCalls", "Staff Calls"],
-  waitingPrep: ["admin.waitingPrep", "Waiting Prep"],
-  preparing: ["status.preparing", "Preparing"],
-  readyToServe: ["admin.readyToServe", "Ready to Serve"],
-  completed: ["admin.completed", "Completed"],
-  canceled: ["status.canceled", "Canceled"],
-};
-
-/* A card that is a destination in the live app is a real button here too; it
-   simply goes nowhere. */
-const DEMO_ACTION = { onClick: noop, props: {} };
 
 /* One open, fictional staff call (table 12), two minutes old at `now`. */
 function previewCalls(now) {
@@ -151,6 +131,11 @@ function AdminShellPreview({ settings, restaurantName, role, activeKey, children
 }
 
 /* ── Admin Dashboard: the whole Overview ─────────────────────────────────── */
+/* Phase 131 — the recomposed Overview, from the same components the live
+   screen mounts: the heading with the quick control, Revenue Analytics,
+   Product and Service Performance and the Live activity strip, every figure
+   computed by the same functions over the demo orders. The quick control
+   opens inline and answers from local state; nothing is written. */
 export function AdminDashboardPreview({ settings, restaurantName, now }) {
   const { t, language } = useLanguage();
   const session = PREVIEW_SESSIONS.admin;
@@ -162,13 +147,8 @@ export function AdminDashboardPreview({ settings, restaurantName, now }) {
     [now, language]
   );
   const calls = useMemo(() => previewCalls(now), [now]);
-
-  const ordersToday = useMemo(() => filterToday(orders, at, timeZone), [orders, at, timeZone]);
-  const todayRevenue = useMemo(() => summarizeRevenue(ordersToday), [ordersToday]);
-  const todayStatuses = useMemo(() => summarizeOrderStatuses(ordersToday), [ordersToday]);
-  const allTimeStatuses = useMemo(() => summarizeOrderStatuses(orders), [orders]);
-  const attention = useMemo(
-    () => buildAttentionItems({ orders, staffCalls: calls, now }),
+  const live = useMemo(
+    () => summarizeLiveActivity({ orders, staffCalls: calls, now }),
     [orders, calls, now]
   );
 
@@ -181,9 +161,18 @@ export function AdminDashboardPreview({ settings, restaurantName, now }) {
     () => filterOrdersToPeriod(orders, timeZone, periodRange),
     [orders, timeZone, periodRange]
   );
+  const priorRange = useMemo(() => previousRangeOf(periodRange), [periodRange]);
+  const priorOrders = useMemo(() => filterOrdersToPeriod(orders, timeZone, priorRange), [orders, timeZone, priorRange]);
+  const coverage = useMemo(
+    () => rangeCoverage(priorRange, historyStartKey(orders, timeZone)),
+    [priorRange, orders, timeZone]
+  );
+  const comparison = useMemo(
+    () => buildComparison({ currentOrders: periodOrders, previousOrders: priorOrders, range: periodRange, priorRange, coverage }),
+    [periodOrders, priorOrders, periodRange, priorRange, coverage]
+  );
   const periodRevenue = useMemo(() => summarizeRevenue(periodOrders), [periodOrders]);
-  const periodTopItems = useMemo(() => summarizeTopItems(periodOrders), [periodOrders]);
-  const periodPeakTimes = useMemo(() => summarizePeakTimes(periodOrders, timeZone), [periodOrders, timeZone]);
+  const periodService = useMemo(() => summarizeServicePerformance(periodOrders), [periodOrders]);
   const period = {
     type: periodType,
     range: periodRange,
@@ -200,44 +189,25 @@ export function AdminDashboardPreview({ settings, restaurantName, now }) {
   const accepting = getAcceptingOrdersState(mode, settings, { now: at });
   const [prep, setPrep] = useState({ busyModeEnabled: false, basePrepMinutes: 15, busyExtraMinutes: 10 });
 
-  const kpis = [
-    { key: "ordersToday", value: todayStatuses.total, icon: ClipboardList },
-    { key: "activeOrders", value: allTimeStatuses.active, icon: Timer },
-    { key: "pendingPayments", value: todayRevenue.pendingCount, icon: Wallet },
-    { key: "staffCalls", value: calls.length, icon: BellRing },
-  ];
-  const statuses = [
-    { key: "waitingPrep", value: allTimeStatuses.received, tone: "received" },
-    { key: "preparing", value: allTimeStatuses.preparing, tone: "preparing" },
-    { key: "readyToServe", value: allTimeStatuses.ready, tone: "ready" },
-    { key: "completed", value: allTimeStatuses.delivered, tone: "neutral" },
-    { key: "canceled", value: allTimeStatuses.canceled, tone: "canceled" },
-  ];
-  const label = (key) => t(STAT_LABEL[key][0], STAT_LABEL[key][1]);
-  const recent = useMemo(
-    () => [...orders].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)).slice(0, RECENT_ORDERS_LIMIT),
-    [orders]
-  );
-
   return (
     <StaffTheme settings={settings} scope="admin">
       <AdminShellPreview settings={settings} restaurantName={restaurantName} role="admin" activeKey="overview">
-        <header className="ad-header">
-          <h1 className="ad-header__title">{t("admin.dashboardOverview", "Dashboard overview")}</h1>
-          <p className="ad-header__subtitle">{t("admin.monitorActivity", "Monitor today's restaurant activity.")}</p>
+        <header className="ov-header">
+          <h1 className="ov-header__title">{t("overview.title", "Overview")}</h1>
+          <QuickControlPreview
+            session={session}
+            mode={mode}
+            accepting={accepting}
+            prep={prep}
+            onMode={setMode}
+            onPrep={(patch) => setPrep((p) => ({ ...p, ...patch }))}
+          />
         </header>
-
-        <div className="ad-kpis">
-          {kpis.map((stat) => (
-            <KpiCardView key={stat.key} stat={stat} label={label(stat.key)} action={DEMO_ACTION} />
-          ))}
-        </div>
 
         <RevenueAnalytics
           revenue={periodRevenue}
           orders={periodOrders}
-          topItems={periodTopItems}
-          peakTimes={periodPeakTimes}
+          comparison={comparison}
           timeZone={timeZone}
           period={period}
           onPeriodType={(nextType) => {
@@ -250,57 +220,12 @@ export function AdminDashboardPreview({ settings, restaurantName, now }) {
           onOpenDetail={noop}
         />
 
-        <div className="ad-section-bar">
-          <h2 className="ad-section-title">{t("admin.operations", "Operations")}</h2>
-        </div>
-        <div className="ad-ops">
-          {can(session, PERMISSIONS.ACCEPTING_ORDERS_VIEW) && (
-            <AcceptingOrdersCardView
-              mode={mode}
-              accepting={accepting.accepting}
-              reason={accepting.reason}
-              workingHours={accepting.workingHours}
-              radioName="preview-accepting-orders"
-              onSelect={setMode}
-            />
-          )}
-          <BusyModeCardView
-            settings={prep}
-            canChange={can(session, PERMISSIONS.BUSY_MODE_CHANGE)}
-            onToggle={(next) => setPrep((p) => ({ ...p, busyModeEnabled: next }))}
-            onSaveConfig={(values) => setPrep((p) => ({ ...p, ...values }))}
-          />
+        <div className="ov-perf">
+          <ProductPerformance orders={periodOrders} catalog={[]} />
+          <ServicePerformance service={periodService} />
         </div>
 
-        <NeedsAttentionSection items={attention} onNavigate={noop} />
-
-        <div className="ad-section-bar">
-          <h2 className="ad-section-title">{t("admin.orderStatus", "Order status")}</h2>
-        </div>
-        <div className="ad-status-row ad-stats--secondary">
-          {statuses.map((s) => (
-            <StatCardView key={s.key} stat={s} label={label(s.key)} action={DEMO_ACTION} />
-          ))}
-        </div>
-
-        <div className="ad-section-bar">
-          <h2 className="ad-section-title">{t("admin.recentOrders", "Recent orders")}</h2>
-          <span className="ad-section-count">
-            {t("admin.showing", "Showing")} {recent.length} {t("common.of", "of")} {orders.length}
-          </span>
-        </div>
-        {recent.length === 0 ? (
-          <div className="ad-empty">
-            <span className="ad-empty__icon"><LineChart size={28} strokeWidth={1.7} /></span>
-            <h3 className="ad-empty__title">{t("admin.noOrdersYetPeriod", "No orders yet.")}</h3>
-          </div>
-        ) : (
-          <div className="ad-orders">
-            {recent.map((order) => (
-              <RecentOrderCard key={order.orderId} order={order} t={t} language={language} />
-            ))}
-          </div>
-        )}
+        <LiveActivityStrip live={live} onNavigate={noop} canStaffCalls={can(session, PERMISSIONS.STAFF_CALLS_VIEW)} />
       </AdminShellPreview>
     </StaffTheme>
   );

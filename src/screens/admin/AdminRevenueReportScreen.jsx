@@ -141,6 +141,7 @@ export default function AdminRevenueReportScreen({
       collected: translate(language, "admin.collected", "Collected"),
       pending: translate(language, "payment.pendingAtTable", "Pending at table"),
       orders: translate(language, "admin.countedOrders", "Counted orders"),
+      paid: translate(language, "admin.paidOrdersCount", "Paid orders"),
       aov: translate(language, "admin.averageOrderValue", "Average order value"),
     };
     const text = reportShareText(model, {

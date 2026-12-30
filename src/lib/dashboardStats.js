@@ -279,6 +279,10 @@ export function summarizeRevenueByHour(orders, timeZone) {
     hour, total: 0, collected: 0, pending: 0, orders: 0,
   }));
   let unplaced = 0;
+  /* Phase 131 — the ORDERS chart reads these same buckets, so an order whose
+     time cannot be placed is counted as well as summed: the Orders chart can
+     then say how many it could not draw instead of quietly showing fewer. */
+  let unplacedOrders = 0;
   let total = 0;
 
   for (const order of orders || []) {
@@ -289,6 +293,7 @@ export function summarizeRevenueByHour(orders, timeZone) {
     const hour = getOrderHourInZone(order.createdAt, timeZone);
     if (hour === null) {
       unplaced += amount;
+      unplacedOrders += 1;
       continue;
     }
     const bucket = buckets[hour];
@@ -310,7 +315,7 @@ export function summarizeRevenueByHour(orders, timeZone) {
     }
   }
 
-  return { buckets, total: round3(total), peak, peakHour, unplaced: round3(unplaced) };
+  return { buckets, total: round3(total), peak, peakHour, unplaced: round3(unplaced), unplacedOrders };
 }
 
 /**
@@ -501,6 +506,7 @@ export function summarizeRevenueByDayKey(orders, timeZone, dayKeys) {
 
   let total = 0;
   let unplaced = 0;
+  let unplacedOrders = 0;
 
   for (const order of orders || []) {
     if (order.status === "canceled") continue;
@@ -510,6 +516,7 @@ export function summarizeRevenueByDayKey(orders, timeZone, dayKeys) {
     const key = getBusinessDayKey(timeZone, order.createdAt);
     const bucket = key ? index.get(key) : null;
     if (!bucket) {
+      unplacedOrders += 1;
       /* In practice unreachable: the caller filtered this list by the same
          key. Reported rather than dropped, exactly as the hourly chart does,
          so a chart can never quietly sum to less than its own headline. */
@@ -530,7 +537,7 @@ export function summarizeRevenueByDayKey(orders, timeZone, dayKeys) {
     }
   }
 
-  return { buckets, total: round3(total), peak, peakKey, unplaced: round3(unplaced) };
+  return { buckets, total: round3(total), peak, peakKey, unplaced: round3(unplaced), unplacedOrders };
 }
 
 /**

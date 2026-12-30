@@ -67,6 +67,20 @@ export function niceScale(max, targetIntervals = 4) {
  *
  * Capped at three places, which is what JOD is printed to everywhere else.
  */
+/**
+ * Phase 131 — the same ladder for a COUNT axis. Orders are whole numbers, so
+ * a step below one (a peak of 1 or 2 would otherwise give 0.25 or 0.5) is
+ * lifted to one: every gridline is then a count that can actually occur.
+ */
+export function niceCountScale(max, targetIntervals = 4) {
+  const scale = niceScale(max, targetIntervals);
+  if (scale.top <= 0) return scale;
+  const step = scale.ticks.length > 1 ? scale.ticks[1] - scale.ticks[0] : 1;
+  if (step >= 1) return scale;
+  const top = Math.max(1, Math.ceil(Number(max) || 0));
+  return { top, ticks: Array.from({ length: top + 1 }, (_, i) => i), decimals: 0 };
+}
+
 export function tickDecimals(ticks) {
   for (let d = 0; d <= 3; d += 1) {
     if (ticks.every((tick) => Math.abs(Number(tick.toFixed(d)) - tick) < 1e-9)) return d;

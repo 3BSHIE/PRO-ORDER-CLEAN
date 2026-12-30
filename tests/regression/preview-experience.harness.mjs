@@ -178,20 +178,30 @@ section("Admin Overview matches the live screen");
   const staff = src("src/screens/admin/settings/experiences/StaffPreviews.jsx");
   const live = src("src/screens/admin/AdminDashboardScreen.jsx");
   const order = (text, marks) => marks.map((m) => text.indexOf(m));
-  const marks = ['className="ad-kpis', "<RevenueAnalytics", '"admin.operations"', "<AcceptingOrdersCard", "<BusyModeCard", "<NeedsAttentionSection", '"admin.orderStatus"', '"admin.recentOrders"'];
+  /* Phase 131 — the Overview was recomposed (heading + quick control,
+     Revenue Analytics, Product and Service Performance, Live activity); the
+     KPI row, Operations cards, Needs Attention, Order status and Recent
+     orders left the page by owner-approved design. The fidelity rule is
+     unchanged — the preview draws the live sections, in the live order, from
+     the live calculation modules — only the section markers follow the new
+     composition. */
+  const marks = ['className="ov-header', "QuickControl", "<RevenueAnalytics", 'className="ov-perf', "<ProductPerformance", "<ServicePerformance", "<LiveActivityStrip"];
   const sOrder = order(staff.slice(staff.indexOf("export function AdminDashboardPreview")), marks);
   const lOrder = order(live.slice(live.indexOf("<AdminLayout")), marks);
   check("every live Overview section is in the preview", sOrder.every((i) => i >= 0), sOrder);
   check("…in the live order", sOrder.every((v, i) => i === 0 || v > sOrder[i - 1]) && lOrder.every((v, i) => i === 0 || v > lOrder[i - 1]), { sOrder, lOrder });
   check("figures come from the live calculation modules",
-    ["filterToday", "summarizeRevenue", "summarizeOrderStatuses", "summarizeTopItems", "summarizePeakTimes", "buildAttentionItems", "getAcceptingOrdersState", "filterOrdersToPeriod"].every((f) => staff.includes(f)));
-  check("Recent orders shows the live 'Showing n of m' count", staff.includes('t("admin.showing", "Showing")') && staff.includes("RECENT_ORDERS_LIMIT = 8"));
+    ["summarizeRevenue", "buildComparison", "summarizeServicePerformance", "summarizeLiveActivity", "getAcceptingOrdersState", "filterOrdersToPeriod"].every((f) => staff.includes(f)));
+  check("the removed Overview sections are gone from the live screen and the preview",
+    !/ad-kpis|NeedsAttentionSection|admin\.recentOrders|admin\.orderStatus/.test(live) && !/ad-kpis|NeedsAttentionSection|admin\.recentOrders/.test(staff));
   check("report and drill-down are inert", staff.includes("onOpenReport={noop}") && staff.includes("onOpenDetail={noop}"));
   const ao = src("src/screens/admin/AcceptingOrdersCard.jsx");
   const bm = src("src/screens/admin/BusyModeCard.jsx");
-  check("Accepting Orders: one view, live card still writes through its store", ao.includes("export function AcceptingOrdersCardView") && /setAcceptingOrdersMode\(restaurant\.slug, next\)/.test(ao) && ao.includes("<AcceptingOrdersCardView"));
-  check("Busy Mode: one view, live card still writes through its store", bm.includes("export function BusyModeCardView") && bm.includes("setBusyMode(restaurant.slug, next)") && bm.includes("updatePrepTimeConfig(restaurant.slug, values)"));
-  check("the views themselves write nothing", !/setAcceptingOrdersMode|setBusyMode|updatePrepTimeConfig/.test(ao.slice(ao.indexOf("export function AcceptingOrdersCardView"))) && !/setBusyMode\(|updatePrepTimeConfig\(/.test(bm.slice(bm.indexOf("export function BusyModeCardView"))));
+  /* Phase 131 — the cards became compact controls (AcceptingOrdersControl /
+     ServiceSpeedControl); the one-view rule is the same, under new names. */
+  check("Accepting Orders: one view, live control still writes through its store", ao.includes("export function AcceptingOrdersControlView") && /setAcceptingOrdersMode\(restaurant\.slug, next\)/.test(ao) && ao.includes("<AcceptingOrdersControlView"));
+  check("Service speed: one view, live control still writes through its store", bm.includes("export function ServiceSpeedControlView") && bm.includes("setBusyMode(restaurant.slug, next)") && bm.includes("updatePrepTimeConfig(restaurant.slug, values)"));
+  check("the views themselves write nothing", !/setAcceptingOrdersMode|setBusyMode|updatePrepTimeConfig/.test(ao.slice(ao.indexOf("export function AcceptingOrdersControlView"))) && !/setBusyMode\(|updatePrepTimeConfig\(/.test(bm.slice(bm.indexOf("export function ServiceSpeedControlView"))));
   check("preview keeps Operations in local state", staff.includes('useState("auto")') && staff.includes("setPrep((p) =>"));
   const lo = src("src/screens/admin/AdminLiveOrdersScreen.jsx");
   check("Cashier: live predicates, counts and Combine row reused", staff.includes("FILTER_PREDICATE") && staff.includes("FILTER_COUNT_TABS") && staff.includes("<CombineHintRow") && lo.includes("export function CombineHintRow") && lo.includes("<CombineHintRow"));
@@ -471,7 +481,13 @@ section("130.2 Zaatar visibility, settings controls and picker reuse");
   check("the time-zone field reuses FieldPopover and validates with the runtime seam", /FieldPopover/.test(tz) && /isUsableTimeZone/.test(tz));
   check("online payment is a row with no control", /common\.comingSoon/.test(exp) && !/onMethod\("online_payment"/.test(exp));
   check("the last language cannot be switched off in the UI", /admin\.languagesKeepOne/.test(exp) && /function setGuestLanguage/.test(admin));
-  check("Accepting Orders, speed and Busy Mode stay off Settings", !/BusyMode|busyMode|serviceSpeed|AcceptingOrdersControl/.test(admin));
+  /* Phase 131 reverses this placement by owner approval: Settings →
+     Operations now carries the live Accepting Orders and Service speed
+     controls. What must still hold is that they are NOT part of the
+     settings draft — Save Settings never writes them. */
+  check("live operations controls sit in Settings, outside the draft",
+    /<AcceptingOrdersControl /.test(admin) && /<ServiceSpeedControl /.test(admin) &&
+    !/setField\("(busyModeEnabled|basePrepMinutes|busyExtraMinutes|acceptingOrdersMode)"/.test(admin));
 }
 
 

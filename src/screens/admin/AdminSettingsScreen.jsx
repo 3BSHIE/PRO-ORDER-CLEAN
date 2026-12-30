@@ -69,6 +69,8 @@ import WeeklyHoursEditor from "./settings/WeeklyHoursEditor.jsx";
 import TimeZoneField from "./settings/TimeZoneField.jsx";
 import { LanguageControls, PaymentControls, ReceiptLanguageControl } from "./settings/ExperienceControls.jsx";
 import ZaatarSettingsCard from "./settings/ZaatarSettingsCard.jsx";
+import AcceptingOrdersControl from "./AcceptingOrdersCard.jsx";
+import ServiceSpeedControl from "./BusyModeCard.jsx";
 
 /* ═══════════════════════════════════════════════════════════════════════════
    AdminSettingsScreen — Phase 23
@@ -378,6 +380,11 @@ function SettingsEditor({ restaurant, session, onSignOut, onNavigate }) {
   const { services: assistanceServices, refresh: refreshAssistance } = useAssistanceServices(slug);
   const [toastVisible, setToastVisible] = useState(false);
   const [toastMessage, setToastMessage] = useState("");
+  /* Phase 131 — the live controls report through the same toast. */
+  const notifyLive = useCallback((message) => {
+    setToastMessage(message);
+    setToastVisible(true);
+  }, []);
   const [error, setError] = useState(null);
   /* null | "failed" | "partial" — what the last Save really did, so the
      status line never claims success it did not get. */
@@ -1522,9 +1529,14 @@ function SettingsEditor({ restaurant, session, onSignOut, onNavigate }) {
           schedule leads (about three fifths), the restaurant clock, currency
           and service charge sit beside it, and the two stack in a narrow
           column. Every control edits the ONE draft; Save is the only write.
-          Accepting Orders (Auto / Open / Closed), service speed and Busy
-          Mode stay on Overview — this section supplies the schedule and the
-          clock they read, never a second operational control. */}
+          Phase 131 — the right column now also holds the two LIVE controls,
+          Accepting Orders (Auto / Open / Closed) and Service speed (Busy
+          Mode, base and extra minutes). They are the same components the
+          Overview's quick control opens, writing the same stores at once;
+          they are NOT part of this page's draft and Save Settings never
+          touches them, which their group says in words. The effective
+          accepting state reads the SAVED working hours, so editing the
+          schedule here changes nothing until it is saved. */}
       <section {...sectionProps("operations")}>
         {sectionHead("operations", "admin.groupOperationsHint", "When and how the restaurant takes orders.")}
           <div className="ad-settings__row">
@@ -1571,6 +1583,14 @@ function SettingsEditor({ restaurant, session, onSignOut, onNavigate }) {
                 <Input label={t("admin.serviceChargeLabel", "Service Charge %")} type="number" min="0" step="0.1"
                   value={draft.serviceChargePercent ?? ""} placeholder={String(restaurant.serviceChargePercent)}
                   onChange={(e) => setField("serviceChargePercent", e.target.value === "" ? null : Number(e.target.value))} />
+              </div>
+              <div className="sto__live" role="group" aria-labelledby="st-live-title" aria-describedby="st-live-hint">
+                <h3 className="ste__title" id="st-live-title">{t("overview.liveControls", "Live controls")}</h3>
+                <p className="ops-live-hint" id="st-live-hint">
+                  {t("overview.liveControlsHint", "These apply immediately and are not part of Save Settings. Accepting Orders follows the saved working hours.")}
+                </p>
+                <AcceptingOrdersControl restaurant={restaurant} session={session} onNotify={notifyLive} idPrefix="st-ops" />
+                <ServiceSpeedControl restaurant={restaurant} session={session} onNotify={notifyLive} idPrefix="st-ops" />
               </div>
             </div>
           </div>

@@ -10,6 +10,7 @@ import {
 } from "./dashboardStats.js";
 import { listRangeKeys } from "./revenuePeriods.js";
 import { buildComparison } from "./revenueComparison.js";
+import { summarizeProductPerformance, summarizeServicePerformance, chartSeries } from "./overviewMetrics.js";
 
 /**
  * revenueReport — Phase 111.1
@@ -44,11 +45,16 @@ import { buildComparison } from "./revenueComparison.js";
  * @param {string} [snapshot.previousCoverage] — "full" | "partial" | "none"
  * @param {string} snapshot.timeZone
  * @param {Date}   snapshot.generatedAt
+ * @param {object} [snapshot.productNames] — Phase 131: { itemId: {en, ar} },
+ *   resolved when View Report was pressed (buildProductNameMap)
+ * @param {boolean} [snapshot.inProgress] — Phase 131: the period was still
+ *   open when the report was made; the comparison keeps its full-period
+ *   maths and the page says so
  * @returns {object} the complete report model
  */
 export function buildRevenueReport({
   orders, range, previousOrders, previousRange, previousCoverage,
-  timeZone, generatedAt,
+  timeZone, generatedAt, productNames, inProgress = false,
 }) {
   const list = orders || [];
   const revenue = summarizeRevenue(list);
@@ -66,6 +72,7 @@ export function buildRevenueReport({
     range,
     timeZone,
     generatedAt,
+    inProgress: Boolean(inProgress),
 
     revenue,
     aov: averageOrderValue(revenue),
@@ -81,7 +88,22 @@ export function buildRevenueReport({
     topItems: summarizeTopItems(list, 5),
     peakTimes: summarizePeakTimes(list, timeZone, 3),
 
+    /* Phase 131 — the report's product table. The ranking is FIXED by
+       quantity (the established Top Selling Items order) and printed as
+       such, whatever the Overview card happens to be showing; each row
+       carries its share of all item line revenue in the period. Names come
+       from the map frozen with the snapshot. */
+    products: summarizeProductPerformance(list, { by: "quantity", limit: 5 }),
+    productRanking: "quantity",
+    productNames: productNames || {},
+
+    /* Phase 131 — Service Performance, over the same frozen list. */
+    service: summarizeServicePerformance(list),
+
     chart,
+    /* Phase 131 — the same buckets read as order counts, for the caption's
+       busiest hour or day. */
+    ordersPeak: chartSeries(chart, "orders"),
     chartKind: isDay ? "hour" : "day",
     dayKeys,
 
@@ -115,6 +137,7 @@ export function reportShareText(model, { restaurantName, periodLabel, money, str
     `${strings.collected}: ${money(model.revenue.collected)}`,
     `${strings.pending}: ${money(model.revenue.pending)}`,
     `${strings.orders}: ${model.countedOrders}`,
+    ...(strings.paid ? [`${strings.paid}: ${model.revenue.paidCount}`] : []),
     `${strings.aov}: ${model.aov === null ? "—" : money(model.aov)}`,
   ];
   return lines.join("\n");

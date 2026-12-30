@@ -213,33 +213,33 @@ export function buildPreviewOrders(now, language = "en") {
     order(now, {
       id: "DEMO-1042", table: 7, guest: n.guestA, status: "received", ago: 4, estimate: 15,
       items: [
-        line("d1", n.burger, 2, 7.5, { selectedRemovals: [n.noOnion], selectedPaidAddOns: [{ name: n.cheese, price: 0.75 }] }),
-        line("d2", n.fries, 1, 3.25),
-        line("d3", n.lemonade, 2, 2.5),
+        line("d1", n.burger, 2, 7.5, { itemId: "preview-burger", selectedRemovals: [n.noOnion], selectedPaidAddOns: [{ name: n.cheese, price: 0.75 }] }),
+        line("d2", n.fries, 1, 3.25, { itemId: "preview-fries" }),
+        line("d3", n.lemonade, 2, 2.5, { itemId: "preview-lemonade" }),
       ],
     }),
     order(now, {
       id: "DEMO-1041", table: 3, guest: n.guestB, status: "preparing", ago: 19, preparingAgo: 15, estimate: 15,
       items: [
-        line("d4", n.pasta, 1, 9.0, { selectedChoices: [{ groupName: n.size, optionName: n.large }] }),
-        line("d5", n.salad, 1, 5.5, { notes: n.note }),
+        line("d4", n.pasta, 1, 9.0, { itemId: "preview-pasta", selectedChoices: [{ groupName: n.size, optionName: n.large }] }),
+        line("d5", n.salad, 1, 5.5, { itemId: "preview-salad", notes: n.note }),
       ],
     }),
     order(now, {
       id: "DEMO-1040", table: null, staff: true, status: "preparing", ago: 9, preparingAgo: 6, estimate: 20,
-      items: [line("d6", n.soup, 2, 3.75), line("d7", n.coffee, 2, 2.0)],
+      items: [line("d6", n.soup, 2, 3.75, { itemId: "preview-soup" }), line("d7", n.coffee, 2, 2.0, { itemId: "preview-coffee" })],
     }),
     order(now, {
       id: "DEMO-1039", table: 4, guest: n.guestC, status: "ready", ago: 24, preparingAgo: 20, readyAgo: 3, paid: true,
-      items: [line("d8", n.cake, 3, 4.25), line("d9", n.coffee, 1, 2.0)],
+      items: [line("d8", n.cake, 3, 4.25, { itemId: "preview-cake" }), line("d9", n.coffee, 1, 2.0, { itemId: "preview-coffee" })],
     }),
     order(now, {
       id: "DEMO-1038", table: 7, guest: n.guestA, status: "delivered", ago: 58, preparingAgo: 52, readyAgo: 44, paid: false,
-      items: [line("d10", n.burger, 1, 7.5), line("d11", n.lemonade, 1, 2.5)],
+      items: [line("d10", n.burger, 1, 7.5, { itemId: "preview-burger" }), line("d11", n.lemonade, 1, 2.5, { itemId: "preview-lemonade" })],
     }),
     order(now, {
       id: "DEMO-1037", table: 9, guest: n.guestB, status: "delivered", ago: 95, preparingAgo: 90, readyAgo: 80, paid: true,
-      items: [line("d12", n.salad, 2, 5.5)],
+      items: [line("d12", n.salad, 2, 5.5, { itemId: "preview-salad" })],
     }),
   ];
 }
@@ -265,7 +265,7 @@ export function buildPreviewHistory(now, language = "en") {
     const o = order(now, {
       id: `DEMO-${1036 - i}`, table: h.table, status: "delivered", ago: h.ago,
       preparingAgo: h.ago - 4, readyAgo: h.ago - 16, paid: true,
-      items: h.items.map(([key, qty, price], j) => line(`h${i}-${j}`, n[key], qty, price)),
+      items: h.items.map(([key, qty, price], j) => line(`h${i}-${j}`, n[key], qty, price, { itemId: `preview-${key}` })),
     });
     const cash = h.method === "cash_at_table";
     return { ...o, paymentMethod: { id: h.method, label: cash ? "Cash at table" : "Card at table" } };

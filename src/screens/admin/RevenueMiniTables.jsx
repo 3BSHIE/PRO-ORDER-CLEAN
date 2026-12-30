@@ -1,6 +1,7 @@
 import { useLanguage } from "../../i18n/useLanguage.js";
 import { fmtPrice } from "../../lib/format.js";
 import { formatHourRange } from "../../i18n/dateFormat.js";
+import { formatShare } from "../../lib/overviewMetrics.js";
 
 /* ═══════════════════════════════════════════════════════════════════════════
    RevenueMiniTables — Phase 111.0
@@ -30,8 +31,13 @@ import { formatHourRange } from "../../i18n/dateFormat.js";
  *
  * @param {Array<{itemId:string,name:string,qty:number,revenue:number}>} rows
  */
-export function TopItemsPanel({ rows }) {
+/* Phase 131 — rows may carry `share` (of item line revenue, from
+   summarizeProductPerformance); `labelOf` names a row so a product with no
+   captured name reads "Unavailable item" rather than its id. Both optional,
+   so the panel still renders a bare summarizeTopItems list unchanged. */
+export function TopItemsPanel({ rows, labelOf, showShare = false, note }) {
   const { t } = useLanguage();
+  const nameOf = labelOf || ((row) => row.name);
 
   return (
     <div className="ad-rev__panel ad-mini">
@@ -39,6 +45,7 @@ export function TopItemsPanel({ rows }) {
         <span className="ad-rev__panel-title">
           {t("admin.topSellingItems", "Top Selling Items")}
         </span>
+        {note && <span className="ad-mini__note">{note}</span>}
       </div>
 
       {rows.length === 0 ? (
@@ -52,6 +59,7 @@ export function TopItemsPanel({ rows }) {
               <th scope="col">{t("admin.colItem", "Item")}</th>
               <th scope="col" className="ad-mini__num">{t("admin.colQty", "Qty")}</th>
               <th scope="col" className="ad-mini__num">{t("admin.colRevenue", "Revenue")}</th>
+              {showShare && <th scope="col" className="ad-mini__num">{t("admin.colShare", "Share")}</th>}
             </tr>
           </thead>
           <tbody>
@@ -59,11 +67,16 @@ export function TopItemsPanel({ rows }) {
               <tr key={row.itemId}>
                 {/* The product name is row-scoped so "Qty 42" is announced
                     against the dish it belongs to rather than on its own. */}
-                <th scope="row" className="ad-mini__name" title={row.name}>
-                  {row.name}
+                <th scope="row" className="ad-mini__name" title={row.name || row.itemId} dir="auto">
+                  {nameOf(row)}
                 </th>
                 <td className="ad-mini__num">{row.qty}</td>
                 <td className="ad-mini__num ad-mini__money">{fmtPrice(row.revenue)}</td>
+                {showShare && (
+                  <td className="ad-mini__num">
+                    {formatShare(row.share) ?? t("overview.notAvailable", "N/A")}
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>

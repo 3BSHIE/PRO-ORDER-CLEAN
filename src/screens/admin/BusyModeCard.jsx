@@ -1,55 +1,109 @@
-import { useState, useEffect } from "react";
-import { Clock, Zap } from "lucide-react";
-import Card   from "../../components/ui/Card.jsx";
+import { useState, useEffect, useCallback } from "react";
+import { Clock } from "lucide-react";
 import Button from "../../components/ui/Button.jsx";
 import Input  from "../../components/ui/Input.jsx";
 import { usePrepTime } from "../../lib/usePrepTime.js";
 import {
   setBusyMode,
   updatePrepTimeConfig,
+  getPrepTimeSettings,
   isValidMinutes,
   MIN_PREP_MINUTES,
   MAX_PREP_MINUTES,
 } from "../../lib/prepTimeData.js";
 import { useLanguage } from "../../i18n/useLanguage.js";
 import { can, PERMISSIONS } from "../../lib/permissions.js";
+import { SettingsSwitch } from "./settings/SettingsControls.jsx";
 
 /**
- * BusyModeCard — Phase 26 operational control, shown on the Admin Overview.
+ * Service speed — Phase 26's Busy Mode card, recomposed as a compact control
+ * in Phase 131 for its two surfaces: Restaurant Settings → Operations and the
+ * Overview's quick-control popover.
  *
- * Deliberately NOT placed in Restaurant Settings: that screen is Admin-only
- * (route-guarded), and the phase requires Cashier to be able to flip Busy
- * Mode. Overview is reachable by both roles, so the control lives there.
+ * TWO KINDS OF WRITE, KEPT APART (unchanged)
+ *   Busy Mode is a surgical single-field write (setBusyMode), applied the
+ *   moment the switch moves. The two minute values are a separate config
+ *   save (updatePrepTimeConfig), applied only by this control's own Save —
+ *   never by Restaurant Settings' Save, and never by closing a popover.
  *
- * Phase 95.1 — THE ROLE SPLIT IS GONE. Admin and Cashier are operationally
- * identical on Overview, so both get the toggle AND the two prep-time fields.
- * Authorization is now a capability (busyMode.change) rather than a role
- * comparison, so the card does not know or care which role is in front of it.
+ * THE DRAFT (usePrepDraft)
+ *   The two fields are a local draft. An untouched field follows storage; a
+ *   change made elsewhere (another tab, the other surface) replaces the
+ *   draft, exactly as the card always behaved. The Overview holds the draft
+ *   ABOVE its popover, so closing the popover neither saves nor discards an
+ *   edit — reopening shows it again, with Save and Discard beside it.
  *
- * The toggle remains a surgical single-field write (setBusyMode) separate
- * from the config save (updatePrepTimeConfig), which is still worth keeping:
- * two people on Overview at once cannot clobber each other's change, and
- * flipping Busy Mode never rewrites the numbers.
- *
- * Props:
- *   restaurant — { slug, ... }
- *   session    — { role, ... }
- *   onNotify   — (message: string) => void; parent owns the Toast, matching
- *                every other screen in the app
+ * PERMISSIONS
+ *   Rendered for busyMode.view; the switch and the fields need
+ *   busyMode.change. Admin and Cashier hold both (Phase 95.1).
  */
-export default function BusyModeCard({ restaurant, session, onNotify }) {
+
+/**
+ * The prep-time field draft for one settings object.
+ *
+ * @param {{basePrepMinutes:number, busyExtraMinutes:number}} settings — stored values
+ */
+export function usePrepDraft(settings) {
+  const [baseDraft, setBaseDraft] = useState(String(settings.basePrepMinutes));
+  const [extraDraft, setExtraDraft] = useState(String(settings.busyExtraMinutes));
+  const [error, setError] = useState(null);
+
+  /* Storage moved underneath: the stored values win, as they always have. */
+  useEffect(() => {
+    setBaseDraft(String(settings.basePrepMinutes));
+    setExtraDraft(String(settings.busyExtraMinutes));
+    setError(null);
+  }, [settings.basePrepMinutes, settings.busyExtraMinutes]);
+
+  const isDirty =
+    baseDraft !== String(settings.basePrepMinutes) ||
+    extraDraft !== String(settings.busyExtraMinutes);
+
+  const discard = useCallback(() => {
+    setBaseDraft(String(settings.basePrepMinutes));
+    setExtraDraft(String(settings.busyExtraMinutes));
+    setError(null);
+  }, [settings.basePrepMinutes, settings.busyExtraMinutes]);
+
+  return {
+    baseDraft, extraDraft, error, isDirty,
+    setBase: (v) => { setBaseDraft(v); setError(null); },
+    setExtra: (v) => { setExtraDraft(v); setError(null); },
+    setError,
+    discard,
+    /** The values to save, or null after setting the validation message. */
+    validated(message) {
+      if (!isValidMinutes(baseDraft) || !isValidMinutes(extraDraft)) {
+        setError(message);
+        return null;
+      }
+      setError(null);
+      return { basePrepMinutes: Number(baseDraft), busyExtraMinutes: Number(extraDraft) };
+    },
+  };
+}
+
+/**
+ * The live control: reads usePrepTime and writes through prepTimeData.
+ * `draft` lets a parent own the field draft (the Overview popover).
+ */
+export default function ServiceSpeedControl({ restaurant, session, onNotify, draft, idPrefix = "ops", note }) {
   const { t } = useLanguage();
-  const { settings } = usePrepTime(restaurant.slug);
-  /* Phase 95.1 — this was a role comparison against "admin", which gave
-     Cashier a read-only copy of the prep-time fields with a padlock under
-     them. Overview is now operationally identical for both roles, so the
-     config block is shown to anyone holding the capability — and both roles
-     hold it. Still a real check: layer 3 must refuse a future role that
-     lacks busyMode.change. */
+  const { settings, refresh } = usePrepTime(restaurant.slug);
+  const own = usePrepDraft(settings);
+  const fields = draft || own;
+
+  if (!can(session, PERMISSIONS.BUSY_MODE_VIEW)) return null;
   const canChange = can(session, PERMISSIONS.BUSY_MODE_CHANGE);
 
   function handleToggle(next) {
+    if (!canChange) return;
     setBusyMode(restaurant.slug, next);
+    refresh();
+    if (getPrepTimeSettings(restaurant.slug).busyModeEnabled !== !!next) {
+      onNotify?.(t("overview.opsSaveFailed", "The change could not be saved. Please try again."));
+      return;
+    }
     onNotify?.(
       next
         ? t("prep.busyModeOnToast", "Busy Mode turned on")
@@ -58,155 +112,127 @@ export default function BusyModeCard({ restaurant, session, onNotify }) {
   }
 
   function handleSaveConfig(values) {
+    if (!canChange) return;
     const result = updatePrepTimeConfig(restaurant.slug, values);
-    if (result.ok) {
-      onNotify?.(t("prep.prepConfigSaved", "Preparation time settings saved"));
+    refresh();
+    const stored = getPrepTimeSettings(restaurant.slug);
+    if (!result.ok) {
+      fields.setError(t("prep.invalidMinutes", "Please enter a whole number of minutes (0–240)."));
+      return;
     }
+    if (stored.basePrepMinutes !== values.basePrepMinutes || stored.busyExtraMinutes !== values.busyExtraMinutes) {
+      fields.setError(t("overview.opsSaveFailed", "The change could not be saved. Please try again."));
+      return;
+    }
+    onNotify?.(t("prep.prepConfigSaved", "Preparation time settings saved"));
   }
 
   return (
-    <BusyModeCardView
+    <ServiceSpeedControlView
       settings={settings}
       canChange={canChange}
       onToggle={handleToggle}
       onSaveConfig={handleSaveConfig}
+      draft={fields}
+      idPrefix={idPrefix}
+      note={note}
     />
   );
 }
 
 /**
- * Phase 130.1b — the card's markup and its local field drafts, with no data
- * source of its own. The live card above writes through prepTimeData; the
- * Preview Experience keeps the values in local state, so the same control is
- * shown — and answers — without writing anything.
+ * The control's markup, with no data source of its own. The Preview feeds it
+ * local state, so the same control answers without writing anything.
  *
  *   settings     — { busyModeEnabled, basePrepMinutes, busyExtraMinutes }
  *   onToggle     — (next: boolean) => void
  *   onSaveConfig — ({ basePrepMinutes, busyExtraMinutes }) => void, called
  *                  only with values isValidMinutes accepts
+ *   draft        — optional usePrepDraft() owned by the parent
+ *   note         — optional line saying how this control saves
  */
-export function BusyModeCardView({ settings, canChange, onToggle, onSaveConfig }) {
+export function ServiceSpeedControlView({ settings, canChange, onToggle, onSaveConfig, draft, idPrefix = "ops", note }) {
   const { t } = useLanguage();
-  const [baseDraft, setBaseDraft] = useState(String(settings.basePrepMinutes));
-  const [extraDraft, setExtraDraft] = useState(String(settings.busyExtraMinutes));
-  const [error, setError] = useState(null);
-
-  /* Keep the drafts in step with storage when the values change underneath
-     us (another admin tab saving, or a demo reset) — but only while the
-     admin isn't mid-edit, which is what comparing against the saved value
-     achieves: an untouched field tracks storage, a touched one is left
-     alone until Save or the next external change. */
-  useEffect(() => {
-    setBaseDraft(String(settings.basePrepMinutes));
-    setExtraDraft(String(settings.busyExtraMinutes));
-  }, [settings.basePrepMinutes, settings.busyExtraMinutes]);
-
+  const own = usePrepDraft(settings);
+  const fields = draft || own;
   const busyOn = settings.busyModeEnabled;
-  /* What a brand-new order would be told right now — the same formula
-     getEstimatedPrepMinutes() applies, surfaced so staff can see the effect
-     of the toggle before a guest does. */
-  const currentEstimate =
-    settings.basePrepMinutes + (busyOn ? settings.busyExtraMinutes : 0);
+  const titleId = `${idPrefix}-speed-title`;
+  /* The formula getEstimatedPrepMinutes() applies, shown so staff see the
+     effect of the switch before a guest does. */
+  const currentEstimate = settings.basePrepMinutes + (busyOn ? settings.busyExtraMinutes : 0);
 
-  function handleToggle() {
-    onToggle(!busyOn);
+  function handleSave() {
+    const values = fields.validated(t("prep.invalidMinutes", "Please enter a whole number of minutes (0–240)."));
+    if (values) onSaveConfig(values);
   }
-
-  function handleSaveConfig() {
-    if (!isValidMinutes(baseDraft) || !isValidMinutes(extraDraft)) {
-      setError(
-        t("prep.invalidMinutes", "Please enter a whole number of minutes (0–240).")
-      );
-      return;
-    }
-    setError(null);
-    onSaveConfig({
-      basePrepMinutes: Number(baseDraft),
-      busyExtraMinutes: Number(extraDraft),
-    });
-  }
-
-  const isDirty =
-    baseDraft !== String(settings.basePrepMinutes) ||
-    extraDraft !== String(settings.busyExtraMinutes);
 
   return (
-    <Card className={`busy-card ${busyOn ? "busy-card--on" : ""}`}>
-      <div className="busy-card__head">
-        <div className="busy-card__title-wrap">
-          <span className="busy-card__icon">
-            <Zap size={16} strokeWidth={2} />
+    <div className={`ops-ctl ops-speed ${busyOn ? "is-busy" : ""}`} role="group" aria-labelledby={titleId}>
+      <div className="ops-ctl__head">
+        <h3 className="ops-ctl__title" id={titleId}>{t("prep.serviceSpeed", "Service speed")}</h3>
+        <p className="ops-speed__estimate">
+          <Clock size={13} strokeWidth={2.2} aria-hidden="true" />
+          <span>
+            {t("prep.newOrdersEstimate", "New orders will show")}{" "}
+            <strong>{t("prep.aboutXMinutes", "About {n} minutes").replace("{n}", currentEstimate)}</strong>
           </span>
-          <div>
-            <h2 className="busy-card__title">{t("prep.serviceSpeed", "Service speed")}</h2>
-            <p className="busy-card__sub">
-              {t("prep.newOrdersEstimate", "New orders will show")}{" "}
-              <strong className="busy-card__estimate">
-                {t("prep.aboutXMinutes", "About {n} minutes").replace("{n}", currentEstimate)}
-              </strong>
-            </p>
-          </div>
-        </div>
-
-        {/* Toggle — both Admin and Cashier */}
-        <button
-          type="button"
-          className={`busy-toggle ${busyOn ? "busy-toggle--on" : ""}`}
-          onClick={handleToggle}
-          aria-pressed={busyOn}
-        >
-          <span className="busy-toggle__label">{t("prep.busyMode", "Busy Mode")}</span>
-          <span className="busy-toggle__state">
-            {busyOn ? t("prep.on", "ON") : t("prep.off", "OFF")}
-          </span>
-        </button>
+        </p>
       </div>
 
-      {busyOn && (
-        <div className="busy-card__banner" role="status">
-          <Clock size={14} strokeWidth={2.2} />
-          <span>{t("prep.busyModeActive", "Busy Mode is active")}</span>
-        </div>
-      )}
-
-      <div className="busy-card__divider" />
+      <div className="ops-speed__busy">
+        <span className="ops-speed__busy-label" id={`${idPrefix}-busy-label`}>{t("prep.busyMode", "Busy Mode")}</span>
+        <SettingsSwitch
+          id={`${idPrefix}-busy`}
+          checked={busyOn}
+          onChange={onToggle}
+          label={t("prep.busyMode", "Busy Mode")}
+          onText={t("overview.on", "On")}
+          offText={t("overview.off", "Off")}
+          disabled={!canChange}
+        />
+      </div>
 
       {canChange && (
-        <div className="busy-card__config">
-          <div className="busy-card__fields">
+        <div className="ops-speed__config">
+          <div className="ops-speed__fields">
             <Input
+              id={`${idPrefix}-base-minutes`}
               label={t("prep.basePrepMinutes", "Base preparation time (minutes)")}
               type="number"
               inputMode="numeric"
               min={MIN_PREP_MINUTES}
               max={MAX_PREP_MINUTES}
-              value={baseDraft}
-              onChange={(e) => {
-                setBaseDraft(e.target.value);
-                if (error) setError(null);
-              }}
+              value={fields.baseDraft}
+              onChange={(e) => fields.setBase(e.target.value)}
             />
             <Input
+              id={`${idPrefix}-extra-minutes`}
               label={t("prep.busyExtraMinutes", "Extra time when busy (minutes)")}
               type="number"
               inputMode="numeric"
               min={MIN_PREP_MINUTES}
               max={MAX_PREP_MINUTES}
-              value={extraDraft}
-              onChange={(e) => {
-                setExtraDraft(e.target.value);
-                if (error) setError(null);
-              }}
+              value={fields.extraDraft}
+              onChange={(e) => fields.setExtra(e.target.value)}
             />
           </div>
-
-          {error && <p className="busy-card__error">{error}</p>}
-
-          <Button size="sm" onClick={handleSaveConfig} disabled={!isDirty}>
-            {t("common.save", "Save")}
-          </Button>
+          {fields.error && <p className="ops-ctl__error" role="alert">{fields.error}</p>}
+          <div className="ops-speed__actions">
+            {fields.isDirty && (
+              <span className="ops-speed__unsaved">{t("overview.prepUnsaved", "Unsaved preparation time")}</span>
+            )}
+            {fields.isDirty && (
+              <Button size="sm" variant="ghost" onClick={fields.discard}>
+                {t("overview.discard", "Discard")}
+              </Button>
+            )}
+            <Button size="sm" onClick={handleSave} disabled={!fields.isDirty}>
+              {t("overview.savePrepTime", "Save preparation time")}
+            </Button>
+          </div>
         </div>
       )}
-    </Card>
+      {note && <p className="ops-ctl__note">{note}</p>}
+    </div>
   );
 }

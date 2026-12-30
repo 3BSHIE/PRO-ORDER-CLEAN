@@ -14,7 +14,7 @@ import { useLanguage } from "../../i18n/useLanguage.js";
 import { formatDateTime } from "../../i18n/dateFormat.js";
 /* Phase 97.8 §8 — both definitions moved to the shared lib so Overview and
    this screen can never disagree about whether a ticket is late. */
-import { elapsedMinutes, isOrderDelayed as isDelayed } from "../../lib/operationalAttention.js";
+import { elapsedMinutes, isOrderDelayed as isDelayed, isOutstandingUnpaid } from "../../lib/operationalAttention.js";
 import { fmtPrice } from "../../lib/format.js";
 import { isSameDay, ACTIVE_STATUSES } from "../../lib/dashboardStats.js";
 /* Phase 101.0 — the item count was hardcoded English ("1 item" / "3 items")
@@ -98,7 +98,9 @@ export const FILTER_PREDICATE = {
   /* Money still owed. Canceled orders are excluded for the same reason
      summarizeRevenue excludes them: nobody is going to collect on them, so
      listing them under "Unpaid" would put dead orders in a work queue. */
-  unpaid: (o) => o.paymentStatus !== "paid" && o.status !== "canceled",
+  /* Phase 131 — the rule itself now lives in operationalAttention.js so the
+     Overview's live Pending Payments count reads the very same predicate. */
+  unpaid: isOutstandingUnpaid,
   received:  (o) => o.status === "received",
   preparing: (o) => o.status === "preparing",
   ready:     (o) => o.status === "ready",

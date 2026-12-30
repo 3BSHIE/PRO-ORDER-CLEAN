@@ -10136,6 +10136,13 @@ button{font-family:var(--font-body)}
   .rep-page,.rep-page *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 
   @page{size:A4;margin:12mm}
+  /* Phase 131 — a NAMED page, as Phase 129.1 did for the QR stand. The
+     unnamed rule above loses the cascade to the receipts' later
+     @page{size:auto;margin:4mm}, so the report printed on the driver's
+     default paper (Letter in headless Chrome: four pages, not two A4
+     sheets). A named page applies only to the sheets that ask for it. */
+  @page rep-a4{size:A4;margin:12mm}
+  .rep-page{page:rep-a4}
 }
 
 /* ── Three cards in the bottom row ──────────────────────────────────────
@@ -18381,3 +18388,359 @@ html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !importan
 .svol__range::-moz-range-thumb{width:18px;height:18px;border-radius:50%;background:var(--surface-1);border:2px solid var(--gold-ring)}
 .svol__range:focus-visible{outline:2px solid var(--gold-ring);outline-offset:3px;border-radius:6px}
 .svol__range:disabled{cursor:not-allowed;opacity:.5}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   Phase 131 — Overview & performance dashboard
+   ═══════════════════════════════════════════════════════════════════════
+   ov-  the Overview (heading, Revenue Analytics, performance, live strip)
+   ovq- the Operations quick control and its popover
+   ops- the shared Accepting Orders / Service speed controls (Overview
+        popover and Restaurant Settings → Operations)
+   Existing tokens only: surfaces, borders, text, the restaurant primary
+   (--gold family) and the semantic state colours. No fixed heights; the
+   page scrolls as one document, nothing scrolls inside it. */
+
+/* ── Heading row ─────────────────────────────────────────────────────── */
+.ov-header{
+  display:flex;align-items:center;justify-content:space-between;
+  flex-wrap:wrap;gap:10px 16px;padding:18px 0 16px}
+.ov-header__title{
+  margin:0;font-family:var(--font-display);font-size:24px;font-weight:600;
+  letter-spacing:-.01em;color:var(--text-1);line-height:1.2}
+
+/* ── Quick control trigger ───────────────────────────────────────────── */
+.ovq-wrap{position:relative}
+.ovq{
+  display:inline-flex;align-items:center;gap:8px;min-height:40px;
+  padding:0 12px;border-radius:999px;cursor:pointer;
+  border:1px solid color-mix(in srgb,var(--ovq-tone) 45%,var(--border-strong));
+  background:color-mix(in srgb,var(--ovq-tone) 9%,var(--surface-1));
+  color:var(--text-1);font-family:var(--font-body);font-size:13px;font-weight:600;
+  white-space:nowrap;max-width:100%;
+  transition:border-color .16s var(--ease),background-color .16s var(--ease)}
+.ovq--on{--ovq-tone:var(--ready)}
+.ovq--off{--ovq-tone:var(--canceled)}
+.ovq:hover{border-color:var(--ovq-tone)}
+.ovq:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.ovq[aria-expanded="true"]{border-color:var(--ovq-tone)}
+.ovq__dot{
+  flex:none;width:9px;height:9px;border-radius:50%;background:var(--ovq-tone);
+  box-shadow:0 0 0 3px color-mix(in srgb,var(--ovq-tone) 22%,transparent)}
+.ovq__state{overflow:hidden;text-overflow:ellipsis}
+.ovq__sep{color:var(--text-3)}
+.ovq__eta{display:inline-flex;align-items:center;gap:4px;color:var(--text-2);
+  font-variant-numeric:tabular-nums}
+.ovq__eta svg{flex:none;color:var(--text-3)}
+.ovq__busy{
+  padding:1px 7px;border-radius:999px;font-size:11px;font-weight:700;
+  color:var(--text-1);background:color-mix(in srgb,var(--preparing) 22%,transparent);
+  border:1px solid color-mix(in srgb,var(--preparing) 55%,transparent)}
+.ovq__unsaved{flex:none;width:7px;height:7px;border-radius:50%;background:var(--preparing)}
+.ovq__chev{flex:none;color:var(--text-3);transition:transform .16s var(--ease)}
+.ovq[aria-expanded="true"] .ovq__chev{transform:rotate(180deg)}
+
+/* ── Quick control popover ───────────────────────────────────────────── */
+.ovq-pop{width:360px}
+.stp-pop--sheet.ovq-pop{width:auto}
+.ovq-pop--inline{position:absolute;top:calc(100% + 8px);inset-inline-end:0;z-index:30}
+.ovq-pop__body{display:flex;flex-direction:column;gap:14px;padding:16px}
+.ovq-pop__head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.ovq-pop__title{margin:0;font-size:15px;font-weight:700;color:var(--text-1)}
+/* Focused by script on open so keyboard users land inside; a heading is not a
+   control, so it takes no ring. */
+.ovq-pop__title:focus,.ovq-pop__title:focus-visible{outline:none}
+.ovq-pop__close{
+  position:relative;flex:none;display:grid;place-items:center;width:32px;height:32px;
+  border:none;border-radius:var(--r-sm);background:none;color:var(--text-2);cursor:pointer}
+.ovq-pop__close::after{content:"";position:absolute;inset:-6px}
+.ovq-pop__close:hover{background:var(--surface-3);color:var(--text-1)}
+.ovq-pop__close:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
+.ovq-pop__hint{margin:-6px 0 0;font-size:12px;line-height:1.45;color:var(--text-2)}
+.ovq-pop .ops-ctl + .ops-ctl{border-top:1px solid var(--border);padding-top:14px}
+
+/* ── Shared operational controls ─────────────────────────────────────── */
+.ops-ctl{display:flex;flex-direction:column;gap:10px;min-width:0}
+.ops-ctl__head{display:flex;align-items:center;justify-content:space-between;gap:6px 12px;flex-wrap:wrap}
+.ops-ctl__title{margin:0;font-size:13.5px;font-weight:700;color:var(--text-1)}
+.ops-ctl__detail{display:flex;align-items:flex-start;gap:5px;margin:0;font-size:12px;line-height:1.45;color:var(--text-2)}
+.ops-ctl__detail svg{flex:none;margin-top:2px;color:var(--preparing)}
+.ops-ctl__error{margin:0;font-size:12px;font-weight:600;color:var(--canceled)}
+.ops-ctl__note{margin:0;font-size:11.5px;color:var(--text-3)}
+.ops-seg{max-width:none}
+.ops-accept__state{
+  display:inline-flex;align-items:center;gap:5px;margin:0;
+  font-size:12.5px;font-weight:700}
+.ops-accept.is-on .ops-accept__state{color:var(--ready)}
+.ops-accept.is-off .ops-accept__state{color:var(--canceled)}
+.ops-speed__estimate{display:inline-flex;align-items:center;gap:5px;margin:0;font-size:12.5px;color:var(--text-2)}
+.ops-speed__estimate strong{color:var(--text-1)}
+.ops-speed__estimate svg{flex:none;color:var(--text-3)}
+.ops-speed__busy{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.ops-speed__busy-label{font-size:13px;font-weight:600;color:var(--text-1)}
+.ops-speed__config{display:flex;flex-direction:column;gap:10px}
+.ops-speed__fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.ops-speed__fields .field{margin:0;min-width:0}
+.ops-speed__fields .field__label{font-size:11.5px;line-height:1.3}
+.ops-speed__actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+.ops-speed__unsaved{margin-inline-end:auto;font-size:12px;font-weight:600;color:var(--text-2);
+  display:inline-flex;align-items:center;gap:6px}
+.ops-speed__unsaved::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--preparing)}
+.ops-live-hint{margin:-4px 0 2px;font-size:12px;line-height:1.45;color:var(--text-2)}
+
+/* Settings → Operations: the live group under Business Settings. */
+.sto__live{
+  display:flex;flex-direction:column;gap:14px;margin-top:6px;padding-top:16px;
+  border-top:1px solid var(--border)}
+.sto__live .ops-ctl{
+  padding:12px 14px;border-radius:var(--r-md);
+  background:var(--surface-2);border:1px solid var(--border)}
+
+/* ── Revenue Analytics ───────────────────────────────────────────────── */
+.ov-rev{
+  container:ovrev / inline-size;
+  padding:18px 20px 20px;margin:0 0 18px;
+  border:1px solid var(--border-strong);border-radius:var(--r-lg);
+  background:var(--surface-1)}
+.ov-rev__head{display:flex;flex-direction:column;gap:12px;margin-bottom:16px}
+.ov-rev__titles{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+.ov-rev__title{
+  margin:0;font-family:var(--font-display);font-size:18px;font-weight:600;
+  letter-spacing:-.01em;color:var(--text-1)}
+.ov-rev__tools{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.ov-rev__periods{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+.ov-rev__actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ov-btn{
+  display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 12px;
+  border-radius:var(--r-sm);border:1px solid var(--border-strong);
+  background:none;color:var(--text-1);cursor:pointer;
+  font-family:var(--font-body);font-size:12.5px;font-weight:600;white-space:nowrap;
+  transition:border-color .16s var(--ease),color .16s var(--ease),background-color .16s var(--ease)}
+.ov-btn:hover{border-color:var(--gold-line);color:var(--gold-ink)}
+.ov-btn:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.ov-btn--accent{background:var(--gold);border-color:var(--gold);color:var(--on-primary)}
+.ov-btn--accent:hover{background:color-mix(in srgb,var(--gold) 88%,var(--text-1));border-color:var(--gold);color:var(--on-primary)}
+[dir="rtl"] .ov-btn svg.lucide-chevron-right{transform:scaleX(-1)}
+
+/* The summary: one hero figure, five peers. */
+.ov-sum{
+  display:grid;grid-template-columns:minmax(0,1fr);gap:14px;
+  padding-bottom:14px;border-bottom:1px solid var(--border)}
+.ov-sum__hero{display:flex;flex-direction:column;gap:3px;min-width:0}
+.ov-sum__label,
+.ov-peer__label{
+  font-size:11px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--text-2)}
+[lang="ar"] .ov-sum__label,[lang="ar"] .ov-peer__label,
+[dir="rtl"] .ov-sum__label,[dir="rtl"] .ov-peer__label{letter-spacing:normal}
+.ov-sum__total{
+  font-family:var(--font-display);font-size:30px;font-weight:700;line-height:1.15;
+  color:var(--text-1);font-variant-numeric:tabular-nums;white-space:nowrap}
+.ov-sum__hint{font-size:11.5px;color:var(--text-3)}
+.ov-sum__peers{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px;margin:0}
+.ov-peer{display:flex;flex-direction:column;gap:2px;min-width:0;margin:0;
+  padding-inline-start:10px;border-inline-start:2px solid var(--border)}
+.ov-peer--collected{border-inline-start-color:var(--ready)}
+.ov-peer--pending{border-inline-start-color:var(--preparing)}
+.ov-peer dd{margin:0;min-width:0}
+.ov-peer__value{
+  font-size:16px;font-weight:700;color:var(--text-1);
+  font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ov-peer__hint{font-size:11px;color:var(--text-3)}
+.ov-peer__ctx:empty{display:none}
+.ov-ctx{
+  display:inline-flex;align-items:center;gap:4px;flex-wrap:wrap;
+  font-size:11.5px;font-weight:600;line-height:1.3}
+.ov-ctx svg{flex:none}
+.ov-ctx__abs{font-weight:500;color:var(--text-3)}
+.ov-ctx--positive{color:var(--ready)}
+.ov-ctx--negative{color:var(--canceled)}
+.ov-ctx--neutral,.ov-ctx--ref{color:var(--text-2)}
+.ov-ctx__lead{font-weight:500;color:var(--text-3)}
+.ov-sum__vs{margin:10px 0 0;font-size:11.5px;line-height:1.45;color:var(--text-3)}
+
+@container ovrev (min-width:560px){
+  .ov-sum__peers{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@container ovrev (min-width:900px){
+  .ov-rev__head{flex-direction:row;align-items:center;justify-content:space-between}
+  .ov-rev__tools{flex:1 1 auto;justify-content:flex-end;gap:10px 14px}
+  .ov-sum{grid-template-columns:minmax(220px,.9fr) minmax(0,3.1fr);gap:20px;align-items:start}
+  .ov-sum__peers{grid-template-columns:repeat(5,minmax(0,1fr))}
+}
+
+/* Chart (~65%) + Payment Distribution (~35%). */
+.ov-rev__grid{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;margin-top:14px}
+@container ovrev (min-width:640px){
+  .ov-rev__grid{grid-template-columns:minmax(0,1.85fr) minmax(0,1fr);gap:16px}
+}
+.ov-panel{
+  min-width:0;display:flex;flex-direction:column;
+  padding:14px 16px 12px;border-radius:var(--r-md);
+  background:var(--surface-2);border:1px solid var(--border)}
+.ov-panel__head{display:flex;align-items:center;justify-content:space-between;gap:8px 12px;flex-wrap:wrap;margin-bottom:8px}
+.ov-panel__title{font-size:13px;font-weight:700;color:var(--text-1)}
+.ov-seg{width:auto;max-width:none;flex:none}
+.ov-seg .st-seg__opt{min-height:30px;font-size:12px}
+.ov-peak{
+  display:inline-flex;align-items:center;gap:6px;align-self:flex-start;flex-wrap:wrap;
+  margin:0 0 10px;padding:3px 10px;border-radius:999px;
+  background:var(--gold-soft);border:1px solid var(--gold-line);
+  font-size:11.5px;font-weight:600;color:var(--text-1)}
+.ov-peak svg{flex:none;color:var(--gold-ink)}
+/* The chip tint follows the primary; a near-white primary lifts it enough
+   that --text-2 measured 4.49:1, so hierarchy is carried by weight. */
+.ov-peak__when{color:var(--text-1);font-weight:500;font-variant-numeric:tabular-nums}
+.ov-peak strong{font-weight:700;font-variant-numeric:tabular-nums}
+.ov-chartp .ad-chart{height:150px}
+@container ovrev (min-width:1100px){ .ov-chartp .ad-chart{height:168px} }
+
+.ov-payp{container:ovpay / inline-size}
+.ov-pay{display:flex;flex-direction:column;align-items:center;gap:14px}
+@container ovpay (min-width:440px){ .ov-pay{flex-direction:row;gap:18px} }
+.ov-ring.ad-ring-wrap{width:118px;height:118px}
+.ov-legend{list-style:none;margin:0;padding:0;align-self:stretch;flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:8px}
+.ov-legend__row{display:flex;align-items:center;gap:7px;min-width:0;font-size:12px}
+.ov-legend__row svg{flex:none;color:var(--text-3)}
+/* A label may wrap, never be cut: every payment label stays readable. */
+.ov-legend__label{min-width:0;color:var(--text-2);font-weight:600;overflow-wrap:anywhere;line-height:1.25}
+.ov-legend__row--pending .ov-legend__label{font-style:italic}
+.ov-legend__share{margin-inline-start:auto;flex:none;color:var(--text-3);font-variant-numeric:tabular-nums}
+.ov-legend__value{flex:none;min-width:72px;text-align:end;color:var(--text-1);font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+
+/* ── Product + Service performance ───────────────────────────────────── */
+.ov-perf{
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));
+  gap:18px;margin:0 0 18px}
+.ov-card{
+  min-width:0;display:flex;flex-direction:column;
+  padding:16px 18px;border-radius:var(--r-lg);
+  border:1px solid var(--border-strong);background:var(--surface-1)}
+.ov-card__head{display:flex;align-items:center;justify-content:space-between;gap:8px 12px;flex-wrap:wrap;margin-bottom:12px}
+.ov-card__title{margin:0;font-size:15px;font-weight:700;color:var(--text-1)}
+.ov-card__empty{margin:6px 0;font-size:12.5px;color:var(--text-3)}
+.ov-card__foot{margin:auto 0 0;padding-top:10px;font-size:11px;line-height:1.45;color:var(--text-3)}
+
+.ov-prod__list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.ov-prod__row{
+  display:grid;grid-template-columns:18px 38px minmax(0,1fr) auto;align-items:center;
+  gap:10px;padding:7px 0}
+.ov-prod__row + .ov-prod__row{border-top:1px solid var(--border)}
+.ov-prod__rank{font-size:12px;font-weight:700;color:var(--text-3);text-align:center;font-variant-numeric:tabular-nums}
+.ov-prod__thumb{
+  width:38px;height:38px;border-radius:var(--r-sm);overflow:hidden;flex:none;
+  background:var(--surface-3);display:grid;place-items:center;color:var(--text-3)}
+.ov-prod__thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.ov-prod__main{display:flex;flex-direction:column;gap:3px;min-width:0}
+/* Two lines before a clamp: a dish name is read, not guessed. */
+.ov-prod__name{font-size:13px;font-weight:600;line-height:1.3;color:var(--text-1);overflow:hidden;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2}
+.ov-prod__meta{display:flex;align-items:center;gap:8px;font-size:11.5px;color:var(--text-2);font-variant-numeric:tabular-nums}
+.ov-prod__share{font-weight:700;color:var(--text-1)}
+.ov-prod__bar{display:block;height:4px;border-radius:999px;background:var(--surface-3);overflow:hidden}
+/* --gold-ring is the theme's contrast-solved graphic colour (3:1 on every
+   surface, per appearance and primary); the raw gold measured ~1.6:1 on the
+   light track. */
+.ov-prod__bar span{display:block;height:100%;border-radius:inherit;background:var(--gold-ring)}
+/* Overview chart: each bar keeps a 3:1 edge whatever the theme. The raw
+   gold fill measured ~2:1 on the light panel; the fill is kept, the edge
+   carries the boundary. */
+.ov-chartp .ad-chart__bar:not([data-empty]){box-shadow:inset 0 0 0 1px var(--gold-ring)}
+.ov-chartp .ad-chart__bar[data-peak]{box-shadow:inset 0 0 0 1px var(--gold-ring),inset 0 2.5px 0 0 color-mix(in srgb,#fff 42%,var(--gold))}
+.ov-prod__rev{font-size:13px;font-weight:700;color:var(--text-1);font-variant-numeric:tabular-nums;white-space:nowrap}
+
+.ov-svc__list{margin:0;display:flex;flex-direction:column}
+.ov-svc__row{
+  display:grid;grid-template-columns:34px minmax(0,1fr) auto;
+  grid-template-areas:"icon label value" "icon sample sample";
+  align-items:center;gap:2px 12px;padding:10px 0}
+.ov-svc__row + .ov-svc__row{border-top:1px solid var(--border)}
+.ov-svc__icon{
+  grid-area:icon;width:34px;height:34px;border-radius:var(--r-sm);display:grid;place-items:center;
+  background:var(--surface-2);border:1px solid var(--border);color:var(--text-2)}
+.ov-svc__row--ontime .ov-svc__icon{color:var(--ready)}
+.ov-svc__row--cancel .ov-svc__icon{color:var(--canceled)}
+.ov-svc__label{grid-area:label;font-size:13px;font-weight:600;color:var(--text-1);min-width:0}
+.ov-svc__value{grid-area:value;margin:0;font-size:18px;font-weight:700;color:var(--text-1);font-variant-numeric:tabular-nums;white-space:nowrap}
+.ov-svc__sample{grid-area:sample;margin:0;font-size:11.5px;color:var(--text-3)}
+
+/* ── Live activity ───────────────────────────────────────────────────── */
+.ov-live{margin:0 0 26px;container:ovlive / inline-size}
+.ov-live__title{
+  display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 10px;
+  font-size:15px;font-weight:700;color:var(--text-1)}
+.ov-live__sub{font-family:var(--font-body);font-size:11.5px;font-weight:500;color:var(--text-3)}
+.ov-live__pulse{width:8px;height:8px;border-radius:50%;background:var(--ready);
+  box-shadow:0 0 0 3px color-mix(in srgb,var(--ready) 25%,transparent)}
+.ov-live__list{
+  list-style:none;margin:0;padding:0;display:grid;
+  grid-template-columns:minmax(0,1fr);gap:10px}
+/* Four, two-by-two or one: never a 3 + 1 orphan. */
+@container ovlive (min-width:460px){ .ov-live__list{grid-template-columns:repeat(2,minmax(0,1fr))} }
+@container ovlive (min-width:860px){ .ov-live__list{grid-template-columns:repeat(4,minmax(0,1fr))} }
+.ov-live__item{min-width:0}
+.ov-live__btn{
+  width:100%;min-height:58px;display:flex;align-items:center;gap:10px;padding:10px 14px;
+  border-radius:var(--r-md);border:1px solid var(--border-strong);background:var(--surface-1);
+  color:var(--text-1);text-align:start;font-family:var(--font-body);cursor:pointer;
+  transition:border-color .16s var(--ease),background-color .16s var(--ease)}
+.ov-live__btn:hover{border-color:var(--gold-line);background:var(--surface-2)}
+.ov-live__btn:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.ov-live__btn--static{cursor:default}
+.ov-live__btn--static:hover{border-color:var(--border-strong);background:var(--surface-1)}
+.ov-live__icon{flex:none;width:32px;height:32px;border-radius:var(--r-sm);display:grid;place-items:center;
+  background:var(--surface-2);border:1px solid var(--border);color:var(--text-3)}
+.ov-live__icon--alert{color:var(--canceled);border-color:color-mix(in srgb,var(--canceled) 40%,var(--border))}
+.ov-live__icon--warn{color:var(--preparing);border-color:color-mix(in srgb,var(--preparing) 40%,var(--border))}
+.ov-live__icon--ready{color:var(--ready);border-color:color-mix(in srgb,var(--ready) 40%,var(--border))}
+.ov-live__text{display:flex;flex-direction:column;min-width:0;flex:1 1 auto}
+.ov-live__label{font-size:13px;font-weight:600;line-height:1.25;overflow-wrap:anywhere}
+.ov-live__detail{font-size:11.5px;color:var(--text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ov-live__count{flex:none;font-size:20px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--text-2)}
+.ov-live__count--alert{color:var(--canceled)}
+.ov-live__count--warn,.ov-live__count--ready{color:var(--text-1)}
+.ov-live__chev{flex:none;color:var(--text-3)}
+[dir="rtl"] .ov-live__chev{transform:scaleX(-1)}
+
+/* ── Breakdown + report additions ────────────────────────────────────── */
+.ad-mini__note{font-size:11px;color:var(--text-3)}
+.rep-figures{grid-template-columns:repeat(5,minmax(0,1fr))}
+.rep-h2__note{margin-inline-start:auto;font-size:7pt;font-weight:500;letter-spacing:normal;text-transform:none;color:#6b6453}
+/* Chart beside Service Performance: one band, no added height. */
+.rep-cols--chart{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}
+/* These follow the base report rules, so they must restate the phone
+   fallbacks (two figures a row, one column) or they would override them. */
+@media(max-width:479.98px){
+  .rep-figures{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .rep-cols--chart{grid-template-columns:minmax(0,1fr)}
+}
+.rep-table--svc th[scope="row"]{white-space:normal}
+.rep-basis{color:#6b6453;font-size:7.5pt}
+
+/* ── Touch, narrow and motion ────────────────────────────────────────── */
+@media (pointer:coarse){
+  .ovq,.ov-btn{min-height:44px}
+  .ov-seg .st-seg__opt,.ops-seg .st-seg__opt{min-height:44px}
+  /* The shared period controls and QA switch, enlarged here only. */
+  .ov-rev .ad-period__arrow{width:44px;height:44px}
+  .ov-rev .ad-period__label--pick{min-height:44px}
+  .ov-rev .qa-toggle{min-height:44px}
+  .ops-ctl .st-sw{min-height:44px}
+  .ovq-pop__close{width:44px;height:44px}
+}
+@media (max-width:600px){
+  .ov-header{padding:14px 0 12px}
+  .ov-header__title{font-size:21px}
+  .ov-rev{padding:14px 14px 16px}
+  .ov-card{padding:14px}
+  .ov-sum__total{font-size:26px}
+  .ops-speed__fields{grid-template-columns:minmax(0,1fr)}
+}
+@media (max-width:380px){
+  .ovq{gap:6px;padding:0 10px;font-size:12.5px}
+  .ov-rev__actions{width:100%}
+  .ov-rev__actions .ov-btn{flex:1 1 auto;justify-content:center}
+  .ov-prod__row{grid-template-columns:14px 32px minmax(0,1fr) auto;gap:8px}
+  .ov-prod__thumb{width:32px;height:32px}
+}
+@media (prefers-reduced-motion:reduce){
+  .ovq__chev{transition:none}
+}
