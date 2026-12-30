@@ -1584,13 +1584,23 @@ function SettingsEditor({ restaurant, session, onSignOut, onNavigate }) {
                   value={draft.serviceChargePercent ?? ""} placeholder={String(restaurant.serviceChargePercent)}
                   onChange={(e) => setField("serviceChargePercent", e.target.value === "" ? null : Number(e.target.value))} />
               </div>
-              <div className="sto__live" role="group" aria-labelledby="st-live-title" aria-describedby="st-live-hint">
-                <h3 className="ste__title" id="st-live-title">{t("overview.liveControls", "Live controls")}</h3>
-                <p className="ops-live-hint" id="st-live-hint">
-                  {t("overview.liveControlsHint", "These apply immediately and are not part of Save Settings. Accepting Orders follows the saved working hours.")}
-                </p>
+              {/* Phase 131.1 — the live group, flattened: no outer heading
+                  or nested cards, just the two controls under restrained
+                  dividers, so the column ends about where the weekly hours
+                  do. The group keeps its name for assistive technology, and
+                  the one note on what applies at once sits beside Save
+                  preparation time (the only explicit save in the group). */}
+              <div className="sto__live" role="group" aria-label={t("overview.liveControls", "Live controls")} aria-describedby="st-live-hint">
                 <AcceptingOrdersControl restaurant={restaurant} session={session} onNotify={notifyLive} idPrefix="st-ops" />
-                <ServiceSpeedControl restaurant={restaurant} session={session} onNotify={notifyLive} idPrefix="st-ops" />
+                <ServiceSpeedControl
+                  restaurant={restaurant}
+                  session={session}
+                  onNotify={notifyLive}
+                  idPrefix="st-ops"
+                  layout="settings"
+                  note={t("overview.opsSaveNote", "Accepting Orders and Busy Mode apply at once; preparation time needs Save.")}
+                  noteId="st-live-hint"
+                />
               </div>
             </div>
           </div>

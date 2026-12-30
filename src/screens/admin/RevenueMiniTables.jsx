@@ -67,7 +67,7 @@ export function TopItemsPanel({ rows, labelOf, showShare = false, note }) {
               <tr key={row.itemId}>
                 {/* The product name is row-scoped so "Qty 42" is announced
                     against the dish it belongs to rather than on its own. */}
-                <th scope="row" className="ad-mini__name" title={row.name || row.itemId} dir="auto">
+                <th scope="row" className="ad-mini__name" title={nameOf(row)} dir="auto">
                   {nameOf(row)}
                 </th>
                 <td className="ad-mini__num">{row.qty}</td>

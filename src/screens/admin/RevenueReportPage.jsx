@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { ArrowUp, ArrowDown, Minus } from "lucide-react";
 import { translate } from "../../i18n/translate.js";
 import { fmtPrice } from "../../lib/format.js";
-import { formatShare, formatMinutes, formatRate } from "../../lib/overviewMetrics.js";
+import { formatShare, formatMinutes, formatRate, resolveProductName } from "../../lib/overviewMetrics.js";
 import { formatPeriodLabel, formatDayKeyLabel, keyParts } from "../../lib/revenuePeriods.js";
 import { formatHourRange } from "../../i18n/dateFormat.js";
 import { isSafeImageSrc } from "../../lib/safeImage.js";
@@ -557,8 +557,11 @@ export default function RevenueReportPage({
               <tbody>
                 {model.products.rows.map((row) => (
                   <tr key={row.itemId}>
+                    {/* Phase 131.1 — the frozen map first; failing that the
+                        recorded name through the same resolver (which never
+                        yields the bare id), then the missing-item label. */}
                     <th scope="row" className="rep-name" dir="auto">
-                      {model.productNames[row.itemId]?.[language] || row.name || T("overview.unnamedItem", "Unavailable item")}
+                      {model.productNames[row.itemId]?.[language] || resolveProductName(row, null, language) || T("overview.unnamedItem", "Unavailable item")}
                     </th>
                     <td className="rep-num">{row.qty}</td>
                     <td className="rep-num">{money(row.revenue)}</td>

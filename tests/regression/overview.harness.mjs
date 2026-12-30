@@ -23,7 +23,11 @@
  *   · composition and wiring that a pure test cannot reach, checked on the
  *     source: removed sections, live-strip destinations, Settings controls
  *     outside the draft, the prep draft never auto-committed;
- *   · EN/AR parity of the new strings.
+ *   · EN/AR parity of the new strings;
+ *   · Phase 131.1 — one name resolver (blank or the line's own id counts as
+ *     missing; no id or "[object Object]" ever shown), the QA fixture's name
+ *     capture, strictly chronological preparation samples, the compact
+ *     Settings Operations variant and the lower Overview composition.
  *
  * Node only, no DOM: modules are imported directly; storage is an in-memory
  * stand-in that counts every write, so "writes nothing" is measured.
@@ -414,12 +418,171 @@ section("Operations — one set of controls, explicit drafts");
   check("Save validates with the existing rule; Discard restores", () => /isValidMinutes\(baseDraft\)/.test(bm) && /discard/.test(bm) && /prep\.invalidMinutes/.test(bm));
   check("capabilities gate both controls", () => /ACCEPTING_ORDERS_VIEW/.test(ao) && /ACCEPTING_ORDERS_CHANGE/.test(ao) && /BUSY_MODE_VIEW/.test(bm) && /BUSY_MODE_CHANGE/.test(bm));
   check("a write that does not take is reported, not toasted as success", () => /getAcceptingOrdersMode\(restaurant\.slug\) !== next/.test(ao) && /opsSaveFailed/.test(bm));
-  check("Settings mounts the same controls, outside the draft and outside Save Settings", () => /<AcceptingOrdersControl /.test(st) && /<ServiceSpeedControl /.test(st) && !/setField\("(busyModeEnabled|basePrepMinutes|busyExtraMinutes)"/.test(st));
+  /* Phase 131.1: the Settings element now carries the layout/note props on
+     separate lines, so the tag is followed by a newline, not a space. */
+  check("Settings mounts the same controls, outside the draft and outside Save Settings", () => /<AcceptingOrdersControl\s/.test(st) && /<ServiceSpeedControl\s/.test(st) && !/setField\("(busyModeEnabled|basePrepMinutes|busyExtraMinutes)"/.test(st));
   check("the effective state reads committed working hours (useAcceptingOrders), never the draft", () => /useAcceptingOrders\(restaurant\.slug\)/.test(ao) && !/draft\.workingHours/.test(ao));
   check("the Preview renders the same views from local state", () => {
     const sp = code(src("src/screens/admin/settings/experiences/StaffPreviews.jsx"));
     return /<QuickControlPreview/.test(sp) && /QuickControlPreview/.test(qc) && /<AcceptingOrdersControlView/.test(qc) && /<ServiceSpeedControlView/.test(qc);
   });
+}
+
+/* ═══ Phase 131.1 — a raw item id is never a product name ═══════════════ */
+section("131.1 names — one resolver; blank or the line's own id counts as missing");
+{
+  const R = OM?.resolveProductName;
+  const C = OM?.cleanProductName;
+  const ID = "item_mvo5tzym9b1im";
+  const cake = { id: ID, name: { en: "Chocolate Cake", ar: "كيكة شوكولاتة" } };
+  check("cleanProductName: blank, whitespace and the id itself (trimmed) are missing", () => C("", ID) === null && C("   ", ID) === null && C(ID, ID) === null && C(`  ${ID} `, ID) === null);
+  check("cleanProductName: localized entries are checked one by one, the rest kept", () => JSON.stringify(C({ en: ` ${ID}`, ar: " كيكة " }, ID)) === JSON.stringify({ ar: "كيكة" }) && C({ en: ID, ar: "" }, ID) === null);
+  check("cleanProductName: numbers, arrays, nested objects and unknown languages are rejected", () => C(42, ID) === null && C(["Cake"], ID) === null && C({ en: { x: 1 } }, ID) === null && C({ fr: "Gâteau" }, ID) === null && C(null, ID) === null);
+  check("legacy line whose captured name IS the id → catalogue name in the reader's language", () => R({ itemId: ID, name: ID }, cake, "en") === "Chocolate Cake" && R({ itemId: ID, name: ID }, cake, "ar") === "كيكة شوكولاتة");
+  check("…also when the stored id carries whitespace", () => R({ itemId: ID, name: `  ${ID}\t` }, cake, "ar") === "كيكة شوكولاتة");
+  check("legacy id-named line with the product gone → null (caller prints 'Unavailable item')", () => R({ itemId: ID, name: ID }, null, "en") === null && R({ itemId: ID, name: ID }, null, "ar") === null);
+  check("a catalogue whose own name is the id or blank is not used", () => R({ itemId: ID, name: "" }, { id: ID, name: { en: ID, ar: "  " } }, "en") === null && R({ itemId: ID, name: null }, { id: ID, name: ID }, "ar") === null);
+  check("a valid historical captured name still wins over today's catalogue name", () => R({ itemId: ID, name: "Old Cake" }, cake, "ar") === "Old Cake");
+  check("a one-language catalogue name falls back through the shared helper", () => R({ itemId: ID, name: "" }, { id: ID, name: { en: "Cake" } }, "ar") === "Cake" && R({ itemId: ID, name: "" }, { id: ID, name: { ar: "كيكة" } }, "en") === "كيكة");
+  check("technical-looking merchant names are kept (no broad pattern)", () => R({ itemId: ID, name: "item_special" }, cake, "en") === "item_special" && R({ itemId: ID, name: "SKU-42 Burger" }, null, "en") === "SKU-42 Burger");
+  check("a localized captured name resolves per language and never as the id", () => R({ itemId: ID, name: { en: ID, ar: "كيكة" } }, null, "en") === "كيكة" && R({ itemId: ID, name: { en: "Cake", ar: "كيكة" } }, null, "ar") === "كيكة");
+  check("no '[object Object]' from any shape", () => {
+    const shapes = [{ en: "A" }, { x: 1 }, [], 7, true, { en: { en: "A" } }, { toString: () => "x" }];
+    return shapes.every((n) => { const v = R({ itemId: ID, name: n }, null, "en"); return v === null || (typeof v === "string" && !v.includes("[object") && v !== ID); });
+  });
+  check("aggregation: an id-named line has name null and keeps its id only as itemId", () => {
+    const r = OM.summarizeProductPerformance([order({ id: "a", items: [line(ID, ID, 2, 14)] }), order({ id: "b", items: [line(ID, ` ${ID} `, 1, 7)] })]).rows[0];
+    return r.itemId === ID && r.name === null && r.qty === 3;
+  });
+  check("aggregation: the first valid captured name is used, later blanks do not erase it", () => OM.summarizeProductPerformance([order({ id: "a", items: [line(ID, ID, 1, 7)] }), order({ id: "b", items: [line(ID, "Chocolate Cake", 1, 7)] }), order({ id: "c", items: [line(ID, "", 1, 7)] })]).rows[0].name === "Chocolate Cake");
+  check("report name map: id-named lines map to the catalogue's localized names", () => {
+    const m = OM.buildProductNameMap([order({ id: "m", items: [line(ID, ID, 1, 7)] })], [cake]);
+    return m[ID].en === "Chocolate Cake" && m[ID].ar === "كيكة شوكولاتة";
+  });
+  check("report name map: id-named lines with no catalogue never map to the id", () => {
+    const m = OM.buildProductNameMap([order({ id: "m", items: [line(ID, ID, 1, 7)] })], []);
+    const v = m[ID] || {};
+    return v.en !== ID && v.ar !== ID && !String(v.en ?? "").includes("[object") && !String(v.ar ?? "").includes("[object");
+  });
+  check("report and Breakdown cells have no downstream row.name / itemId fallback", () => {
+    const rp = code(src("src/screens/admin/RevenueReportPage.jsx"));
+    const mt = code(src("src/screens/admin/RevenueMiniTables.jsx"));
+    const op = code(src("src/screens/admin/OverviewPerformance.jsx"));
+    return /resolveProductName\(row, null, language\)/.test(rp) && /overview\.unnamedItem/.test(rp)
+      && !/\|\|\s*row\.name\b/.test(rp) && !/\|\|\s*row\.itemId\b/.test(rp)
+      && !/row\.name\s*\|\|\s*row\.itemId/.test(mt) && !/row\.name\s*\|\|\s*row\.itemId/.test(op);
+  });
+}
+
+section("131.1 names — the QA fixture records names the way a real order does");
+{
+  const KEY = "pro_order_menu_items:qa-harness-131-1";
+  const opts = { restaurantSlug: "qa-harness-131-1", restaurantName: "QA", timeZone: "Asia/Amman", now: new Date("2026-06-10T12:00:00Z") };
+  const items = (named) => [
+    { id: "item_mvo5tzym9b1im", name: named ? { en: "Chocolate Cake", ar: "كيكة شوكولاتة" } : "Chocolate Cake", price: 7, categoryId: "c1" },
+    { id: "item_s01", name: "Burrata & Heirloom Tomato", price: 9, categoryId: "c1" },
+    { id: "item_blank", name: { en: "  ", ar: "" }, price: 5, categoryId: "c1" },
+    { id: "item_selfnamed", name: { en: "item_selfnamed" }, price: 6, categoryId: "c1" },
+  ];
+  ls.setItem(KEY, JSON.stringify(items(true)));
+  const loc = QA?.buildQaRevenueOrders(opts);
+  ls.setItem(KEY, JSON.stringify(items(false)));
+  const str = QA?.buildQaRevenueOrders(opts);
+  ls.removeItem(KEY);
+  const lines = loc.orders.flatMap((o) => o.items);
+  const of = (id) => lines.filter((l) => l.itemId === id);
+  check("a bilingual catalogue name is captured as its base-language string, not the id", () => of("item_mvo5tzym9b1im").length > 0 && of("item_mvo5tzym9b1im").every((l) => l.name === "Chocolate Cake"));
+  check("string names are captured unchanged", () => of("item_s01").length > 0 && of("item_s01").every((l) => l.name === "Burrata & Heirloom Tomato"));
+  check("blank or self-id names are captured as '' (readers show 'Unavailable item')", () => [...of("item_blank"), ...of("item_selfnamed")].length > 0 && [...of("item_blank"), ...of("item_selfnamed")].every((l) => l.name === ""));
+  check("no fixture line anywhere carries its own id or an object as its name", () => lines.every((l) => typeof l.name === "string" && l.name.trim() !== String(l.itemId).trim()));
+  check("only names differ: membership, timestamps, prices, statuses and the draw sequence are identical", () => {
+    const strip = (orders) => JSON.stringify(orders.map((o) => ({ ...o, items: o.items.map(({ name, ...rest }) => rest) })));
+    return loc.orders.length === str.orders.length && strip(loc.orders) === strip(str.orders);
+  });
+  check("the Overview and the report map then show the localized name", () => {
+    const m = OM.buildProductNameMap(loc.orders, items(true));
+    return m.item_mvo5tzym9b1im.en === "Chocolate Cake" && m.item_mvo5tzym9b1im.ar === "كيكة شوكولاتة"
+      && OM.summarizeProductPerformance(loc.orders, { limit: 99 }).rows.every((r) => r.name !== r.itemId);
+  });
+}
+
+/* ═══ Phase 131.1 — non-chronological preparation histories ════════════ */
+section("131.1 service — a sample must be chronological through the first Ready");
+{
+  const P = OM?.preparationSample, S = OM?.summarizeServicePerformance;
+  const T = (hm) => `2026-06-10T${hm}:00.000Z`;
+  const h = (...pairs) => pairs.map(([status, at]) => ({ status, at }));
+  const o = (history, extra = {}) => ({ status: "delivered", createdAt: T("09:00"), estimatedPrepMinutes: 20, statusHistory: history, ...extra });
+  const bad = o(h(["received", T("09:00")], ["preparing", T("09:08")], ["preparing", T("09:05")], ["ready", T("09:10")]));
+  check("Preparing 09:08 then 09:05 (both inside the window) is excluded as out_of_order", () => { const s = P(bad); return s.candidate === true && s.ok === false && s.reason === "out_of_order"; });
+  check("…and the aggregate shows no average, no on-time figure, but still counts the candidate", () => {
+    const x = S([bad]);
+    return x.prep.averageMinutes === null && x.prep.samples === 0 && x.prep.candidates === 1 && x.prep.excluded.out_of_order === 1 && x.onTime.eligible === 0 && x.onTime.percent === null;
+  });
+  check("equal consecutive timestamps are allowed", () => { const s = P(o(h(["received", T("09:00")], ["preparing", T("09:00")], ["ready", T("09:12")], ["delivered", T("09:12")]))); return s.ok && s.elapsedMs === 12 * 60000; });
+  check("a fully chronological history is a sample with the exact elapsed time", () => { const s = P(o(h(["received", T("09:00")], ["preparing", T("09:03")], ["ready", T("09:14")]))); return s.ok && s.elapsedMs === 14 * 60000 && s.estimate === 20; });
+  check("a malformed prefix is not rescued by a later valid Ready (no fallback, no sorting)", () => {
+    const s = P(o(h(["received", T("09:00")], ["preparing", T("09:08")], ["preparing", T("09:05")], ["ready", T("09:10")], ["ready", T("09:30")])));
+    return !s.ok && s.reason === "out_of_order";
+  });
+  check("entries after the first Ready do not void a sound sample", () => {
+    const s = P(o(h(["received", T("09:00")], ["ready", T("09:10")], ["delivered", "garbage"], ["preparing", T("08:00")])));
+    return s.ok && s.elapsedMs === 10 * 60000;
+  });
+  check("missing Ready → candidate without a sample (no_ready)", () => { const s = P(o(h(["received", T("09:00")], ["delivered", T("09:30")]))); return s.candidate && !s.ok && s.reason === "no_ready"; });
+  check("Ready before creation → negative", () => P(o(h(["received", T("09:00")], ["ready", T("08:50")]))).reason === "negative");
+  check("an unparsable stamp before Ready → out_of_order; an unparsable Ready → invalid_ready", () => P(o(h(["received", T("09:00")], ["preparing", "nope"], ["ready", T("09:10")]))).reason === "out_of_order" && P(o(h(["received", T("09:00")], ["ready", "nope"]))).reason === "invalid_ready");
+  check("an invalid Date object never throws (createdAt or Ready)", () => {
+    const a = P(o(h(["ready", T("09:10")]), { createdAt: new Date("nope") }));
+    const b = P(o([{ status: "received", at: T("09:00") }, { status: "ready", at: new Date("nope") }]));
+    return a.reason === "invalid_created" && b.reason === "invalid_ready";
+  });
+  check("a valid Date object is read exactly", () => P(o(h(["ready", T("09:10")]), { createdAt: new Date(T("09:00")) })).elapsedMs === 10 * 60000);
+  check("on time uses the frozen positive estimate only, inclusive to the second", () => {
+    const at = (m, s) => `2026-06-10T09:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}.000Z`;
+    const mk = (m, s, est) => o(h(["received", T("09:00")], ["ready", at(m, s)]), { estimatedPrepMinutes: est });
+    const x = S([mk(20, 0, 20), mk(20, 1, 20), mk(5, 0, -5), mk(5, 0, "20"), mk(5, 0, undefined)]);
+    return x.onTime.eligible === 2 && x.onTime.onTime === 1 && x.onTime.withoutEstimate === 3 && x.prep.samples === 5;
+  });
+  check("mixed cohort: coverage is reported, malformed and legacy records excluded", () => {
+    const good = o(h(["received", T("09:00")], ["ready", T("09:10")]));
+    const legacy = o(h(["received", T("09:00")], ["delivered", T("09:40")]));
+    const x = S([good, bad, legacy]);
+    return x.prep.samples === 1 && x.prep.candidates === 3 && x.prep.partial === true && x.prep.excluded.out_of_order === 1 && x.prep.excluded.no_ready === 1 && near(x.prep.averageMinutes, 10);
+  });
+  check("the cancellation denominator is unchanged by malformed histories", () => {
+    const x = S([bad, o(h(["received", T("09:00")], ["ready", T("09:10")])), { ...bad, status: "canceled" }]);
+    return x.cancellation.recognized === 3 && x.cancellation.canceled === 1 && near(x.cancellation.percent, 100 / 3);
+  });
+}
+
+/* ═══ Phase 131.1 — composition ═══════════════════════════════════════ */
+section("131.1 composition — Settings Operations and the lower Overview");
+{
+  const st = code(src("src/screens/admin/AdminSettingsScreen.jsx"));
+  const qc = code(src("src/screens/admin/OverviewQuickControl.jsx"));
+  const bm = code(src("src/screens/admin/BusyModeCard.jsx"));
+  const css = src("src/theme/global.css");
+  const dash = code(src("src/screens/admin/AdminDashboardScreen.jsx"));
+  const perf = code(src("src/screens/admin/OverviewPerformance.jsx"));
+  check("Settings mounts the compact Settings variant with its note wired to the group", () => /<ServiceSpeedControl[^>]*layout="settings"/.test(st) && /noteId="st-live-hint"/.test(st) && /aria-describedby="st-live-hint"/.test(st) && /overview\.opsSaveNote/.test(st));
+  check("Settings has no separate 'Live controls' heading or hint paragraph any more", () => { const live = st.slice(st.indexOf("sto__live"), st.indexOf("sto__live") + 900); return !/<h3/.test(live) && !/liveControlsHint/.test(live); });
+  check("the popover keeps the default variant (no layout prop)", () => /<ServiceSpeedControl /.test(qc) && !/layout=/.test(qc));
+  check("the Settings variant: short labels, Save disabled when clean, actions row while dirty", () => /layout === "settings"/.test(bm) && /overview\.basePrepShort/.test(bm) && /overview\.busyExtraShort/.test(bm) && /disabled=\{!fields\.isDirty\}/.test(bm) && /is-dirty/.test(bm));
+  check("no fixed height, max-height, clipping or nested scroll on the Operations controls", () => {
+    const rules = css.match(/\.(sto__live|ops-speed--settings|ops-speed__fields--save|sto__biz|ops-speed__note)[^{]*\{[^}]*\}/g) || [];
+    return rules.length >= 5 && rules.every((r) => !/(^|[;{\s])(height|max-height|overflow(-y)?)\s*:/.test(r.slice(r.indexOf("{"))));
+  });
+  check("the 44px floor applies to the Settings variant's buttons on coarse pointers", () => /\.ops-speed--settings \.btn\{min-height:44px\}/.test(css));
+  check("Product on one side; Service then Live stacked on the other", () => {
+    const r = dash.slice(dash.indexOf('className="ov-lower'));
+    const side = r.indexOf('className="ov-perf__side"');
+    const seq = ["<ProductPerformance", 'className="ov-perf__side"', "<ServicePerformance", "<LiveActivityStrip"].map((m) => r.indexOf(m));
+    return side > 0 && seq.every((v, i) => v >= 0 && (i === 0 || v > seq[i - 1]));
+  });
+  check("the live strip states 'right now' and is told when the QA preview is on", () => /qaPreview=\{qaPreview\.active\}/.test(dash) && /overview\.liveNowQa/.test(perf) && /overview\.liveNow"/.test(perf));
+  check("responsive composition: stack < 640, two columns with Live spanning, side stack ≥ 940", () => /@container ovlower \(min-width:640px\)/.test(css) && /@container ovlower \(min-width:940px\)/.test(css) && /\.ov-perf \.ov-live\{grid-column:1 \/ -1\}/.test(css));
+  check("new strings exist in both languages", () => ["opsSaveNote", "basePrepShort", "busyExtraShort", "liveNowQa", "unnamedItem"].every((k) => TR?.translations?.en?.overview?.[k] && /[\u0600-\u06FF]/.test(TR?.translations?.ar?.overview?.[k] || "")));
 }
 
 /* ═══ i18n ═════════════════════════════════════════════════════════════ */

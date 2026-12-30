@@ -350,16 +350,26 @@ export default function AdminDashboardScreen({ restaurant, session, onSignOut, o
         onOpenDetail={() => setOpenDetail("revenueToday")}
       />
 
-      <div className="ov-perf anim-rise">
-        <ProductPerformance orders={periodOrders} catalog={catalog} />
-        <ServicePerformance service={periodService} />
+      {/* Phase 131.1 — Product Performance on the start side; Service
+          Performance with Live activity under it on the end side, each at
+          its natural height (no stretched card, no extra full-width row).
+          Where the end column would be too narrow for the four live tiles
+          the strip spans below both cards; on a phone all three stack in
+          this DOM order. The strip still reads only live records. */}
+      <div className="ov-lower anim-rise">
+        <div className="ov-perf">
+          <ProductPerformance orders={periodOrders} catalog={catalog} />
+          <div className="ov-perf__side">
+            <ServicePerformance service={periodService} />
+            <LiveActivityStrip
+              live={live}
+              onNavigate={onNavigate}
+              canStaffCalls={can(session, PERMISSIONS.STAFF_CALLS_VIEW)}
+              qaPreview={qaPreview.active}
+            />
+          </div>
+        </div>
       </div>
-
-      <LiveActivityStrip
-        live={live}
-        onNavigate={onNavigate}
-        canStaffCalls={can(session, PERMISSIONS.STAFF_CALLS_VIEW)}
-      />
 
       {/* Detail views read the live summaries above, so an open modal keeps
           updating as the 4s poll picks up new orders and payment changes. */}

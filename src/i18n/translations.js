@@ -1345,6 +1345,7 @@ export const translations = {
       reportServiceNote: "Service: preparation is placed to first Ready; on time is within the estimate shown to the guest; n / m is measured / eligible.",
       liveActivity: "Live activity",
       liveNow: "Right now · not affected by the period",
+      liveNowQa: "Right now · real activity, not the period or QA sample",
       liveDelayed: "Delayed",
       longestWait: "Longest {time}",
       delayedHint: "Opens active orders; delayed ones are marked there.",
@@ -1363,6 +1364,10 @@ export const translations = {
       savePrepTime: "Save preparation time",
       liveControls: "Live controls",
       liveControlsHint: "These apply immediately and are not part of Save Settings. Accepting Orders follows the saved working hours.",
+      /* Phase 131.1 — Settings → Operations, compact live group. */
+      opsSaveNote: "Accepting Orders and Busy Mode apply at once; preparation time needs Save.",
+      basePrepShort: "Base time (min)",
+      busyExtraShort: "Extra if busy (min)",
     },
     orders: {
       yourOrder: "Your order",
@@ -3316,6 +3321,7 @@ export const translations = {
       reportServiceNote: "الخدمة: التحضير من تقديم الطلب حتى أول «جاهز»؛ في الوقت ضمن الوقت المقدّر الذي ظهر للضيف؛ ن / م = المقيس / المؤهَّل.",
       liveActivity: "النشاط المباشر",
       liveNow: "الآن · لا يتأثر بالفترة",
+      liveNowQa: "الآن · نشاط حقيقي، لا يتأثر بالفترة ولا ببيانات المعاينة",
       liveDelayed: "متأخرة",
       longestWait: "الأطول {time}",
       delayedHint: "يفتح الطلبات النشطة؛ الطلبات المتأخرة مميّزة هناك.",
@@ -3334,6 +3340,9 @@ export const translations = {
       savePrepTime: "حفظ وقت التحضير",
       liveControls: "عناصر التحكم المباشرة",
       liveControlsHint: "تُطبَّق فورًا وليست جزءًا من «حفظ الإعدادات». استقبال الطلبات يتبع ساعات العمل المحفوظة.",
+      opsSaveNote: "استقبال الطلبات ووضع الانشغال يُطبَّقان فورًا؛ وقت التحضير يحتاج إلى الحفظ.",
+      basePrepShort: "الوقت الأساسي (دقيقة)",
+      busyExtraShort: "إضافي عند الانشغال (دقيقة)",
     },
     orders: {
       yourOrder: "طلبك",

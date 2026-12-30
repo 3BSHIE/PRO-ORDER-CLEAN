@@ -1,5 +1,6 @@
 import { getBusinessDayKey } from "../lib/businessDay.js";
 import { addDays, normalizeAnchor, keyParts } from "../lib/revenuePeriods.js";
+import { getLocalizedText, BASE_CONTENT_LANGUAGE } from "../lib/localizedContent.js";
 
 /* ═══════════════════════════════════════════════════════════════════════════
    qaRevenueFixture — Phase 111.3  ·  DEVELOPMENT ONLY
@@ -57,6 +58,25 @@ const FALLBACK_CATALOGUE = [
   { id: "qa_item_lemonade", name: "House Lemonade", price: 4, categoryId: "qa_cat_drinks" },
 ];
 
+/**
+ * The line name a QA order records for a catalogue item.
+ *
+ * Phase 131.1 — the same thing a real order line records (lib/cartLine.js):
+ * the merchant's name resolved to ONE string through the shared localized
+ * helper, never the localized object itself and never the item's id. The
+ * earlier fallback wrote `item.id` whenever the name was the bilingual
+ * { en, ar } shape, which is how every product saved from the menu editor is
+ * stored, so the Overview, the Breakdown and the printed report showed ids
+ * such as "item_mvo5tzym9b1im". With no usable text the line records "" and
+ * the readers show their "Unavailable item" label. Only names change: ids,
+ * prices and the draw sequence are untouched, so the revenue stream is the
+ * same.
+ */
+function lineNameFor(item) {
+  const text = getLocalizedText(item.name, BASE_CONTENT_LANGUAGE).trim();
+  return text !== "" && text !== String(item.id).trim() ? text : "";
+}
+
 /** The restaurant's real catalogue if it is already there, else a stand-in. */
 function readCatalogue(restaurantSlug) {
   try {
@@ -67,7 +87,7 @@ function readCatalogue(restaurantSlug) {
         .filter((item) => item && item.id && typeof item.price === "number")
         .map((item) => ({
           id: item.id,
-          name: typeof item.name === "string" ? item.name : item.id,
+          name: lineNameFor(item),
           price: item.price,
           categoryId: item.categoryId,
         }));

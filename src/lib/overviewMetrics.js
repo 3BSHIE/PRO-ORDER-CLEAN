@@ -1,6 +1,6 @@
 import { ALL_STATUSES } from "./dashboardStats.js";
 import { elapsedMinutes, isOrderDelayed, isOutstandingUnpaid } from "./operationalAttention.js";
-import { getLocalizedText, localizedVariants } from "./localizedContent.js";
+import { getLocalizedText, localizedVariants, CONTENT_LANGUAGES, BASE_CONTENT_LANGUAGE } from "./localizedContent.js";
 
 /**
  * overviewMetrics — Phase 131.
@@ -25,9 +25,44 @@ const round3 = (value) => Math.round((Number(value) || 0) * 1000) / 1000;
 
 export const PRODUCT_RANKINGS = ["quantity", "revenue"];
 
-/** A captured line name worth showing: a non-empty string. */
-function usableName(name) {
-  return typeof name === "string" && name.trim() !== "" ? name.trim() : null;
+/**
+ * Phase 131.1 — a product name worth showing, or null.
+ *
+ * Accepts both shapes merchant text is stored in (a plain string, or a
+ * localized { en, ar } value) and keeps only entries that read as a name:
+ * non-blank, and not the line's own stable product id. That exact id is
+ * what old code (and the earlier QA fixture) wrote as a stand-in when it had
+ * no string to hand, so it is treated as MISSING, never as a name. The check
+ * is an exact, trimmed comparison with THIS product's id only: a merchant's
+ * name that merely looks technical ("Item_7 Special", "R2-D2 Latte") is kept.
+ * Anything else (numbers, arrays, nested objects) is rejected rather than
+ * stringified, so "[object Object]" cannot reach the screen.
+ *
+ * @param {string|object|null|undefined} value
+ * @param {string|null|undefined} itemId
+ * @returns {string|Record<string,string>|null} the cleaned value, same shape
+ */
+export function cleanProductName(value, itemId) {
+  const id = itemId === null || itemId === undefined ? null : String(itemId).trim();
+  const keep = (text) => {
+    if (typeof text !== "string") return null;
+    const trimmed = text.trim();
+    return trimmed !== "" && trimmed !== id ? trimmed : null;
+  };
+  if (typeof value === "string") return keep(value);
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const cleaned = {};
+  for (const code of CONTENT_LANGUAGES) {
+    const text = keep(value[code]);
+    if (text) cleaned[code] = text;
+  }
+  return Object.keys(cleaned).length > 0 ? cleaned : null;
+}
+
+/** A cleaned name as text in one language (with the usual fallback), or null. */
+function nameText(cleaned, language) {
+  if (cleaned === null) return null;
+  return getLocalizedText(cleaned, language) || null;
 }
 
 /**
@@ -59,9 +94,11 @@ function usableName(name) {
  *   ("not available"), never a division by zero.
  *
  * ── NAMES ───────────────────────────────────────────────────────────────
- *   `name` is the first usable name captured on a line, as recorded; null
- *   when no line carried one. The caller decides how to present a missing
- *   name — this module never promotes an opaque id to a label.
+ *   `captured` is the first usable name recorded on a line (cleanProductName:
+ *   blank values and the product's own id are not names); `name` is that as
+ *   text. Both null when no line carried one. The caller decides how to
+ *   present a missing name — this module never promotes an opaque id to a
+ *   label.
  *
  * @param {Array<object>} orders — already scoped
  * @param {{by?:"quantity"|"revenue", limit?:number}} [options]
@@ -80,15 +117,18 @@ export function summarizeProductPerformance(orders, { by = "quantity", limit = 5
       if (existing) {
         existing.qty += qty;
         existing.revenue += revenue;
-        if (existing.name === null) existing.name = usableName(line.name);
+        if (existing.captured === null) existing.captured = cleanProductName(line.name, itemId);
       } else {
-        byItem.set(itemId, { itemId, name: usableName(line.name), qty, revenue });
+        byItem.set(itemId, { itemId, captured: cleanProductName(line.name, itemId), qty, revenue });
       }
     }
   }
 
+  /* `name` stays a plain string (or null) for every existing reader and for
+     the tie order; `captured` keeps the cleaned value in its own shape so a
+     legacy localized line can still be read in either language. */
   const eligible = [...byItem.values()]
-    .map((row) => ({ ...row, revenue: round3(row.revenue) }))
+    .map((row) => ({ ...row, name: nameText(row.captured, BASE_CONTENT_LANGUAGE), revenue: round3(row.revenue) }))
     .filter((row) => row.qty > 0);
 
   const totalLineRevenue = round3(eligible.reduce((sum, row) => sum + row.revenue, 0));
@@ -119,22 +159,32 @@ export function summarizeProductPerformance(orders, { by = "quantity", limit = 5
  *      language when the captured text is one of the item's own language
  *      variants, or to supply a name when no line captured one.
  *   3. Otherwise null — the caller prints a localized "Unavailable item" and
- *      keeps the id for detail, never the bare id as the label.
+ *      keeps the id for grouping and lookup, never the bare id as the label.
  *
- * @param {{name:string|null}} row
+ * Phase 131.1 — both sources pass through cleanProductName first, so a line
+ * that recorded its own id (or nothing) counts as uncaptured and the menu
+ * name is used, and a menu value equal to the id is no name either. A
+ * captured legacy { en, ar } value is read in the reader's language.
+ *
+ * @param {{itemId?:string, captured?:string|object|null, name?:string|null}} row
  * @param {object|null} catalogItem
  * @param {string} language
  * @returns {string|null}
  */
 export function resolveProductName(row, catalogItem, language) {
-  const captured = row?.name ?? null;
-  if (catalogItem) {
-    const variants = localizedVariants(catalogItem.name).map((v) => v.trim());
-    const current = getLocalizedText(catalogItem.name, language).trim();
-    if (captured === null) return current || null;
-    if (variants.includes(captured) && current) return current;
+  const id = row?.itemId ?? null;
+  /* Rows from summarizeProductPerformance carry `captured`; any other row
+     shape (an older summary, a test) is read from its `name`. */
+  const captured = cleanProductName(row && "captured" in row ? row.captured : row?.name, id);
+  const current = catalogItem ? cleanProductName(catalogItem.name, id) : null;
+  const currentText = nameText(current, language);
+
+  if (captured === null) return currentText;
+  if (typeof captured === "string") {
+    if (current && currentText && localizedVariants(current).includes(captured)) return currentText;
+    return captured;
   }
-  return captured;
+  return nameText(captured, language);
 }
 
 /**
@@ -173,9 +223,16 @@ export function formatShare(share) {
 /* Statuses that say preparation has finished. */
 const FINISHED_STATUSES = ["ready", "delivered"];
 
+/* Phase 131.1 — an invalid Date is read as "no time" instead of throwing
+   (toISOString() raises RangeError on one, which took the whole dashboard
+   and the print path down with it). Strings parse as before. */
 function timeOf(value) {
-  if (typeof value !== "string" && !(value instanceof Date)) return null;
-  const t = Date.parse(value instanceof Date ? value.toISOString() : value);
+  if (value instanceof Date) {
+    const t = value.getTime();
+    return Number.isFinite(t) ? t : null;
+  }
+  if (typeof value !== "string") return null;
+  const t = Date.parse(value);
   return Number.isFinite(t) ? t : null;
 }
 
@@ -208,17 +265,25 @@ export function preparationSample(order) {
   const elapsedMs = readyAt - created;
   if (elapsedMs < 0) return { candidate: true, ok: false, reason: "negative" };
 
-  /* Chronology: anything recorded before the Ready entry must sit inside
-     the placement → ready window. A preparing stamp after Ready, or before
-     placement, means the history cannot be trusted as a timeline. */
+  /* Chronology, through the first Ready and including it: every stamp must
+     parse, sit inside the placement → ready window, AND never step back from
+     the one before it (equal stamps are fine). Being in range is not enough:
+     Preparing 09:08 then Preparing 09:05 is a corrupt timeline even though
+     both fall between placement and Ready (Phase 131.1). Nothing is sorted
+     into apparent order, and a later Ready never stands in for a first one
+     on a corrupt prefix. Entries AFTER the first Ready are not read, so a
+     sound measurement is not voided by an unrelated later event. */
   const readyIndex = history.indexOf(readyEntry);
-  for (let i = 0; i < readyIndex; i += 1) {
+  let previous = created;
+  for (let i = 0; i <= readyIndex; i += 1) {
     const at = timeOf(history[i]?.at);
-    if (at === null || at < created || at > readyAt) {
+    if (at === null || at < created || at > readyAt || at < previous) {
       return { candidate: true, ok: false, reason: "out_of_order" };
     }
+    previous = at;
   }
 
+  /* The frozen estimate the guest was shown; never today's setting. */
   const estimate = Number.isInteger(order.estimatedPrepMinutes) && order.estimatedPrepMinutes > 0
     ? order.estimatedPrepMinutes
     : null;

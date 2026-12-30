@@ -17940,6 +17940,14 @@ html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !importan
 .sto__pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}
 .sto__pair .field{margin:0;min-width:0}
 @container sto (max-width:380px){.sto__pair{grid-template-columns:minmax(0,1fr)}}
+/* Phase 131.1 — a little more room for the business and live controls where
+   the card is wide. The schedule keeps a floor of 564px so its table never
+   falls back to the stacked phone layout (≤540px of content) at any width
+   where it used to be a table; below 940px of card content (container
+   queries read the content box) the Phase 130.2 split stands. */
+@container sto (min-width:940px){
+  .sto__grid{grid-template-columns:minmax(564px,1.45fr) minmax(0,1fr)}
+}
 
 /* The weekly table. One grid per row so every column lines up. */
 .wh2{display:flex;flex-direction:column;gap:6px;min-width:0;container:wh2/inline-size;--st-sw-text:4.4em}
@@ -18487,13 +18495,40 @@ html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !importan
 .ops-speed__unsaved::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--preparing)}
 .ops-live-hint{margin:-4px 0 2px;font-size:12px;line-height:1.45;color:var(--text-2)}
 
-/* Settings → Operations: the live group under Business Settings. */
-.sto__live{
-  display:flex;flex-direction:column;gap:14px;margin-top:6px;padding-top:16px;
-  border-top:1px solid var(--border)}
-.sto__live .ops-ctl{
-  padding:12px 14px;border-radius:var(--r-md);
-  background:var(--surface-2);border:1px solid var(--border)}
+/* Settings → Operations: the live group under Business Settings.
+   Phase 131.1 — flat, not nested: each control opens with a hairline divider
+   and sits on the card surface, so the column reads as one list and ends
+   about where the weekly hours do. Inputs keep their own boundaries. */
+.sto__biz{gap:10px}
+.sto__live{display:flex;flex-direction:column;gap:8px}
+.sto__live .ops-ctl{gap:6px;padding-top:10px;border-top:1px solid var(--border)}
+.ops-speed--settings{container:opsspeed / inline-size}
+/* Title and estimate on the start side, Busy Mode on the end spanning both;
+   in a narrow column the estimate takes the full width under them instead
+   of squeezing beside the switch (which used to wrap the switch below). */
+.ops-speed--settings .ops-ctl__head{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:3px 12px}
+.ops-speed__titles{display:contents}
+.ops-speed--settings .ops-ctl__title{grid-column:1;grid-row:1}
+.ops-speed--settings .ops-speed__estimate{grid-column:1;grid-row:2}
+.ops-speed--settings .ops-speed__busy{grid-column:2;grid-row:1 / span 2}
+@container opsspeed (max-width:419.98px){
+  .ops-speed--settings .ops-speed__estimate{grid-column:1 / -1}
+  .ops-speed--settings .ops-speed__busy{grid-row:1}
+}
+.ops-speed--settings .ops-speed__busy{gap:8px}
+.ops-speed--settings .ops-speed__config{gap:6px}
+.ops-speed--settings .ops-speed__unsaved{margin:0}
+.ops-speed__fields--save{align-items:end}
+.ops-speed__fields--save .ops-speed__actions{grid-column:1 / -1;justify-content:flex-end}
+@container opsspeed (min-width:350px){
+  .ops-speed__fields--save{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto}
+  .ops-speed__fields--save .ops-speed__actions{grid-column:auto;min-height:44px;flex-wrap:nowrap}
+  /* With Discard showing there is no room for three controls beside the two
+     fields; the actions take their own row so the inputs keep full width. */
+  .ops-speed__fields--save.is-dirty{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .ops-speed__fields--save.is-dirty .ops-speed__actions{grid-column:1 / -1}
+}
+.ops-speed__note{margin:0;font-size:11.5px;line-height:1.4;color:var(--text-2)}
 
 /* ── Revenue Analytics ───────────────────────────────────────────────── */
 .ov-rev{
@@ -18501,7 +18536,9 @@ html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !importan
   padding:18px 20px 20px;margin:0 0 18px;
   border:1px solid var(--border-strong);border-radius:var(--r-lg);
   background:var(--surface-1)}
-.ov-rev__head{display:flex;flex-direction:column;gap:12px;margin-bottom:16px}
+/* Phase 131.1 — header, summary, comparison and chart rows sit 2px closer
+   each (density only; no control, figure or chart size changed). */
+.ov-rev__head{display:flex;flex-direction:column;gap:12px;margin-bottom:12px}
 .ov-rev__titles{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
 .ov-rev__title{
   margin:0;font-family:var(--font-display);font-size:18px;font-weight:600;
@@ -18524,7 +18561,7 @@ html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !importan
 /* The summary: one hero figure, five peers. */
 .ov-sum{
   display:grid;grid-template-columns:minmax(0,1fr);gap:14px;
-  padding-bottom:14px;border-bottom:1px solid var(--border)}
+  padding-bottom:12px;border-bottom:1px solid var(--border)}
 .ov-sum__hero{display:flex;flex-direction:column;gap:3px;min-width:0}
 .ov-sum__label,
 .ov-peer__label{
@@ -18556,7 +18593,7 @@ html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !importan
 .ov-ctx--negative{color:var(--canceled)}
 .ov-ctx--neutral,.ov-ctx--ref{color:var(--text-2)}
 .ov-ctx__lead{font-weight:500;color:var(--text-3)}
-.ov-sum__vs{margin:10px 0 0;font-size:11.5px;line-height:1.45;color:var(--text-3)}
+.ov-sum__vs{margin:8px 0 0;font-size:11.5px;line-height:1.45;color:var(--text-3)}
 
 @container ovrev (min-width:560px){
   .ov-sum__peers{grid-template-columns:repeat(3,minmax(0,1fr))}
@@ -18569,7 +18606,7 @@ html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !importan
 }
 
 /* Chart (~65%) + Payment Distribution (~35%). */
-.ov-rev__grid{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;margin-top:14px}
+.ov-rev__grid{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;margin-top:12px}
 @container ovrev (min-width:640px){
   .ov-rev__grid{grid-template-columns:minmax(0,1.85fr) minmax(0,1fr);gap:16px}
 }
@@ -18608,9 +18645,31 @@ html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !importan
 .ov-legend__value{flex:none;min-width:72px;text-align:end;color:var(--text-1);font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
 
 /* ── Product + Service performance ───────────────────────────────────── */
-.ov-perf{
-  display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));
-  gap:18px;margin:0 0 18px}
+/* Phase 131.1 — .ov-lower is the size container; .ov-perf lays out:
+     narrow  (<640)  one column: Product, Service, Live
+     medium  (640+)  Product | Service, Live spanning below both
+     wide    (940+)  Product | (Service over Live, the tiles two by two)
+   Every card keeps its natural height (align-items:start); nothing is
+   stretched to match its neighbour and no spacer is added. */
+.ov-lower{container:ovlower / inline-size;margin:0 0 26px}
+.ov-perf{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;align-items:start}
+.ov-perf__side{display:flex;flex-direction:column;gap:18px;min-width:0}
+.ov-perf .ov-live{margin:0}
+@container ovlower (min-width:640px){
+  .ov-perf{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .ov-perf__side{display:contents}
+  .ov-perf .ov-live{grid-column:1 / -1}
+}
+@container ovlower (min-width:940px){
+  .ov-perf__side{display:flex;gap:14px}
+  .ov-perf .ov-live{grid-column:auto}
+  /* A little less air in the stacked column so its bottom lands near the
+     product list's; every tile stays at least 44px tall. */
+  .ov-perf__side .ov-svc__row{padding:8px 0}
+  .ov-perf__side .ov-live__title{margin-bottom:8px}
+  .ov-perf__side .ov-live__list{gap:8px}
+  .ov-perf__side .ov-live__btn{min-height:52px;padding-block:8px}
+}
 .ov-card{
   min-width:0;display:flex;flex-direction:column;
   padding:16px 18px;border-radius:var(--r-lg);
@@ -18724,6 +18783,8 @@ html.cg-dragging *{cursor:grabbing !important;-webkit-user-select:none !importan
   .ov-rev .ad-period__label--pick{min-height:44px}
   .ov-rev .qa-toggle{min-height:44px}
   .ops-ctl .st-sw{min-height:44px}
+  /* Phase 131.1 — Settings variant only; the approved popover is unchanged. */
+  .ops-speed--settings .btn{min-height:44px}
   .ovq-pop__close{width:44px;height:44px}
 }
 @media (max-width:600px){

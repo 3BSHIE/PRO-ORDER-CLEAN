@@ -87,7 +87,7 @@ export function usePrepDraft(settings) {
  * The live control: reads usePrepTime and writes through prepTimeData.
  * `draft` lets a parent own the field draft (the Overview popover).
  */
-export default function ServiceSpeedControl({ restaurant, session, onNotify, draft, idPrefix = "ops", note }) {
+export default function ServiceSpeedControl({ restaurant, session, onNotify, draft, idPrefix = "ops", note, layout, noteId }) {
   const { t } = useLanguage();
   const { settings, refresh } = usePrepTime(restaurant.slug);
   const own = usePrepDraft(settings);
@@ -136,6 +136,8 @@ export default function ServiceSpeedControl({ restaurant, session, onNotify, dra
       draft={fields}
       idPrefix={idPrefix}
       note={note}
+      layout={layout}
+      noteId={noteId}
     />
   );
 }
@@ -151,7 +153,16 @@ export default function ServiceSpeedControl({ restaurant, session, onNotify, dra
  *   draft        — optional usePrepDraft() owned by the parent
  *   note         — optional line saying how this control saves
  */
-export function ServiceSpeedControlView({ settings, canChange, onToggle, onSaveConfig, draft, idPrefix = "ops", note }) {
+/* Phase 131.1 — `layout="settings"` is a presentation variant for
+   Restaurant Settings → Operations only: the same draft, validation, writes
+   and permission gates, composed flatter so the live group sits within the
+   natural height of the weekly hours beside it. Busy Mode moves into the
+   heading row with the guest-facing estimate under the title; the minute
+   fields use short labels (the heading already says what they time); Save
+   preparation time shares the last row with `note`, the one line that says
+   what applies at once and what waits for this Save. The Overview popover
+   and the Preview never pass `layout`, so they render exactly as before. */
+export function ServiceSpeedControlView({ settings, canChange, onToggle, onSaveConfig, draft, idPrefix = "ops", note, layout, noteId }) {
   const { t } = useLanguage();
   const own = usePrepDraft(settings);
   const fields = draft || own;
@@ -164,6 +175,82 @@ export function ServiceSpeedControlView({ settings, canChange, onToggle, onSaveC
   function handleSave() {
     const values = fields.validated(t("prep.invalidMinutes", "Please enter a whole number of minutes (0–240)."));
     if (values) onSaveConfig(values);
+  }
+
+  if (layout === "settings") {
+    return (
+      <div className={`ops-ctl ops-speed ops-speed--settings ${busyOn ? "is-busy" : ""}`} role="group" aria-labelledby={titleId}>
+        <div className="ops-ctl__head">
+          <div className="ops-speed__titles">
+            <h3 className="ops-ctl__title" id={titleId}>{t("prep.serviceSpeed", "Service speed")}</h3>
+            <p className="ops-speed__estimate">
+              <Clock size={13} strokeWidth={2.2} aria-hidden="true" />
+              <span>
+                {t("prep.newOrdersEstimate", "New orders will show")}{" "}
+                <strong>{t("prep.aboutXMinutes", "About {n} minutes").replace("{n}", currentEstimate)}</strong>
+              </span>
+            </p>
+          </div>
+          <div className="ops-speed__busy">
+            <span className="ops-speed__busy-label" id={`${idPrefix}-busy-label`}>{t("prep.busyMode", "Busy Mode")}</span>
+            <SettingsSwitch
+              id={`${idPrefix}-busy`}
+              checked={busyOn}
+              onChange={onToggle}
+              label={t("prep.busyMode", "Busy Mode")}
+              onText={t("overview.on", "On")}
+              offText={t("overview.off", "Off")}
+              disabled={!canChange}
+            />
+          </div>
+        </div>
+
+        {canChange && (
+          <div className="ops-speed__config">
+            {/* Base, extra and Save share one row where the control is wide
+                enough (a container query); otherwise Save drops below. */}
+            <div className={`ops-speed__fields ops-speed__fields--save${fields.isDirty ? " is-dirty" : ""}`}>
+              <Input
+                id={`${idPrefix}-base-minutes`}
+                label={t("overview.basePrepShort", "Base time (min)")}
+                type="number"
+                inputMode="numeric"
+                min={MIN_PREP_MINUTES}
+                max={MAX_PREP_MINUTES}
+                value={fields.baseDraft}
+                onChange={(e) => fields.setBase(e.target.value)}
+              />
+              <Input
+                id={`${idPrefix}-extra-minutes`}
+                label={t("overview.busyExtraShort", "Extra if busy (min)")}
+                type="number"
+                inputMode="numeric"
+                min={MIN_PREP_MINUTES}
+                max={MAX_PREP_MINUTES}
+                value={fields.extraDraft}
+                onChange={(e) => fields.setExtra(e.target.value)}
+              />
+              <div className="ops-speed__actions">
+                {fields.isDirty && (
+                  <Button size="sm" variant="ghost" onClick={fields.discard}>
+                    {t("overview.discard", "Discard")}
+                  </Button>
+                )}
+                <Button size="sm" onClick={handleSave} disabled={!fields.isDirty}>
+                  {t("overview.savePrepTime", "Save preparation time")}
+                </Button>
+              </div>
+            </div>
+            {fields.error && <p className="ops-ctl__error" role="alert">{fields.error}</p>}
+            {fields.isDirty && (
+              <p className="ops-speed__unsaved" role="status">{t("overview.prepUnsaved", "Unsaved preparation time")}</p>
+            )}
+            {note && <p className="ops-ctl__note ops-speed__note" id={noteId}>{note}</p>}
+          </div>
+        )}
+        {!canChange && note && <p className="ops-ctl__note" id={noteId}>{note}</p>}
+      </div>
+    );
   }
 
   return (

@@ -485,8 +485,10 @@ section("130.2 Zaatar visibility, settings controls and picker reuse");
      Operations now carries the live Accepting Orders and Service speed
      controls. What must still hold is that they are NOT part of the
      settings draft — Save Settings never writes them. */
+  /* Phase 131.1: the Settings element spans several lines (layout/note
+     props), so the tag may be followed by a newline rather than a space. */
   check("live operations controls sit in Settings, outside the draft",
-    /<AcceptingOrdersControl /.test(admin) && /<ServiceSpeedControl /.test(admin) &&
+    /<AcceptingOrdersControl\s/.test(admin) && /<ServiceSpeedControl\s/.test(admin) &&
     !/setField\("(busyModeEnabled|basePrepMinutes|busyExtraMinutes|acceptingOrdersMode)"/.test(admin));
 }
 

@@ -108,7 +108,7 @@ export function ProductPerformance({ orders, catalog }) {
                   <span className="ov-prod__rank" aria-hidden="true">{row.rank}</span>
                   <ProductThumb imageUrl={item?.imageUrl} />
                   <span className="ov-prod__main">
-                    <span className="ov-prod__name" title={row.name ? name : row.itemId} dir="auto">{name}</span>
+                    <span className="ov-prod__name" title={name} dir="auto">{name}</span>
                     <span className="ov-prod__meta">
                       <span>{t("overview.qtySold", "{n} sold").replace("{n}", row.qty)}</span>
                       <span className="ov-prod__share" aria-label={share ? `${t("overview.shareOfItemRevenue", "Share of item revenue")} ${share}` : t("overview.shareUnavailable", "Share not available")}>
@@ -205,7 +205,10 @@ export function ServicePerformance({ service }) {
  *   onNavigate — the admin navigator
  *   canStaffCalls — whether this session may open Staff Calls
  */
-export function LiveActivityStrip({ live, onNavigate, canStaffCalls = true }) {
+/* Phase 131.1 — `qaPreview` only changes the sub-line, so while sample data
+   fills Revenue Analytics the strip says in words that its counts are the
+   real ones. The counts themselves never read the preview. */
+export function LiveActivityStrip({ live, onNavigate, canStaffCalls = true, qaPreview = false }) {
   const { t } = useLanguage();
   const longest = formatElapsed(live.longestDelayMinutes, elapsedUnits(t));
   const items = [
@@ -252,7 +255,11 @@ export function LiveActivityStrip({ live, onNavigate, canStaffCalls = true }) {
       <h2 className="ov-live__title" id="ov-live-title">
         <span className="ov-live__pulse" aria-hidden="true" />
         {t("overview.liveActivity", "Live activity")}
-        <span className="ov-live__sub">{t("overview.liveNow", "Right now · not affected by the period")}</span>
+        <span className="ov-live__sub">
+          {qaPreview
+            ? t("overview.liveNowQa", "Right now · real activity, not the period or QA sample")
+            : t("overview.liveNow", "Right now · not affected by the period")}
+        </span>
       </h2>
       <ul className="ov-live__list">
         {items.map(({ id, Icon, tone, label, count, detail, hint, go }) => {
